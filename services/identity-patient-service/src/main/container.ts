@@ -1,0 +1,114 @@
+import {
+  VerifyCredentialsUseCase,
+} from '../application/usecases/verify-credentials.use-case.js';
+
+import {
+  LoginUseCase,
+} from '../application/usecases/login.use-case.js';
+
+import {
+  MongoUserAccountRepository,
+} from '../infrastructure/database/mongoose/repositories/mongo-user-account.repository.js';
+
+import {
+  MongoRefreshSessionRepository,
+} from '../infrastructure/database/mongoose/repositories/mongo-refresh-session.repository.js';
+
+import {
+  BcryptPasswordVerifier,
+} from '../infrastructure/security/bcrypt-password-verifier.js';
+
+import {
+  JwtAccessTokenIssuer,
+} from '../infrastructure/security/jwt-access-token-issuer.js';
+
+import {
+  CryptoRefreshTokenGenerator,
+} from '../infrastructure/security/crypto-refresh-token-generator.js';
+
+import {
+  loadIdentityAuthConfig,
+} from './auth-config.js';
+
+import type {
+  IdentityAuthConfig,
+} from './auth-config.js';
+import { BcryptPasswordHasher } from '../infrastructure/security/bcrypt-password-hasher.js';
+import { RegisterPatientAccountUseCase } from '../application/usecases/register-patient-account.use-case.js';
+import { MongoOtpChallengeRepository } from '../infrastructure/database/mongoose/repositories/mongo-otp-challenge.repository.js';
+import { CryptoOtpGenerator } from '../infrastructure/security/crypto-otp-generator.js';
+import { HmacOtpProtector } from '../infrastructure/security/hmac-otp-protector.js';
+import { EsmsPhoneVerificationSender } from '../infrastructure/messaging/esms-phone-verification-sender.js';
+import { RequestPhoneVerificationUseCase } from '../application/usecases/request-phone-verification.use-case.js';
+import { MongoPhoneVerificationRepository } from '../infrastructure/database/mongoose/repositories/mongo-phone-verification.repository.js';
+import { VerifyPhoneUseCase } from '../application/usecases/verify-phone.use-case.js';
+export function createIdentityContainer(
+  config: IdentityAuthConfig = loadIdentityAuthConfig(),
+) {
+  const accounts = new MongoUserAccountRepository();
+
+  const passwords = new BcryptPasswordVerifier();
+
+  const passwordHasher = new BcryptPasswordHasher();
+
+  const sessions = new MongoRefreshSessionRepository();
+
+  const accessTokens = new JwtAccessTokenIssuer(config.jwt);
+
+  const refreshTokens = new CryptoRefreshTokenGenerator();
+  const otpChallenges = new MongoOtpChallengeRepository();
+  const phoneVerifications = new MongoPhoneVerificationRepository();
+  const otpGenerator = new CryptoOtpGenerator();
+
+  const otpProtector = new HmacOtpProtector(
+    process.env.OTP_HASH_SECRET ?? '',
+  );
+  const verifyCredentialsUseCase = new VerifyCredentialsUseCase(
+    accounts,
+    passwords,
+    config.passwordLoginPolicy,
+  );
+
+  const loginUseCase = new LoginUseCase(
+    verifyCredentialsUseCase,
+    accessTokens,
+    refreshTokens,
+    sessions,
+    config.loginPolicy,
+  );
+  const registerPatientAccountUseCase = new RegisterPatientAccountUseCase(
+    accounts,
+    passwordHasher,
+  )
+  const phoneVerificationSender =
+    new EsmsPhoneVerificationSender({
+      apiKey: process.env.ESMS_API_KEY ?? '',
+      secretKey: process.env.ESMS_SECRET_KEY ?? '',
+      brandname: process.env.ESMS_BRANDNAME ?? '',
+      messageTemplate: process.env.ESMS_MESSAGE_TEMPLATE ?? '',
+      isUnicode: process.env.ESMS_IS_UNICODE ?? '0',
+    });
+
+  const requestPhoneVerificationUseCase =
+    new RequestPhoneVerificationUseCase(
+      accounts,
+      otpChallenges,
+      otpGenerator,
+      otpProtector,
+      phoneVerificationSender,
+    );
+  const verifyPhoneUseCase = new VerifyPhoneUseCase(
+    otpChallenges,
+    otpProtector,
+    phoneVerifications,
+  );
+  return {
+    verifyCredentialsUseCase,
+    loginUseCase,
+    registerPatientAccountUseCase,
+    phoneVerificationSender,
+    requestPhoneVerificationUseCase,
+    verifyPhoneUseCase
+  };
+
+}
