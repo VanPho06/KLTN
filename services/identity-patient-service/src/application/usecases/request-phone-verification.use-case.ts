@@ -40,6 +40,7 @@ export class RequestPhoneVerificationUseCase {
 
         const challengeId = this.challenges.generateId();
         const code = this.generator.generate();
+        console.log(`Generated OTP code for phone ${phone}: ${code}`); // Chỉ dùng cho mục đích debug, không log ra production.
         // 4. Tính HMAC và thời điểm hết hạn.
 
         const hash = this.protector.hash(code, challengeId);

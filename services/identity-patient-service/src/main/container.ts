@@ -42,6 +42,9 @@ import { EsmsPhoneVerificationSender } from '../infrastructure/messaging/esms-ph
 import { RequestPhoneVerificationUseCase } from '../application/usecases/request-phone-verification.use-case.js';
 import { MongoPhoneVerificationRepository } from '../infrastructure/database/mongoose/repositories/mongo-phone-verification.repository.js';
 import { VerifyPhoneUseCase } from '../application/usecases/verify-phone.use-case.js';
+import { RefreshAccessTokenUseCase } from '../application/usecases/refresh-access-token.use-case.js';
+import { MongoRefreshSessionRotationRepository } from '../infrastructure/database/mongoose/repositories/mongo-refresh-session-rotation.repository.js';
+
 export function createIdentityContainer(
   config: IdentityAuthConfig = loadIdentityAuthConfig(),
 ) {
@@ -56,6 +59,7 @@ export function createIdentityContainer(
   const accessTokens = new JwtAccessTokenIssuer(config.jwt);
 
   const refreshTokens = new CryptoRefreshTokenGenerator();
+  const rotatingSessions = new MongoRefreshSessionRotationRepository();
   const otpChallenges = new MongoOtpChallengeRepository();
   const phoneVerifications = new MongoPhoneVerificationRepository();
   const otpGenerator = new CryptoOtpGenerator();
@@ -102,13 +106,19 @@ export function createIdentityContainer(
     otpProtector,
     phoneVerifications,
   );
+  const refreshAccessTokenUseCase = new RefreshAccessTokenUseCase(
+  rotatingSessions,
+  refreshTokens,
+  accessTokens,
+);
   return {
     verifyCredentialsUseCase,
     loginUseCase,
     registerPatientAccountUseCase,
     phoneVerificationSender,
     requestPhoneVerificationUseCase,
-    verifyPhoneUseCase
+    verifyPhoneUseCase,
+    refreshAccessTokenUseCase,
   };
 
 }

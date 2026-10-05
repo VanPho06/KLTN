@@ -50,7 +50,7 @@ export class EsmsPhoneVerificationSender implements PhoneVerificationSender {
                 Content: content,
                 SmsType: '2',
                 IsUnicode: this.config.isUnicode,
-                Sandbox: '0',
+                Sandbox: '1',
 
                 RequestId: input.challengeId,
             }),

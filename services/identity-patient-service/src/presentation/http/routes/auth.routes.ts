@@ -17,6 +17,8 @@ import { RequestPhoneVerificationUseCase } from '../../../application/usecases/r
 import { PhoneVerificationRequestLimiter } from '../../../application/ports/phone-verification-request-limiter.js';
 import { PhoneVerificationController } from '../controllers/phone-verification.controller.js';
 import { VerifyPhoneUseCase } from '../../../application/usecases/verify-phone.use-case.js';
+import type { RefreshAccessTokenUseCase } from '../../../application/usecases/refresh-access-token.use-case.js';
+import { registerRefreshRoute } from './refresh.route.js';
 
 export interface AuthRouterOptions {
   secureCookies: boolean;
@@ -30,6 +32,7 @@ export interface AuthUseCases {
   RegisterPatientAccountUseCase;
   requestPhoneVerificationUseCase: RequestPhoneVerificationUseCase;
   verifyPhoneUseCase: VerifyPhoneUseCase;
+  refreshAccessTokenUseCase: RefreshAccessTokenUseCase;
 }
 export function createAuthRouter(
   authUseCases: AuthUseCases,
@@ -203,47 +206,51 @@ export function createAuthRouter(
     phoneVerificationController.request,
   );
   router.post(
-  '/phone-verification/verify',
+    '/phone-verification/verify',
 
-  async (req, _res, next) => {
-    try {
-      const ip =
-        req.ip ??
-        req.socket.remoteAddress ??
-        'unknown';
+    async (req, _res, next) => {
+      try {
+        const ip =
+          req.ip ??
+          req.socket.remoteAddress ??
+          'unknown';
 
-      await options.phoneVerificationLimiter.consumeIp(
-        ipKeyGenerator(ip),
-      );
+        await options.phoneVerificationLimiter.consumeIp(
+          ipKeyGenerator(ip),
+        );
+
+        next();
+      } catch (error: unknown) {
+        next(error);
+      }
+    },
+
+    (req, res, next) => {
+      if (!req.is('application/json')) {
+        res.status(415).json({
+          error: {
+            code: 'UNSUPPORTED_MEDIA_TYPE',
+            message: 'Yêu cầu phải sử dụng application/json',
+          },
+        });
+
+        return;
+      }
 
       next();
-    } catch (error: unknown) {
-      next(error);
-    }
-  },
+    },
 
-  (req, res, next) => {
-    if (!req.is('application/json')) {
-      res.status(415).json({
-        error: {
-          code: 'UNSUPPORTED_MEDIA_TYPE',
-          message: 'Yêu cầu phải sử dụng application/json',
-        },
-      });
+    json({
+      limit: '8kb',
+      inflate: false,
+    }),
 
-      return;
-    }
-
-    next();
-  },
-
-  json({
-    limit: '8kb',
-    inflate: false,
-  }),
-
-  phoneVerificationController.verify,
-);
+    phoneVerificationController.verify,
+  );
+  registerRefreshRoute(router, authUseCases.refreshAccessTokenUseCase, {
+    secureCookies: options.secureCookies,
+    allowedOrigins: options.allowedOrigins,
+  });
   router.use(authErrorHandler);
 
   return router;

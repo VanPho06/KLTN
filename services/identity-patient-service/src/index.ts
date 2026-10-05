@@ -44,10 +44,11 @@ async function start(): Promise<void> {
     OtpChallengeModel.init(),
 
   ]);
+  app.set('trust proxy', 'loopback');
   registerAuthRoutes(app);
   console.log('Đã kết nối MongoDB');
 
-  app.listen(port, '0.0.0.0', () => {
+  app.listen(port, '127.0.0.1', () => {
     console.log(`Service chạy tại http://localhost:${port}`);
   });
 }
