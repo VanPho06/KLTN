@@ -44,6 +44,8 @@ import { MongoPhoneVerificationRepository } from '../infrastructure/database/mon
 import { VerifyPhoneUseCase } from '../application/usecases/verify-phone.use-case.js';
 import { RefreshAccessTokenUseCase } from '../application/usecases/refresh-access-token.use-case.js';
 import { MongoRefreshSessionRotationRepository } from '../infrastructure/database/mongoose/repositories/mongo-refresh-session-rotation.repository.js';
+import { MongoRefreshSessionRevocationRepository } from '../infrastructure/database/mongoose/repositories/mongo-refresh-session-revocation.repository.js';
+import { LogoutUseCase } from '../application/usecases/logout.use-case.js';
 
 export function createIdentityContainer(
   config: IdentityAuthConfig = loadIdentityAuthConfig(),
@@ -63,7 +65,7 @@ export function createIdentityContainer(
   const otpChallenges = new MongoOtpChallengeRepository();
   const phoneVerifications = new MongoPhoneVerificationRepository();
   const otpGenerator = new CryptoOtpGenerator();
-
+  const RefreshSessionRevocation = new MongoRefreshSessionRevocationRepository();
   const otpProtector = new HmacOtpProtector(
     process.env.OTP_HASH_SECRET ?? '',
   );
@@ -110,7 +112,8 @@ export function createIdentityContainer(
   rotatingSessions,
   refreshTokens,
   accessTokens,
-);
+  );
+  const logoutUseCase = new LogoutUseCase(RefreshSessionRevocation, refreshTokens);
   return {
     verifyCredentialsUseCase,
     loginUseCase,
@@ -119,6 +122,7 @@ export function createIdentityContainer(
     requestPhoneVerificationUseCase,
     verifyPhoneUseCase,
     refreshAccessTokenUseCase,
+    logoutUseCase,
   };
 
 }

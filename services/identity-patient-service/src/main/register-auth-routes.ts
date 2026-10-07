@@ -36,12 +36,6 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
     .filter(Boolean);
 const phoneVerificationLimiter =
   await createPhoneVerificationRequestLimiter();
-  app.use(
-  '/auth',
-  createAuthRouter(container, {
-    secureCookies,
-    allowedOrigins,
-    phoneVerificationLimiter,
-  }),
+  app.use('/auth',createAuthRouter(container, {secureCookies, allowedOrigins, phoneVerificationLimiter,}),
 );
 }

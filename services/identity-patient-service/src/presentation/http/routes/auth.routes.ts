@@ -1,4 +1,4 @@
-import { Router, json } from 'express';
+import { RequestHandler, Router, json } from 'express';
 import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
 
 import type {
@@ -19,6 +19,9 @@ import { PhoneVerificationController } from '../controllers/phone-verification.c
 import { VerifyPhoneUseCase } from '../../../application/usecases/verify-phone.use-case.js';
 import type { RefreshAccessTokenUseCase } from '../../../application/usecases/refresh-access-token.use-case.js';
 import { registerRefreshRoute } from './refresh.route.js';
+import { LogoutUseCase } from '../../../application/usecases/logout.use-case.js';
+import { LogoutController } from '../controllers/logout.controller.js';
+import cookieParser from 'cookie-parser';
 
 export interface AuthRouterOptions {
   secureCookies: boolean;
@@ -27,12 +30,12 @@ export interface AuthRouterOptions {
 }
 export interface AuthUseCases {
   loginUseCase: LoginUseCase;
-
   registerPatientAccountUseCase:
   RegisterPatientAccountUseCase;
   requestPhoneVerificationUseCase: RequestPhoneVerificationUseCase;
   verifyPhoneUseCase: VerifyPhoneUseCase;
   refreshAccessTokenUseCase: RefreshAccessTokenUseCase;
+  logoutUseCase: LogoutUseCase;
 }
 export function createAuthRouter(
   authUseCases: AuthUseCases,
@@ -40,11 +43,7 @@ export function createAuthRouter(
 ) {
   const router = Router();
 
-  const controller = new AuthController(
-    authUseCases.loginUseCase,
-    options.secureCookies,
-    authUseCases.registerPatientAccountUseCase,
-  );
+ 
 
   const allowedOrigins = new Set(options.allowedOrigins);
 
@@ -65,27 +64,19 @@ export function createAuthRouter(
 
   router.use((req, res, next) => {
     res.set('Cache-Control', 'no-store');
-
     const origin = req.get('origin');
+    const crossSiteWithoutOrigin = !origin && req.get('sec-fetch-site') === 'cross-site';
 
-    const crossSiteWithoutOrigin =
-      !origin &&
-      req.get('sec-fetch-site') === 'cross-site';
-
-    if (
-      (origin && !allowedOrigins.has(origin)) ||
-      crossSiteWithoutOrigin
-    ) {
+    if ((origin && !allowedOrigins.has(origin)) || crossSiteWithoutOrigin) 
+      {
       res.status(403).json({
         error: {
           code: 'ORIGIN_NOT_ALLOWED',
           message: 'Nguồn gửi yêu cầu không được phép',
         },
       });
-
       return;
     }
-
     next();
   });
 
@@ -102,14 +93,8 @@ export function createAuthRouter(
       },
     },
   });
-
-  router.post(
-    '/login',
-
-    LimiterReq,
-
-    (req, res, next) => {
-      if (!req.is('application/json')) {
+  const appjsonReq: RequestHandler = (req, res, next) => {
+    if (!req.is('application/json')) {
         res.status(415).json({
           error: {
             code: 'UNSUPPORTED_MEDIA_TYPE',
@@ -121,7 +106,24 @@ export function createAuthRouter(
       }
 
       next();
-    },
+  }
+  //router.post('/refresh', controller.refreshAccessToken);
+  registerRefreshRoute(router, authUseCases.refreshAccessTokenUseCase, {
+    secureCookies: options.secureCookies,
+    allowedOrigins: options.allowedOrigins,
+  });
+
+   const controller = new AuthController(
+    authUseCases.loginUseCase,
+    options.secureCookies,
+    authUseCases.registerPatientAccountUseCase,
+  );
+  router.post(
+    '/login',
+
+    LimiterReq,
+
+    appjsonReq,
 
     json({
       limit: '8kb',
@@ -135,20 +137,7 @@ export function createAuthRouter(
 
     LimiterReq,
 
-    (req, res, next) => {
-      if (!req.is('application/json')) {
-        res.status(415).json({
-          error: {
-            code: 'UNSUPPORTED_MEDIA_TYPE',
-            message: 'Yêu cầu phải sử dụng application/json',
-          },
-        });
-
-        return;
-      }
-
-      next();
-    },
+    appjsonReq,
 
     json({
       limit: '8kb',
@@ -183,20 +172,7 @@ export function createAuthRouter(
       }
     },
 
-    (req, res, next) => {
-      if (!req.is('application/json')) {
-        res.status(415).json({
-          error: {
-            code: 'UNSUPPORTED_MEDIA_TYPE',
-            message: 'Yêu cầu phải sử dụng application/json',
-          },
-        });
-
-        return;
-      }
-
-      next();
-    },
+    appjsonReq,
 
     json({
       limit: '8kb',
@@ -225,20 +201,7 @@ export function createAuthRouter(
       }
     },
 
-    (req, res, next) => {
-      if (!req.is('application/json')) {
-        res.status(415).json({
-          error: {
-            code: 'UNSUPPORTED_MEDIA_TYPE',
-            message: 'Yêu cầu phải sử dụng application/json',
-          },
-        });
-
-        return;
-      }
-
-      next();
-    },
+    appjsonReq,
 
     json({
       limit: '8kb',
@@ -247,10 +210,21 @@ export function createAuthRouter(
 
     phoneVerificationController.verify,
   );
-  registerRefreshRoute(router, authUseCases.refreshAccessTokenUseCase, {
-    secureCookies: options.secureCookies,
-    allowedOrigins: options.allowedOrigins,
-  });
+
+  const logoutController = new LogoutController(authUseCases.logoutUseCase, options.secureCookies);
+
+  router.post(
+    '/logout',
+    LimiterReq,
+    appjsonReq,
+    json({
+      limit: '1kb',
+      inflate: false,
+    }),
+    cookieParser(),
+    logoutController.logout,
+  )
+
   router.use(authErrorHandler);
 
   return router;
