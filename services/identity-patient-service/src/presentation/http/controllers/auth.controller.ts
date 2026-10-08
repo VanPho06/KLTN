@@ -1,5 +1,5 @@
 import type { Request, Response } from 'express';
-
+import type { AuthenticatedRequestHandler } from '../types/authenticated-request-handler.js';
 import type {
   LoginUseCase,
 } from '../../../application/usecases/login.use-case.js';
@@ -19,7 +19,16 @@ export class AuthController {
     private readonly registerPatientAccountUseCase:
       RegisterPatientAccountUseCase,
   ) { }
+  readonly me: AuthenticatedRequestHandler = async (_req, res, next) => {
+    const account = res.locals.authenticatedAccount;
 
+    if (!account) {
+      next(new Error('Route /me thiếu middleware xác thực'));
+      return;
+    }
+
+    res.status(200).json({ account });
+  }
   readonly login = async (req: Request, res: Response,): Promise<void> => {
     const parsed = loginRequestSchema.safeParse(req.body);
 

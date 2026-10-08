@@ -46,7 +46,9 @@ import { RefreshAccessTokenUseCase } from '../application/usecases/refresh-acces
 import { MongoRefreshSessionRotationRepository } from '../infrastructure/database/mongoose/repositories/mongo-refresh-session-rotation.repository.js';
 import { MongoRefreshSessionRevocationRepository } from '../infrastructure/database/mongoose/repositories/mongo-refresh-session-revocation.repository.js';
 import { LogoutUseCase } from '../application/usecases/logout.use-case.js';
-
+import { AuthenticateAccessTokenUseCase } from '../application/usecases/authenticate-access-token.use-case.js';
+import { MongoCurrentAccountRepository } from '../infrastructure/database/mongoose/repositories/mongo-current-account.repository.js';
+import {JoseAccessTokenVerifier} from '../infrastructure/security/jose-access-token-verifier.js';
 export function createIdentityContainer(
   config: IdentityAuthConfig = loadIdentityAuthConfig(),
 ) {
@@ -66,6 +68,13 @@ export function createIdentityContainer(
   const phoneVerifications = new MongoPhoneVerificationRepository();
   const otpGenerator = new CryptoOtpGenerator();
   const RefreshSessionRevocation = new MongoRefreshSessionRevocationRepository();
+  const currentAccountRepository = new MongoCurrentAccountRepository();
+  const accessTokenVerifier = new JoseAccessTokenVerifier({
+  publicKeyPem: config.publicKeyPem,
+  keyId: config.jwt.keyId,
+  issuer: config.jwt.issuer,
+  audience: config.jwt.audience,
+});
   const otpProtector = new HmacOtpProtector(
     process.env.OTP_HASH_SECRET ?? '',
   );
@@ -114,6 +123,7 @@ export function createIdentityContainer(
   accessTokens,
   );
   const logoutUseCase = new LogoutUseCase(RefreshSessionRevocation, refreshTokens);
+  const authenticateAccessTokenUseCase = new AuthenticateAccessTokenUseCase( accessTokenVerifier,currentAccountRepository)
   return {
     verifyCredentialsUseCase,
     loginUseCase,
@@ -123,6 +133,7 @@ export function createIdentityContainer(
     verifyPhoneUseCase,
     refreshAccessTokenUseCase,
     logoutUseCase,
+    authenticateAccessTokenUseCase,
   };
 
 }

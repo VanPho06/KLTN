@@ -22,7 +22,8 @@ import { registerRefreshRoute } from './refresh.route.js';
 import { LogoutUseCase } from '../../../application/usecases/logout.use-case.js';
 import { LogoutController } from '../controllers/logout.controller.js';
 import cookieParser from 'cookie-parser';
-
+import { AuthenticateAccessTokenUseCase } from '../../../application/usecases/authenticate-access-token.use-case.js';
+import  { createAuthenticateMiddleware } from '../middlewares/authenticate.middleware.js';
 export interface AuthRouterOptions {
   secureCookies: boolean;
   allowedOrigins: readonly string[];
@@ -36,6 +37,7 @@ export interface AuthUseCases {
   verifyPhoneUseCase: VerifyPhoneUseCase;
   refreshAccessTokenUseCase: RefreshAccessTokenUseCase;
   logoutUseCase: LogoutUseCase;
+  authenticateAccessTokenUseCase: AuthenticateAccessTokenUseCase;
 }
 export function createAuthRouter(
   authUseCases: AuthUseCases,
@@ -107,6 +109,7 @@ export function createAuthRouter(
 
       next();
   }
+  const authenticateMiddleware = createAuthenticateMiddleware(authUseCases.authenticateAccessTokenUseCase);
   //router.post('/refresh', controller.refreshAccessToken);
   registerRefreshRoute(router, authUseCases.refreshAccessTokenUseCase, {
     secureCookies: options.secureCookies,
@@ -118,6 +121,8 @@ export function createAuthRouter(
     options.secureCookies,
     authUseCases.registerPatientAccountUseCase,
   );
+  router.get('/me', authenticateMiddleware, controller.me);
+  
   router.post(
     '/login',
 
