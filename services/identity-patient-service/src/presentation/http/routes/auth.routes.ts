@@ -23,13 +23,15 @@ import { LogoutUseCase } from '../../../application/usecases/logout.use-case.js'
 import { LogoutController } from '../controllers/logout.controller.js';
 import cookieParser from 'cookie-parser';
 import { AuthenticateAccessTokenUseCase } from '../../../application/usecases/authenticate-access-token.use-case.js';
-import  { createAuthenticateMiddleware } from '../middlewares/authenticate.middleware.js';
+import { createAuthenticateMiddleware } from '../middlewares/authenticate.middleware.js';
+import { registerRoleCatalogRoute, RoleCatalogRouteUseCases } from './register-role-catalog.route.js';
+import { authorizationErrorHandler } from '../middlewares/authorization-error.middleware.js';
 export interface AuthRouterOptions {
   secureCookies: boolean;
   allowedOrigins: readonly string[];
   phoneVerificationLimiter: PhoneVerificationRequestLimiter;
 }
-export interface AuthUseCases {
+export interface AuthUseCases extends RoleCatalogRouteUseCases {
   loginUseCase: LoginUseCase;
   registerPatientAccountUseCase:
   RegisterPatientAccountUseCase;
@@ -45,7 +47,7 @@ export function createAuthRouter(
 ) {
   const router = Router();
 
- 
+
 
   const allowedOrigins = new Set(options.allowedOrigins);
 
@@ -69,8 +71,7 @@ export function createAuthRouter(
     const origin = req.get('origin');
     const crossSiteWithoutOrigin = !origin && req.get('sec-fetch-site') === 'cross-site';
 
-    if ((origin && !allowedOrigins.has(origin)) || crossSiteWithoutOrigin) 
-      {
+    if ((origin && !allowedOrigins.has(origin)) || crossSiteWithoutOrigin) {
       res.status(403).json({
         error: {
           code: 'ORIGIN_NOT_ALLOWED',
@@ -97,17 +98,17 @@ export function createAuthRouter(
   });
   const appjsonReq: RequestHandler = (req, res, next) => {
     if (!req.is('application/json')) {
-        res.status(415).json({
-          error: {
-            code: 'UNSUPPORTED_MEDIA_TYPE',
-            message: 'Yêu cầu phải sử dụng application/json',
-          },
-        });
+      res.status(415).json({
+        error: {
+          code: 'UNSUPPORTED_MEDIA_TYPE',
+          message: 'Yêu cầu phải sử dụng application/json',
+        },
+      });
 
-        return;
-      }
+      return;
+    }
 
-      next();
+    next();
   }
   const authenticateMiddleware = createAuthenticateMiddleware(authUseCases.authenticateAccessTokenUseCase);
   //router.post('/refresh', controller.refreshAccessToken);
@@ -115,14 +116,14 @@ export function createAuthRouter(
     secureCookies: options.secureCookies,
     allowedOrigins: options.allowedOrigins,
   });
-
-   const controller = new AuthController(
+  registerRoleCatalogRoute(router, authenticateMiddleware, authUseCases);
+  const controller = new AuthController(
     authUseCases.loginUseCase,
     options.secureCookies,
     authUseCases.registerPatientAccountUseCase,
   );
   router.get('/me', authenticateMiddleware, controller.me);
-  
+
   router.post(
     '/login',
 
@@ -231,7 +232,8 @@ export function createAuthRouter(
   )
 
   router.use(authErrorHandler);
-
+  router.use(authorizationErrorHandler);
+  router.use(authErrorHandler);
   return router;
 
 }

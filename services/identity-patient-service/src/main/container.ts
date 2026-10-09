@@ -49,6 +49,11 @@ import { LogoutUseCase } from '../application/usecases/logout.use-case.js';
 import { AuthenticateAccessTokenUseCase } from '../application/usecases/authenticate-access-token.use-case.js';
 import { MongoCurrentAccountRepository } from '../infrastructure/database/mongoose/repositories/mongo-current-account.repository.js';
 import {JoseAccessTokenVerifier} from '../infrastructure/security/jose-access-token-verifier.js';
+import { MongoStaffAuthorizationRepository } from '../infrastructure/database/mongoose/repositories/mongo-staff-authorization.repository.js';
+import { RequireStaffPermissionUseCase } from '../application/usecases/require-staff-permission.use-case.js';
+import { MongoRoleCatalogRepository } from '../infrastructure/database/mongoose/repositories/mongo-role-catalog.repository.js';
+import { ResolveStaffFacilityScopeUseCase } from '../application/usecases/resolve-staff-facility-scope.use-case.js';
+import { ListRoleCatalogUseCase } from '../application/usecases/list-role-catalog.use-case.js';
 export function createIdentityContainer(
   config: IdentityAuthConfig = loadIdentityAuthConfig(),
 ) {
@@ -69,6 +74,8 @@ export function createIdentityContainer(
   const otpGenerator = new CryptoOtpGenerator();
   const RefreshSessionRevocation = new MongoRefreshSessionRevocationRepository();
   const currentAccountRepository = new MongoCurrentAccountRepository();
+  const staffAuthorization = new MongoStaffAuthorizationRepository();
+  const roleCatalog = new MongoRoleCatalogRepository();
   const accessTokenVerifier = new JoseAccessTokenVerifier({
   publicKeyPem: config.publicKeyPem,
   keyId: config.jwt.keyId,
@@ -124,6 +131,9 @@ export function createIdentityContainer(
   );
   const logoutUseCase = new LogoutUseCase(RefreshSessionRevocation, refreshTokens);
   const authenticateAccessTokenUseCase = new AuthenticateAccessTokenUseCase( accessTokenVerifier,currentAccountRepository)
+  const requireStaffPermissionUseCase = new RequireStaffPermissionUseCase(staffAuthorization)
+  const resolveStaffFacilityScopeUseCase = new ResolveStaffFacilityScopeUseCase(staffAuthorization);
+  const listRoleCatalogUseCase = new ListRoleCatalogUseCase(roleCatalog);
   return {
     verifyCredentialsUseCase,
     loginUseCase,
@@ -134,6 +144,9 @@ export function createIdentityContainer(
     refreshAccessTokenUseCase,
     logoutUseCase,
     authenticateAccessTokenUseCase,
+    requireStaffPermissionUseCase ,
+    resolveStaffFacilityScopeUseCase,
+    listRoleCatalogUseCase
   };
 
 }
