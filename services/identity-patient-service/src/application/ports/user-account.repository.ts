@@ -20,6 +20,7 @@ export interface CreatePatientAccount {
   accountId: string;
   accountType: 'PATIENT';
   status: 'PENDING';
+  tokenVersion: number;
 }
 export interface UserAccountRepository {
     findByEmail(email:string): Promise<UserAccount | null>;

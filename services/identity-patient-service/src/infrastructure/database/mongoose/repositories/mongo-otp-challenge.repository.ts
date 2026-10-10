@@ -3,6 +3,24 @@ import { isObjectIdOrHexString, Types } from 'mongoose';
 import type { OtpChallengeRepository, CreateOtpChallengeInput, OtpChallengeData } from '../../../../application/ports/otp-challenge.repository.js';
 import { OtpChallengeModel } from '../models/otp-challenges.model.js';
 export class MongoOtpChallengeRepository implements OtpChallengeRepository {
+    async invalidateUnusedByAccountId(
+        accountId: string,
+    ): Promise<boolean> {
+        const result = await OtpChallengeModel.updateOne(
+            {
+                accountId,
+                usedAt: null,
+                purpose: 'VERIFY_ACCOUNT',
+            },
+            {
+                $set: {
+                    usedAt: new Date(),
+                },
+            },
+        );
+
+        return result.modifiedCount === 1;
+    }
     generateId(): string {
         return new Types.ObjectId().toHexString();
     }

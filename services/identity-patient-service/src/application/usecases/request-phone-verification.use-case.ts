@@ -35,7 +35,7 @@ export class RequestPhoneVerificationUseCase {
         if (!account || !account.canRequestPhoneVerification()) {
             throw new PhoneVerificationNotAllowedError();
         }
-
+        // await this.challenges.invalidateUnusedByAccountId(account.id);
         //3. Tạo  OTP mới.
 
         const challengeId = this.challenges.generateId();

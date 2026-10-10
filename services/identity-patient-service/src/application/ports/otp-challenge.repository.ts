@@ -34,4 +34,5 @@ export interface OtpChallengeRepository {
     create(input: CreateOtpChallengeInput): Promise<void>;
 
     findById(challengeId: string): Promise<OtpChallengeData | null>;
+    invalidateUnusedByAccountId(accountId:string): Promise<boolean>
 }

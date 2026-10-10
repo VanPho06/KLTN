@@ -1,6 +1,6 @@
 import type { UserAccountRepository, PasswordAttempt, PasswordLoginPolicy, CreatePatientAccountInput, CreatePatientAccount } from '../../../../application/ports/user-account.repository.js'
 import type { InferSchemaType, QueryFilter } from 'mongoose';
-import {mongo} from 'mongoose';
+import { mongo } from 'mongoose';
 import { PhoneAlreadyRegisteredError } from '../../../../application/errors/phone-already-registered.error.js';
 import { UserAccount as DomainUserAccount } from
   '../../../../domain/entities/user-account.entity.js';
@@ -161,38 +161,89 @@ export class MongoUserAccountRepository
     });
   }
   //@overide
-  async createPendingPatientAccount(
-    input: CreatePatientAccountInput,
-  ): Promise<CreatePatientAccount> {
-    try {
-      const record = await UserAccountModel.create({
+ async createPendingPatientAccount(
+  input: CreatePatientAccountInput,
+): Promise<CreatePatientAccount> {
+  try {
+    const recordfind = await this.findByField({
+      phone: input.phone,
+    });
+
+    // NHÁNH 1: Chưa có tài khoản → tạo mới.
+    if (!recordfind) {
+      const createdRecord = await UserAccountModel.create({
         phone: input.phone,
         password: input.passwordHash,
         accountType: 'PATIENT',
         status: 'PENDING',
+        verifiedAt: null,
         failedLoginCount: 0,
         tokenVersion: 0,
         lockedUntil: null,
+      });
 
-      })
       return {
-        accountId: record._id.toString(),
+        accountId: createdRecord._id.toString(),
         accountType: 'PATIENT',
         status: 'PENDING',
+        tokenVersion: createdRecord.tokenVersion,
       };
-    } catch (error: unknown) {
-      if (
-        error instanceof mongo.MongoServerError &&
-        error.code === 11000 &&
-        error.keyPattern?.phone === 1
-      ) {
-         
-        throw new PhoneAlreadyRegisteredError();
-
-      }
-      throw error;
     }
+
+    // NHÁNH 2: Có tài khoản nhưng không còn chờ xác thực.
+    if (recordfind.status !== 'PENDING') {
+      throw new PhoneAlreadyRegisteredError();
+    }
+
+    // NHÁNH 3: Có tài khoản đang chờ xác thực.
+    // Kiểm tra lại đầy đủ điều kiện ngay khi cập nhật.
+    const updatedRecord = await UserAccountModel.findOneAndUpdate(
+      {
+        _id: recordfind.id,
+        phone: input.phone,
+        accountType: 'PATIENT',
+        status: 'PENDING',
+        verifiedAt: null,
+      },
+      {
+        $set: {
+          password: input.passwordHash,
+        },
+        $inc: {
+          tokenVersion: 1,
+          version: 1,
+        },
+      },
+      {
+        returnDocument: 'after',
+        runValidators: true,
+      },
+    ).exec();
+
+    if (!updatedRecord) {
+      throw new PhoneAlreadyRegisteredError();
+    }
+
+    return {
+      accountId: updatedRecord._id.toString(),
+      accountType: 'PATIENT',
+      status: 'PENDING',
+      tokenVersion: updatedRecord.tokenVersion,
+    };
+  } catch (error: unknown) {
+    // Vẫn cần xử lý trường hợp hai request
+    // đồng thời tìm thấy "chưa có" rồi cùng tạo.
+    if (
+      error instanceof mongo.MongoServerError &&
+      error.code === 11000 &&
+      error.keyPattern?.phone === 1
+    ) {
+      throw new PhoneAlreadyRegisteredError();
+    }
+
+    throw error;
   }
+}
 
   private eligiblePasswordAttemptFilter(
     attempt: PasswordAttempt,

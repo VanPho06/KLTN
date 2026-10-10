@@ -38,6 +38,9 @@ export class UserAccount {
   get lockedUntil(): Date | null {
     return this.props.lockedUntil;
   }
+  get status():string{
+    return this.props.status
+  }
 
 
   canLoginWithPassword(now: Date = new Date()): boolean {
