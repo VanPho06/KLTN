@@ -1,0 +1,61 @@
+import type { CatalogAuthorizationPort } from '../ports/catalog-authorization.port.js';
+import type { CatalogReadRepository } from '../ports/catalog-read.repository.js';
+import type { BookingPatientDirectory, AppointmentRepository } from '../ports/appointment.repository.js';
+import type { PractitionerDirectory } from '../ports/doctor-schedule.repository.js';
+import type { ReceptionRepository } from '../ports/reception.repository.js';
+import { CatalogError } from '../errors/catalog.error.js';
+import { mutationId } from '../validation/catalog-mutation.js';
+import { strictObject } from '../validation/doctor-schedule-input.js';
+import { parseCheckIn, parseVisitQuery } from '../validation/reception-input.js';
+export class ReceptionUseCases {
+  constructor(
+    private readonly authorization: CatalogAuthorizationPort,
+    private readonly facilities: Pick<CatalogReadRepository,'findFacility'>,
+    private readonly appointments: Pick<AppointmentRepository,'findById'>,
+    private readonly patients: BookingPatientDirectory,
+    private readonly doctors: PractitionerDirectory,
+    private readonly visits: ReceptionRepository,
+  ) {}
+  private async context(token: string, permission:'apt.appointment.check-in'|'vis.visit.read') {
+    const a=await this.authorization.authorize(token,permission);
+    const actor={accountId:mutationId(a.accountId),staffId:mutationId(a.staffId),facilityId:mutationId(a.facilityId)};
+    const facility=await this.facilities.findFacility(actor.facilityId);
+    if(!facility || facility.status!=='ACTIVE' || !facility.timezone) throw new CatalogError('FACILITY_NOT_AVAILABLE','Cơ sở chưa hoạt động');
+    return {actor,facility};
+  }
+  async checkIn(token:string,id:unknown,body:unknown,key:unknown,correlationId:string) {
+    const {actor}=await this.context(token,'apt.appointment.check-in');
+    const command=parseCheckIn(id,body,key);
+    // Replay vẫn yêu cầu quyền hiện tại, nhưng không kiểm tra lại trạng thái/directory đã đổi sau commit.
+    const replay=await this.visits.replay(actor,command); if(replay) return replay;
+    const appointment=await this.appointments.findById(actor.facilityId,command.appointmentId);
+    if(!appointment) throw new CatalogError('APPOINTMENT_NOT_FOUND','Không tìm thấy lịch hẹn trong cơ sở');
+    if(appointment.status==='CHECKED_IN') {
+      const existing=await this.visits.findByAppointment(actor.facilityId,command.appointmentId);
+      if(!existing || existing.patientId!==appointment.patientId) throw new CatalogError('VISIT_DATA_INCONSISTENT','Lịch đã check-in nhưng liên kết lượt khám không hợp lệ');
+      throw new CatalogError('APPOINTMENT_ALREADY_CHECKED_IN','Lịch đã tiếp nhận. Dùng GET lượt khám theo appointmentId; không tạo lượt mới');
+    }
+    if(appointment.version!==command.expectedVersion) throw new CatalogError('VERSION_CONFLICT','Lịch hẹn đã thay đổi; tải lại trước khi tiếp nhận');
+    if(appointment.status!=='CONFIRMED') throw new CatalogError('INVALID_APPOINTMENT_STATE','Chỉ tiếp nhận lịch CONFIRMED');
+    if(appointment.mode!=='IN_PERSON') throw new CatalogError('CHECKIN_MODE_UNSUPPORTED','S2.9 chỉ tiếp nhận khám trực tiếp');
+    const patient=await this.patients.check(token,actor,appointment.patientId,'apt.appointment.check-in');
+    const doctor=await this.doctors.check(token,actor,'apt.appointment.check-in',appointment.practitionerId,appointment.specialtyId);
+    return this.visits.checkIn(actor,command,patient,doctor,correlationId);
+  }
+  async detail(token:string,id:unknown,query:unknown) {
+    const {actor}=await this.context(token,'vis.visit.read');strictObject(query,[]);
+    const item=await this.visits.findById(actor.facilityId,mutationId(id));
+    if(!item) throw new CatalogError('VISIT_NOT_FOUND','Không tìm thấy lượt khám trong cơ sở');
+    return item;
+  }
+  async byAppointment(token:string,id:unknown,query:unknown) {
+    const {actor}=await this.context(token,'vis.visit.read');strictObject(query,[]);
+    const item=await this.visits.findByAppointment(actor.facilityId,mutationId(id));
+    if(!item) throw new CatalogError('VISIT_NOT_FOUND','Lịch chưa có lượt khám trong cơ sở');
+    return item;
+  }
+  async list(token:string,query:unknown) {
+    const {actor,facility}=await this.context(token,'vis.visit.read');
+    return {...await this.visits.list(actor.facilityId,parseVisitQuery(query,facility.timezone)),timeZone:facility.timezone};
+  }
+}

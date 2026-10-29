@@ -1,5 +1,5 @@
 export type OtpTargetType = 'EMAIL' | 'PHONE';
-export type OtpPurpose = 'VERIFY_ACCOUNT' | 'RESET_PASSWORD' | 'LOGIN_CHALLENGE';
+export type OtpPurpose = 'VERIFY_ACCOUNT' | 'RESET_PASSWORD' | 'LOGIN_CHALLENGE' |'ACTIVATE_STAFF';
 
 export interface CreateOtpChallengeInput {
     challengeId: string;

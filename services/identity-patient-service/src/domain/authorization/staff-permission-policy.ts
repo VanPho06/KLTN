@@ -16,7 +16,7 @@ export interface StaffPermissionGrant {
   revokedBy: string | null;
   roleStatus: string;
   roleFacilityId: string | null;
-  permissionCodes: readonly string[];
+  permissionsCode: readonly string[];
 }
 
 export function grantAllowsPermission(
@@ -32,9 +32,11 @@ export function grantAllowsPermission(
     grant.revokedBy !== null ||
     grant.facilityId !== target.facilityId ||
     (grant.roleFacilityId !== null && grant.roleFacilityId !== target.facilityId) ||
-    !grant.permissionCodes.includes(permission)
+    !grant.permissionsCode.includes(permission)
   ) {
+    console.log("false tại đây");
     return false;
+    
   }
 
   const nowMs = now.getTime();

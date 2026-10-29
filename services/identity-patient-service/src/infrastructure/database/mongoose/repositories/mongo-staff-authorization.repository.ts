@@ -47,7 +47,7 @@ export class MongoStaffAuthorizationRepository implements StaffAuthorizationRepo
             .filter((id) => id instanceof Types.ObjectId);
 
         const roles = await RoleModel.find({ _id: { $in: roleIds } })
-            .select({ _id: 1, facilityId: 1, status: 1, permissionCodes: 1 })
+            .select({ _id: 1, facilityId: 1, status: 1, permissionsCode: 1 })
             .lean()
             .exec();
         const rolesById = new Map(
@@ -83,7 +83,7 @@ export class MongoStaffAuthorizationRepository implements StaffAuthorizationRepo
                 revokedBy: assignment.revokedBy?.toHexString() ?? null,
                 roleStatus: role.status,
                 roleFacilityId: role.facilityId?.toHexString() ?? null,
-                permissionCodes: [...role.permissionsCode],
+                permissionsCode: [...role.permissionsCode],
             });
         }
 

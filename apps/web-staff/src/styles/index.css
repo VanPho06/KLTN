@@ -1,0 +1,29 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+:root { font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI',sans-serif; color:#12264a; background:#f4f7fc; font-synthesis:none; }
+* {box-sizing:border-box} body{margin:0;min-width:320px;} button,input,textarea,select {font:inherit} button{cursor:pointer} button:disabled{cursor:not-allowed;opacity:.55} ::selection{background:#bcd8fe}
+@layer components{
+  .panel{@apply bg-white rounded-card border border-slate-200/80 shadow-soft;}
+  .panel-head{@apply flex items-center justify-between px-5 py-4 border-b border-slate-100 gap-3;}
+  .panel-title{@apply font-bold text-[14px] text-ink flex items-center gap-2;}
+  .btn{@apply inline-flex items-center justify-center gap-2 px-4 py-2.5 text-[13px] font-semibold rounded-lg transition-colors border border-transparent whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2;}
+  .btn-primary{@apply btn bg-primary-600 text-white hover:bg-primary-700 shadow-sm;}
+  .btn-soft{@apply btn text-primary-700 bg-primary-50 border-primary-100 hover:bg-primary-100;}
+  .btn-ghost{@apply btn text-slate-600 bg-white border-slate-200 hover:bg-slate-50;}
+  .btn-danger{@apply btn text-rose-600 bg-rose-50 border-rose-100 hover:bg-rose-100;}
+  .field{@apply block w-full h-10 border border-slate-200 rounded-lg px-3 text-[13px] text-ink bg-white focus:border-primary-500 focus:ring-2 focus:ring-primary-100 outline-none placeholder:text-slate-400;}
+  .field-label{@apply block text-[12px] font-semibold text-slate-600 mb-1.5;}
+  .textarea{@apply field h-auto py-2.5 min-h-[88px] resize-y;}
+  .table-shell{@apply w-full overflow-x-auto;}
+  .data-table{@apply w-full text-left text-[12px] whitespace-nowrap;}
+  .data-table th{@apply bg-[#f3f7fc] px-4 py-3 font-semibold text-slate-500 border-b border-slate-100;}
+  .data-table td{@apply px-4 py-3 border-b border-slate-100 text-slate-700;}
+  .data-table tbody tr{@apply hover:bg-primary-50/50 transition-colors;}
+  .pill{@apply inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md font-semibold text-[11px] whitespace-nowrap;}
+  .title-lg{@apply text-[23px] lg:text-[27px] font-extrabold tracking-tight text-[#101d43];}
+  .muted{@apply text-[13px] text-slate-500;}
+}
+input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{margin:0}
+@media print { .no-print{display:none!important} body{background:#fff!important} }

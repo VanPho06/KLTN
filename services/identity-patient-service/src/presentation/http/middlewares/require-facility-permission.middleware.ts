@@ -46,6 +46,7 @@ export function createRequireFacilityPermissionMiddleware(
         scope,
       };
     } catch (error: unknown) {
+     
       next(error);
       return;
     }

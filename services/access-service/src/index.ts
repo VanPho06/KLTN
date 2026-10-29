@@ -1,0 +1,56 @@
+import { assertQueueStorage } from './infrastructure/database/mongoose/repositories/queue-storage.js';
+import { assertReceptionStorage } from './infrastructure/database/mongoose/repositories/reception-storage.js';
+import { assertAppointmentRescheduleStorage } from './infrastructure/database/mongoose/repositories/appointment-reschedule-storage.js';
+import { assertAppointmentStorage } from './infrastructure/database/mongoose/repositories/appointment-storage.js';
+import { assertAppointmentSlotStorage } from './infrastructure/database/mongoose/repositories/appointment-slot-storage.js';
+import { assertCatalogWriteStorage, assertDoctorScheduleStorage } from './infrastructure/database/mongoose/repositories/catalog-write-storage.js';
+import 'dotenv/config';
+import mongoose from 'mongoose';
+import { loadConfig } from './main/config.js';
+import { createAccessContainer } from './main/container.js';
+import { createApp } from './presentation/http/create-app.js';
+import { connectAccessDatabase } from './infrastructure/database/mongoose/connection.js';
+
+async function start(): Promise<void> {
+  const config = loadConfig();
+  await connectAccessDatabase(config.mongoUri);
+  await assertCatalogWriteStorage(mongoose.connection);
+  await assertDoctorScheduleStorage(mongoose.connection);
+  await assertAppointmentSlotStorage(mongoose.connection);
+  await assertAppointmentStorage(mongoose.connection);
+  await assertAppointmentRescheduleStorage(mongoose.connection);
+  await assertReceptionStorage(mongoose.connection);
+  await assertQueueStorage(mongoose.connection);
+  const container = createAccessContainer(config);
+  const app = createApp(container.checkReadinessUseCase, container.readCatalogUseCase, container.writeCatalogUseCase, container.serviceCatalogUseCases, 
+                        container.doctorScheduleUseCases, container.appointmentSlotUseCases, container.appointmentUseCases, container.rescheduleAppointmentUseCase, 
+                        container.receptionUseCases, container.queueUseCases, container.patientPortalRouter);
+  const server = app.listen(config.port, '127.0.0.1', () => {
+    console.log(`Access service chạy tại http://localhost:${config.port}`);
+  });
+  server.on('error', (error: NodeJS.ErrnoException) => {
+    console.error('Không thể mở HTTP listener:', error.code ?? error.name);
+    void mongoose.disconnect().finally(() => { process.exitCode = 1; });
+  });
+  let stopping = false;
+  function shutdown() {
+    if (stopping) return;
+    stopping = true;
+    const deadline = setTimeout(() => process.exit(1), 10_000);
+    deadline.unref();
+    server.close(() => {
+      void mongoose.disconnect().then(() => {
+        clearTimeout(deadline);
+      }).catch(() => { process.exitCode = 1; });
+    });
+  }
+  process.once('SIGINT', shutdown);
+  process.once('SIGTERM', shutdown);
+}
+start().catch(async (error: unknown) => {
+  // Không in URI hoặc credential từ lỗi kết nối.
+  console.error('Không thể khởi động access-service:', error instanceof Error ? error.name : 'UnknownError');
+  console.error('Kiểm tra .env, Docker MongoDB, cổng và database shms_access, replica set và lệnh db:indexes của S2.10.');
+  await mongoose.disconnect();
+  process.exitCode = 1;
+});

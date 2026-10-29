@@ -14,6 +14,8 @@ export const authorizationErrorHandler: ErrorRequestHandler = (
   }
 
   if (error instanceof PermissionDeniedError) {
+     console.error('[IAM_FORBIDDEN]', error.stack);
+
     res.set('Cache-Control', 'no-store');
     res.status(403).json({
       error: { code: error.code, message: error.message },

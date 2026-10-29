@@ -2,5 +2,6 @@ packages:
   - "apps/*"
   - "services/*"
   - "packages/*"
+  - 'infrastructure/scheduling-data-pipeline'
 allowBuilds:
   esbuild: true

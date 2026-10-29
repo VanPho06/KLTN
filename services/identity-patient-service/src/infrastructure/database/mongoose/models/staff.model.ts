@@ -94,5 +94,5 @@ staffSchema.index(
 );
 staffSchema.index({ facilityId: 1, jobType: 1, status: 1 });
 staffSchema.index({ facilityId: 1, specialtyIds: 1, status: 1 });
-
+staffSchema.index({ facilityId: 1, createdAt: -1, _id: -1 });
 export const StaffModel = model('Staff', staffSchema);

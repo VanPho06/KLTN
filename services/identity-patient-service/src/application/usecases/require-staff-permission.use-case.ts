@@ -31,6 +31,7 @@ export class RequireStaffPermissionUseCase {
             throw new PermissionDeniedError();
         }
         const principal = await this.authorizion.findPrincipal(input.accountId);
+        // console.log(principal)
         //Kiểm tra tài khoản có còn quyền thực hiện không
         if (
             !principal ||
@@ -46,7 +47,9 @@ export class RequireStaffPermissionUseCase {
         const grants = await this.authorizion.findCandidateGrants(input.accountId, input.scope.facilityId);
 
         const checkAt = this.now();
+        
         const allowed = grants.some((grant) => grantAllowsPermission(grant, input.permission, input.scope, checkAt))
+        
         if(!allowed) throw new PermissionDeniedError()
 
     }

@@ -8,10 +8,14 @@ import {
   createAuthRouter,
 } from '../presentation/http/routes/auth.routes.js';
 import { createPhoneVerificationRequestLimiter } from '../infrastructure/security/mongo-phone-verification-request-limiter.js';
-
+import { createStaffActivationModule } from './create-staff-activation-module.js';
+import { createStaffAccountReadModule } from './create-staff-acount-read-module.js';
+import { createS2CatalogAuthorizationRouter } from '../presentation/http/routes/s2-catalog-authorization.routes.js';
+import { createPatientPortalDirectoryModule } from './create-patient-portal-directory-module.js';
 export async function registerAuthRoutes(app: Express): Promise<void> {
   // Hàm này cũng nạp cấu hình .env qua auth-config.
   const container = createIdentityContainer();
+  app.use('/internal/s2/patient-portal', createPatientPortalDirectoryModule(container.authenticateAccessTokenUseCase, process.env.IAM_S2_SHARED_KEY ?? ''));
 
   const cookieSetting = process.env.AUTH_COOKIE_SECURE;
 
@@ -34,8 +38,25 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
     .split(',')
     .map((origin) => origin.trim())
     .filter(Boolean);
-const phoneVerificationLimiter =
-  await createPhoneVerificationRequestLimiter();
-  app.use('/auth',createAuthRouter(container, {secureCookies, allowedOrigins, phoneVerificationLimiter,}),
-);
+
+  app.use(
+    '/internal/s2/catalog',
+    createS2CatalogAuthorizationRouter(
+      {
+        authenticateAccessTokenUseCase: container.authenticateAccessTokenUseCase,
+        resolveStaffFacilityScopeUseCase: container.resolveStaffFacilityScopeUseCase,
+        requireStaffPermissionUseCase: container.requireStaffPermissionUseCase,
+      },
+      process.env.IAM_S2_SHARED_KEY ?? '',
+    ),
+  );
+  const phoneVerificationLimiter = await createPhoneVerificationRequestLimiter();
+  const staffActivation = await createStaffActivationModule(container.staffActivationDependencies,);
+  const staffAccountRead = createStaffAccountReadModule({
+    resolveStaffFacilityScopeUseCase: container.resolveStaffFacilityScopeUseCase,
+    requireStaffPermissionUseCase: container.requireStaffPermissionUseCase,
+  });
+  app.use('/auth', createAuthRouter(container, { secureCookies, allowedOrigins, phoneVerificationLimiter, staffActivation, staffAccountRead }),
+  );
+
 }

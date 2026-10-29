@@ -1,0 +1,28 @@
+{
+  "name": "@shms/access-service",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "typecheck": "tsc --noEmit",
+    "db:indexes": "tsx src/main/commands/create-catalog-indexes.ts",
+    "db:inspect": "tsx src/main/commands/inspect-catalog.ts"
+  },
+  "dependencies": {
+    "dotenv": "18.0.0",
+    "express": "5.2.1",
+    "mongoose": "9.10.1"
+  },
+  "devDependencies": {
+    "@types/express": "5.0.6",
+    "@types/node": "24.19.1",
+    "tsx": "4.23.13",
+    "typescript": "7.0.2"
+  }
+}

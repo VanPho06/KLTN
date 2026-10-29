@@ -26,12 +26,26 @@ import { AuthenticateAccessTokenUseCase } from '../../../application/usecases/au
 import { createAuthenticateMiddleware } from '../middlewares/authenticate.middleware.js';
 import { registerRoleCatalogRoute, RoleCatalogRouteUseCases } from './register-role-catalog.route.js';
 import { authorizationErrorHandler } from '../middlewares/authorization-error.middleware.js';
+import {
+  registerCreateStaffAccountRoute,
+  type CreateStaffAccountRouteUseCases,
+} from './register-create-staff-account.route.js';
+import {
+  createStaffActivationRouter,
+  type StaffActivationHttpDependencies,
+} from './staff-activation.routes.js';
+import {
+  registerStaffAccountReadRoutes,
+  type StaffAccountReadRouteUseCases,
+} from './register-staff-account-read.routes.js';
 export interface AuthRouterOptions {
   secureCookies: boolean;
   allowedOrigins: readonly string[];
   phoneVerificationLimiter: PhoneVerificationRequestLimiter;
+  staffActivation: StaffActivationHttpDependencies;
+  staffAccountRead: StaffAccountReadRouteUseCases;
 }
-export interface AuthUseCases extends RoleCatalogRouteUseCases {
+export interface AuthUseCases extends RoleCatalogRouteUseCases, CreateStaffAccountRouteUseCases {
   loginUseCase: LoginUseCase;
   registerPatientAccountUseCase:
   RegisterPatientAccountUseCase;
@@ -110,7 +124,22 @@ export function createAuthRouter(
 
     next();
   }
+  
   const authenticateMiddleware = createAuthenticateMiddleware(authUseCases.authenticateAccessTokenUseCase);
+  registerCreateStaffAccountRoute(
+    router,
+    authenticateMiddleware,
+    authUseCases,
+    {
+      allowedOrigins: options.allowedOrigins,
+      limiter: LimiterReq,
+    },
+  );
+  registerStaffAccountReadRoutes(
+    router,
+    authenticateMiddleware,
+    options.staffAccountRead,
+  );
   //router.post('/refresh', controller.refreshAccessToken);
   registerRefreshRoute(router, authUseCases.refreshAccessTokenUseCase, {
     secureCookies: options.secureCookies,
@@ -124,16 +153,7 @@ export function createAuthRouter(
   );
   router.get('/me', authenticateMiddleware, controller.me);
 
-  router.post(
-    '/login',
-
-    LimiterReq,
-
-    appjsonReq,
-
-    json({
-      limit: '8kb',
-      inflate: false,
+  router.post('/login',LimiterReq,appjsonReq,json({limit: '8kb',inflate: false,
     }),
 
     controller.login,
@@ -160,80 +180,40 @@ export function createAuthRouter(
     );
   router.post(
     '/phone-verification/request',
-
     async (req, _res, next) => {
       try {
         const ip =
           req.ip ??
           req.socket.remoteAddress ??
           'unknown';
-
         await options.phoneVerificationLimiter.consumeIp(
           ipKeyGenerator(ip),
         );
-
         next();
       } catch (error: unknown) {
         next(error);
       }
     },
-
-    appjsonReq,
-
-    json({
-      limit: '8kb',
-      inflate: false,
-    }),
-
-    phoneVerificationController.request,
+    appjsonReq,json({limit: '8kb',inflate: false,}),phoneVerificationController.request,
   );
-  router.post(
-    '/phone-verification/verify',
-
+  router.post('/phone-verification/verify',
     async (req, _res, next) => {
       try {
-        const ip =
-          req.ip ??
-          req.socket.remoteAddress ??
-          'unknown';
-
-        await options.phoneVerificationLimiter.consumeIp(
-          ipKeyGenerator(ip),
-        );
-
+        const ip =req.ip ?? req.socket.remoteAddress ?? 'unknown';
+        await options.phoneVerificationLimiter.consumeIp(ipKeyGenerator(ip),);
         next();
       } catch (error: unknown) {
         next(error);
       }
     },
-
-    appjsonReq,
-
-    json({
-      limit: '8kb',
-      inflate: false,
-    }),
-
-    phoneVerificationController.verify,
+    appjsonReq,json({limit: '8kb',inflate: false,}),phoneVerificationController.verify,
   );
-
   const logoutController = new LogoutController(authUseCases.logoutUseCase, options.secureCookies);
+  router.post('/logout',LimiterReq,appjsonReq,json({limit: '1kb',inflate: false,}),cookieParser(),logoutController.logout,)
 
-  router.post(
-    '/logout',
-    LimiterReq,
-    appjsonReq,
-    json({
-      limit: '1kb',
-      inflate: false,
-    }),
-    cookieParser(),
-    logoutController.logout,
-  )
-
-  router.use(authErrorHandler);
+  router.use('/staff-activation',createStaffActivationRouter(options.staffActivation) )
   router.use(authorizationErrorHandler);
   router.use(authErrorHandler);
   return router;
-
+ 
 }

@@ -33,6 +33,7 @@ import {
 import type {
   IdentityAuthConfig,
 } from './auth-config.js';
+import { createStaffActivationModule, type StaffActivationDependencies } from './create-staff-activation-module.js';
 import { BcryptPasswordHasher } from '../infrastructure/security/bcrypt-password-hasher.js';
 import { RegisterPatientAccountUseCase } from '../application/usecases/register-patient-account.use-case.js';
 import { MongoOtpChallengeRepository } from '../infrastructure/database/mongoose/repositories/mongo-otp-challenge.repository.js';
@@ -48,12 +49,16 @@ import { MongoRefreshSessionRevocationRepository } from '../infrastructure/datab
 import { LogoutUseCase } from '../application/usecases/logout.use-case.js';
 import { AuthenticateAccessTokenUseCase } from '../application/usecases/authenticate-access-token.use-case.js';
 import { MongoCurrentAccountRepository } from '../infrastructure/database/mongoose/repositories/mongo-current-account.repository.js';
-import {JoseAccessTokenVerifier} from '../infrastructure/security/jose-access-token-verifier.js';
+import { JoseAccessTokenVerifier } from '../infrastructure/security/jose-access-token-verifier.js';
 import { MongoStaffAuthorizationRepository } from '../infrastructure/database/mongoose/repositories/mongo-staff-authorization.repository.js';
 import { RequireStaffPermissionUseCase } from '../application/usecases/require-staff-permission.use-case.js';
 import { MongoRoleCatalogRepository } from '../infrastructure/database/mongoose/repositories/mongo-role-catalog.repository.js';
 import { ResolveStaffFacilityScopeUseCase } from '../application/usecases/resolve-staff-facility-scope.use-case.js';
 import { ListRoleCatalogUseCase } from '../application/usecases/list-role-catalog.use-case.js';
+import { CreateStaffAccountUseCase } from '../application/usecases/create-staff-account.use-case.js';
+import { MongoStaffAccountRepository } from '../infrastructure/database/mongoose/repositories/mongo-staff-account.repository.js';
+import { createStaffAccountModule } from './create-staff-account-module.js';
+
 export function createIdentityContainer(
   config: IdentityAuthConfig = loadIdentityAuthConfig(),
 ) {
@@ -76,12 +81,13 @@ export function createIdentityContainer(
   const currentAccountRepository = new MongoCurrentAccountRepository();
   const staffAuthorization = new MongoStaffAuthorizationRepository();
   const roleCatalog = new MongoRoleCatalogRepository();
+  const staffAccountRepository = new MongoStaffAccountRepository()
   const accessTokenVerifier = new JoseAccessTokenVerifier({
-  publicKeyPem: config.publicKeyPem,
-  keyId: config.jwt.keyId,
-  issuer: config.jwt.issuer,
-  audience: config.jwt.audience,
-});
+    publicKeyPem: config.publicKeyPem,
+    keyId: config.jwt.keyId,
+    issuer: config.jwt.issuer,
+    audience: config.jwt.audience,
+  });
   const otpProtector = new HmacOtpProtector(
     process.env.OTP_HASH_SECRET ?? '',
   );
@@ -125,15 +131,32 @@ export function createIdentityContainer(
     phoneVerifications,
   );
   const refreshAccessTokenUseCase = new RefreshAccessTokenUseCase(
-  rotatingSessions,
-  refreshTokens,
-  accessTokens,
+    rotatingSessions,
+    refreshTokens,
+    accessTokens,
   );
   const logoutUseCase = new LogoutUseCase(RefreshSessionRevocation, refreshTokens);
-  const authenticateAccessTokenUseCase = new AuthenticateAccessTokenUseCase( accessTokenVerifier,currentAccountRepository)
+  const authenticateAccessTokenUseCase = new AuthenticateAccessTokenUseCase(accessTokenVerifier, currentAccountRepository)
   const requireStaffPermissionUseCase = new RequireStaffPermissionUseCase(staffAuthorization)
   const resolveStaffFacilityScopeUseCase = new ResolveStaffFacilityScopeUseCase(staffAuthorization);
   const listRoleCatalogUseCase = new ListRoleCatalogUseCase(roleCatalog);
+  const staffAccountModule = createStaffAccountModule({
+    passwordHasher,
+    staffAuthorization,
+    requireStaffPermissionUseCase,
+  });
+  const staffActivationDependencies = {
+    passwordHasher: passwordHasher,
+    codeHasher: otpProtector,
+    sender: phoneVerificationSender,
+  } satisfies StaffActivationDependencies;
+  // Chỉ minh họa cách tổ chức.
+  // Cần xem chữ ký createStaffActivationModule thực tế.
+
+  const staffActivationModule =
+    createStaffActivationModule(
+      staffActivationDependencies,
+    );
   return {
     verifyCredentialsUseCase,
     loginUseCase,
@@ -144,9 +167,12 @@ export function createIdentityContainer(
     refreshAccessTokenUseCase,
     logoutUseCase,
     authenticateAccessTokenUseCase,
-    requireStaffPermissionUseCase ,
+    requireStaffPermissionUseCase,
     resolveStaffFacilityScopeUseCase,
-    listRoleCatalogUseCase
+    listRoleCatalogUseCase,
+    ...staffAccountModule,
+    staffActivationDependencies,
+    ...staffActivationModule
   };
 
 }

@@ -125,9 +125,90 @@ export function createApp() {
     },
   });
 
-  // Mount tại root để giữ nguyên đường dẫn /auth/...
+ 
+  // [GATEWAY-S2: ADDED]
+  // Chuyển tiếp request /access/* tới Access Service.
+  const accessProxy = createProxyMiddleware<Request, Response>({
+    target: env.accessServiceUrl,
+
+    pathFilter: (pathname) =>
+      pathname === '/access' ||
+      pathname.startsWith('/access/'),
+
+    changeOrigin: true,
+
+    xfwd: false,
+
+    proxyTimeout: 15_000,
+
+    on: {
+      proxyReq(proxyReq, req, res) {
+        // Không tin các forwarding header do client tự gửi.
+        proxyReq.setHeader(
+          'X-Forwarded-For',
+          req.socket.remoteAddress ?? '127.0.0.1',
+        );
+
+        proxyReq.setHeader(
+          'X-Forwarded-Proto',
+          req.protocol,
+        );
+
+        proxyReq.setHeader(
+          'X-Forwarded-Host',
+          req.get('host') ?? `localhost:${env.port}`,
+        );
+
+        proxyReq.removeHeader('Forwarded');
+
+        proxyReq.setHeader(
+          'X-Request-Id',
+          res.locals.requestId,
+        );
+      },
+
+      error(error, _req, res) {
+        console.error('ACCESS_PROXY_FAILED', {
+          errorName: error.name,
+        });
+
+        if (!(res instanceof ServerResponse)) {
+          res.destroy();
+          return;
+        }
+
+        if (res.destroyed || res.writableEnded) {
+          return;
+        }
+
+        if (res.headersSent) {
+          res.destroy();
+          return;
+        }
+
+        res.writeHead(502, {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Cache-Control': 'no-store',
+        });
+
+        res.end(
+          JSON.stringify({
+            error: {
+              code: 'UPSTREAM_UNAVAILABLE',
+              message: 'Không thể kết nối Access Service',
+            },
+          }),
+        );
+      },
+    },
+  });
+  
+   // Mount tại root để giữ nguyên đường dẫn /auth/...
   app.use(identityProxy);
 
+  // Đăng ký proxy tại root để giữ nguyên đường dẫn /access/...
+  app.use(accessProxy);
+  // [GATEWAY-S2: END]
   app.use((_req, res) => {
     res.status(404).json({
       error: {

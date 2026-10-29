@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { access } from 'fs';
 
 function required(name: string): string {
   const value = process.env[name]?.trim();
@@ -39,4 +40,5 @@ export const env = {
   identityPatientServiceUrl: readHttpOrigin(
     'IDENTITY_PATIENT_SERVICE_URL',
   ),
+  accessServiceUrl: readHttpOrigin('ACCESS_SERVICE_URL')
 };
