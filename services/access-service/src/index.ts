@@ -24,7 +24,8 @@ async function start(): Promise<void> {
   const container = createAccessContainer(config);
   const app = createApp(container.checkReadinessUseCase, container.readCatalogUseCase, container.writeCatalogUseCase, container.serviceCatalogUseCases, 
                         container.doctorScheduleUseCases, container.appointmentSlotUseCases, container.appointmentUseCases, container.rescheduleAppointmentUseCase, 
-                        container.receptionUseCases, container.queueUseCases, container.patientPortalRouter);
+                        container.receptionUseCases, container.queueUseCases,container.aiPreviewRouter, container.patientPortalRouter,container.clinicalContextRouter, container.aiProposalUseCases,
+                      container.journeyRequestRouter);
   const server = app.listen(config.port, '127.0.0.1', () => {
     console.log(`Access service chạy tại http://localhost:${config.port}`);
   });

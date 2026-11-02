@@ -1,0 +1,239 @@
+{
+  "scenarioId": "CONTENTION_6",
+  "anchorLocal": "2026-10-21T08:00:00+07:00",
+  "horizonMinutes": 180,
+  "resources": [
+    {
+      "id": "ENT_A",
+      "kind": "DOCTOR",
+      "windows": [
+        {
+          "start": 0,
+          "end": 180
+        }
+      ]
+    },
+    {
+      "id": "ENT_B",
+      "kind": "DOCTOR",
+      "windows": [
+        {
+          "start": 0,
+          "end": 90
+        },
+        {
+          "start": 100,
+          "end": 180
+        }
+      ]
+    },
+    {
+      "id": "ENDOSCOPY_MACHINE",
+      "kind": "MACHINE",
+      "windows": [
+        {
+          "start": 0,
+          "end": 180
+        }
+      ]
+    },
+    {
+      "id": "LAB_ROOM",
+      "kind": "LAB",
+      "windows": [
+        {
+          "start": 0,
+          "end": 180
+        }
+      ]
+    },
+    {
+      "id": "ENT_ROOM",
+      "kind": "ROOM",
+      "windows": [
+        {
+          "start": 0,
+          "end": 180
+        }
+      ]
+    }
+  ],
+  "patients": [
+    {
+      "id": "P01",
+      "arriveAtMinute": 0,
+      "steps": [
+        {
+          "id": "ent",
+          "serviceCode": "ENT_EXAM",
+          "durationMinutes": 20,
+          "allowedResourceIds": [
+            "ENT_A",
+            "ENT_B"
+          ],
+          "requiredResourceIds": [
+            "ENT_ROOM"
+          ]
+        },
+        {
+          "id": "scope",
+          "serviceCode": "ENDOSCOPY",
+          "durationMinutes": 30,
+          "allowedResourceIds": [
+            "ENDOSCOPY_MACHINE"
+          ],
+          "dependsOn": [
+            "ent"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "P02",
+      "arriveAtMinute": 0,
+      "steps": [
+        {
+          "id": "scope",
+          "serviceCode": "ENDOSCOPY",
+          "durationMinutes": 25,
+          "allowedResourceIds": [
+            "ENDOSCOPY_MACHINE"
+          ]
+        },
+        {
+          "id": "ent",
+          "serviceCode": "ENT_REVIEW",
+          "durationMinutes": 15,
+          "allowedResourceIds": [
+            "ENT_A",
+            "ENT_B"
+          ],
+          "dependsOn": [
+            "scope"
+          ],
+          "requiredResourceIds": [
+            "ENT_ROOM"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "P03",
+      "arriveAtMinute": 0,
+      "steps": [
+        {
+          "id": "lab",
+          "serviceCode": "LAB_TEST",
+          "durationMinutes": 15,
+          "allowedResourceIds": [
+            "LAB_ROOM"
+          ],
+          "resultLagMinutes": 30
+        },
+        {
+          "id": "ent",
+          "serviceCode": "ENT_REVIEW",
+          "durationMinutes": 20,
+          "allowedResourceIds": [
+            "ENT_A",
+            "ENT_B"
+          ],
+          "dependsOn": [
+            "lab"
+          ],
+          "requiredResourceIds": [
+            "ENT_ROOM"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "P04",
+      "arriveAtMinute": 0,
+      "steps": [
+        {
+          "id": "ent",
+          "serviceCode": "ENT_EXAM",
+          "durationMinutes": 20,
+          "allowedResourceIds": [
+            "ENT_A",
+            "ENT_B"
+          ],
+          "requiredResourceIds": [
+            "ENT_ROOM"
+          ]
+        },
+        {
+          "id": "scope",
+          "serviceCode": "ENDOSCOPY",
+          "durationMinutes": 30,
+          "allowedResourceIds": [
+            "ENDOSCOPY_MACHINE"
+          ],
+          "dependsOn": [
+            "ent"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "P05",
+      "arriveAtMinute": 0,
+      "steps": [
+        {
+          "id": "scope",
+          "serviceCode": "ENDOSCOPY",
+          "durationMinutes": 20,
+          "allowedResourceIds": [
+            "ENDOSCOPY_MACHINE"
+          ]
+        },
+        {
+          "id": "ent",
+          "serviceCode": "ENT_REVIEW",
+          "durationMinutes": 15,
+          "allowedResourceIds": [
+            "ENT_A",
+            "ENT_B"
+          ],
+          "dependsOn": [
+            "scope"
+          ],
+          "requiredResourceIds": [
+            "ENT_ROOM"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "P06",
+      "arriveAtMinute": 10,
+      "steps": [
+        {
+          "id": "lab",
+          "serviceCode": "LAB_TEST",
+          "durationMinutes": 20,
+          "allowedResourceIds": [
+            "LAB_ROOM"
+          ],
+          "resultLagMinutes": 25
+        },
+        {
+          "id": "ent",
+          "serviceCode": "ENT_REVIEW",
+          "durationMinutes": 20,
+          "allowedResourceIds": [
+            "ENT_A",
+            "ENT_B"
+          ],
+          "dependsOn": [
+            "lab"
+          ],
+          "requiredResourceIds": [
+            "ENT_ROOM"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -6,8 +6,9 @@ import { StaffLayout, RequireModule } from '../components/Layout';
 import { roles, type ModuleKey, type RoleKey } from '../mock/data';
 import { DashboardPage } from '../pages/DashboardPage';
 import { AppointmentsPage } from '../pages/AppointmentsPage';
-import { ReceptionPage, QueuePage } from '../pages/FrontDeskPages';
-import { NursingPage, ExaminationsPage } from '../pages/ClinicalPages';
+import { QueueRealPage } from '../pages/QueueRealPage';
+import { ClinicalWorkspacePage } from '../pages/ClinicalWorkspacePage';
+import { NursingPage } from '../pages/NursingPage';
 import { LaboratoryPage, ConsultationsPage } from '../pages/DiagnosticsPages';
 import { PaymentsPage, PharmacyPage } from '../pages/FinancialPages';
 import {  ReportsPage,  } from '../pages/ManagementPages';
@@ -23,15 +24,21 @@ import { RoomsPage } from '../pages/RoomsPage';
 import { ServiceCatalogPage } from '../pages/ServiceCatalogPage';
 import { DoctorSchedulesPage } from '../pages/DoctorSchedulesPage';
 import { AppointmentSlotsPage } from '../pages/AppointmentSlotsPage';
+import { AiSchedulingPreviewPage } from '../pages/AiSchedulingPreviewPage';
+import { ReceptionRealPage } from '../pages/ReceptionRealPage';
+import AiSchedulingPage from '../pages/AiSchedulingPage';
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } });
 // function LoginDemo() { const { role, setRole } = useStore(); return <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 via-white to-emerald-50 p-5"><div className="panel p-9 w-full max-w-md"><div className="w-14 h-14 rounded-2xl bg-primary-600 text-white text-2xl grid place-items-center mb-5">✚</div><h1 className="text-2xl font-extrabold mb-1">SHMS Staff Portal</h1><p className="muted mb-6">Đăng nhập thử giao diện nhân viên bệnh viện</p><label className="field-label">Vai trò mô phỏng</label><select className="field mb-4" value={role} onChange={e => setRole(e.target.value as RoleKey)}>{(Object.keys(roles) as RoleKey[]).map(x => <option value={x} key={x}>{roles[x].label}</option>)}</select><Link to="/dashboard" className="btn-primary w-full">Vào hệ thống demo →</Link><p className="text-[11px] text-slate-400 mt-5">Prototype không yêu cầu mật khẩu và không liên kết IAM thật. Khi tích hợp, thay bằng StaffLoginPage + AuthProvider thực tế.</p></div></div> }
+
+
+
 const pages: { path: string; module: ModuleKey; node: ReactElement }[] = [
     { path: 'dashboard', module: 'dashboard', node: <DashboardPage /> },
     { path: 'appointments', module: 'appointments', node: <AppointmentsPage /> },
-    { path: 'reception', module: 'reception', node: <ReceptionPage /> },
-    { path: 'queue', module: 'queue', node: <QueuePage /> },
+    { path: 'reception', module: 'reception', node: <ReceptionRealPage /> },
+    { path: 'queue', module: 'queue', node: <QueueRealPage /> },
     { path: 'nursing', module: 'nursing', node: <NursingPage /> },
-    { path: 'examinations', module: 'examinations', node: <ExaminationsPage /> },
+    { path: 'examinations', module: 'examinations', node: <ClinicalWorkspacePage /> },
     { path: 'laboratory', module: 'laboratory', node: <LaboratoryPage /> },
     { path: 'consultations', module: 'consultations', node: <ConsultationsPage /> },
     { path: 'payments', module: 'payments', node: <PaymentsPage /> },
@@ -49,9 +56,9 @@ const pages: { path: string; module: ModuleKey; node: ReactElement }[] = [
     // [S2.9: ADDED]
     { path: 'scheduling/schedules', module: 'settings', node: <DoctorSchedulesPage />,},
     { path: 'scheduling/slots', module: 'settings', node: <AppointmentSlotsPage />},
-    // [STEP-10: VERIFY]
-// Giữ nguyên route nếu đã tồn tại.
-    { path: 'appointments', module: 'appointments', node: <AppointmentsPage />},
+    { path: 'scheduling/ai-preview', module: 'settings', node: <AiSchedulingPreviewPage/>},
+    {path: 'scheduling/ai-proposals',module: 'settings',node: <AiSchedulingPage />},
+    
 ];
 function Toast() {
     const { toast } = useStore();
@@ -92,7 +99,9 @@ function RoutesInner() {
                 <Route element={<StaffLayout />}>
                     <Route index element={<Navigate to="/dashboard" replace />} />
                     {pages.map(p =>
-                        <Route key={p.path} element={<RequireModule module={p.module} />}>
+                        (p.module === 'nursing' || p.module === 'examinations')
+                        ? <Route key={p.path} path={p.path} element={p.node} />
+                        : <Route key={p.path} element={<RequireModule module={p.module} />}>
                             <Route path={p.path} element={p.node} />
                         </Route>)}
                     <Route path="403" element={<Forbidden />} />

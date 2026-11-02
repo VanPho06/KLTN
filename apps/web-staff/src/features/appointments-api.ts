@@ -3,7 +3,9 @@
 
 import axios from 'axios';
 import { authenticatedGateway } from '../lib/auth.api';
-
+// [STEP-10-FIX: ADDED]
+const APPOINTMENTS_BASE = '/access/scheduling/appointments';
+const PATIENTS_BASE = '/access/scheduling/patients';
 export type AppointmentStatus =
   | 'REQUESTED'
   | 'CONFIRMED'
@@ -156,7 +158,7 @@ export async function listAppointments(
 ): Promise<PageResponse<Appointment>> {
   const response = await authenticatedGateway.get<
     PageResponse<Appointment>
-  >('/access/scheduling/appointments', {
+  >(APPOINTMENTS_BASE, {
     params: filters,
   });
 
@@ -168,7 +170,7 @@ export async function getAppointment(
 ): Promise<Appointment> {
   const response = await authenticatedGateway.get<
     DataResponse<Appointment>
-  >(`/access/appointments/${encodeURIComponent(appointmentId)}`);
+  >(`${APPOINTMENTS_BASE}/${encodeURIComponent(appointmentId)}`);
 
   return response.data.data;
 }
@@ -184,7 +186,7 @@ export async function checkBookingEligibility(
   const response = await authenticatedGateway.get<
     DataResponse<PatientEligibility>
   >(
-    `/access/patients/${encodeURIComponent(patientId)}/booking-eligibility`
+    `${PATIENTS_BASE}/${encodeURIComponent(patientId)}/booking-eligibility`
   );
 
   return response.data.data;
@@ -202,7 +204,7 @@ export async function createAppointment(
   const response = await authenticatedGateway.post<{
     data: BookingSummary;
     replayed: boolean;
-  }>('/access/appointments', input, {
+  }>('/access/scheduling/appointments', input, {
     headers: {
       'Idempotency-Key': idempotencyKey,
     },
@@ -224,7 +226,7 @@ export async function cancelAppointment(
   const response = await authenticatedGateway.post<
     DataResponse<Appointment>
   >(
-    `/access/appointments/${encodeURIComponent(appointmentId)}/cancel`,
+    `${APPOINTMENTS_BASE}/${encodeURIComponent(appointmentId)}/cancel`,
     {
       expectedVersion,
       reason,
@@ -251,7 +253,7 @@ export async function rescheduleAppointment(
   const response = await authenticatedGateway.post<
     DataResponse<RescheduleSummary>
   >(
-    `/access/appointments/${encodeURIComponent(appointmentId)}/reschedule`,
+    `${APPOINTMENTS_BASE}/${encodeURIComponent(appointmentId)}/reschedule`,
     input,
     {
       headers: {
@@ -270,7 +272,8 @@ export async function rescheduleAppointment(
 // ============================================================
 
 export async function listBookableSlots(
-  date: string
+  date: string,
+  practitionerId?: string
 ): Promise<AppointmentSlot[]> {
   const items: AppointmentSlot[] = [];
 
@@ -285,6 +288,9 @@ export async function listBookableSlots(
         status: 'OPEN',
         page,
         limit: 50,
+        ...(practitionerId
+          ? { practitionerId }
+          : {}),
       },
     });
 

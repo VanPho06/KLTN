@@ -24,7 +24,7 @@ export class SchedulingPractitionerUseCase {
       return {contractVersion:1,actor,result:await this.repository.list(actor.facilityId,query)};
     }
     obj(input,['operation','permission','practitionerId','specialtyId']);
-    if (b.operation !== 'CHECK' || (b.permission !== 'apt.schedule.create' && b.permission !== 'apt.schedule.update' && b.permission !== 'apt.schedule.publish' && b.permission !== 'apt.slot.generate' && b.permission !== 'apt.slot.unblock' && b.permission !== 'apt.appointment.create' && b.permission !== 'apt.appointment.reschedule' && b.permission !== 'apt.appointment.check-in')) bad();
+    if (b.operation !== 'CHECK' || (b.permission !== 'apt.schedule.create' && b.permission !== 'apt.schedule.update' && b.permission !== 'apt.schedule.publish' && b.permission !== 'apt.slot.generate' && b.permission !== 'apt.slot.unblock' && b.permission !== 'apt.appointment.create' && b.permission !== 'apt.appointment.reschedule' && b.permission !== 'apt.appointment.check-in' && b.permission !== 'vis.visit.read')) bad();
     const practitionerId = id(b.practitionerId), specialtyId = id(b.specialtyId);
     const actor = await this.authorize.execute(token,b.permission);
     const doctor = await this.repository.findEligible(actor.facilityId,practitionerId,specialtyId);

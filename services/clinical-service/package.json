@@ -1,0 +1,40 @@
+{
+  "name": "@shms/clinical-service",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "typecheck": "tsc --noEmit",
+    "db:indexes": "tsx src/main/commands/create-clinical-indexes.ts",
+    "db:events:indexes": "tsx src/main/commands/create-outbox-worker-indexes.ts",
+    "events:setup": "tsx src/main/commands/setup-clinical-events.ts",
+    "outbox:worker": "tsx src/main/workers/clinical-outbox.worker.ts",
+    "outbox:inspect": "tsx src/main/commands/inspect-clinical-events.ts",
+    "events:requeue-local": "tsx src/main/commands/requeue-clinical-event-local.ts",
+    "outbox:start": "node dist/main/workers/clinical-outbox.worker.js",
+    "events:diagnostics:setup": "tsx src/main/commands/setup-diagnostic-events.ts",
+    "worker:diagnostic-outbox": "tsx src/main/workers/diagnostic-outbox.worker.ts",
+    "events:diagnostics:requeue-local": "tsx src/main/commands/requeue-diagnostic-event-local.ts",
+    "events:journey:setup": "tsx src/main/commands/setup-journey-clinical-events.ts",
+    "worker:journey-outbox": "tsx src/main/workers/journey-clinical-outbox.worker.ts"
+  },
+  "dependencies": {
+    "dotenv": "18.0.0",
+    "express": "5.2.1",
+    "mongoose": "9.10.1",
+    "@shms/clinical-events": "workspace:*",
+    "@shms/diagnostic-events": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/express": "5.0.6",
+    "@types/node": "24.19.1",
+    "tsx": "4.23.13",
+    "typescript": "7.0.2"
+  }
+}

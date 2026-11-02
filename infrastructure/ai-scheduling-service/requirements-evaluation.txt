@@ -1,0 +1,2 @@
+# Extensions for Bài 6; reuse your existing .venv from Bài 5.
+matplotlib>=3.8

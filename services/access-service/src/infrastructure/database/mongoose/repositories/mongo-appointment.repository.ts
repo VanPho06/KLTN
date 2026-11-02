@@ -33,17 +33,19 @@ function requestHash(c: CreateAppointmentCommand) {
   return createHash('sha256').update(JSON.stringify(['shms:appointment-booking:v1', c.patientId, c.slotId, c.serviceId, c.reason])).digest('hex');
 }
 function view(a: StoredAppointment): AppointmentView {
-  return { id: a._id.toHexString(), facilityId: a.facilityId.toHexString(), appointmentCode: a.appointmentCode,
+  return {
+    id: a._id.toHexString(), facilityId: a.facilityId.toHexString(), appointmentCode: a.appointmentCode,
     patientId: a.patientId.toHexString(), slotId: a.slotId.toHexString(), practitionerId: a.practitionerId.toHexString(), specialtyId: a.specialtyId.toHexString(), serviceId: a.serviceId.toHexString(),
     startAt: a.startAt.toISOString(), endAt: a.endAt.toISOString(), mode: a.mode, timeZone: a.timeZone,
     status: a.status, source: a.source, reason: a.reason, patientSnapshot: a.patientSnapshot, serviceSnapshot: a.serviceSnapshot,
     checkedInAt: a.checkedInAt?.toISOString() ?? null, cancelledAt: a.cancelledAt?.toISOString() ?? null, cancelReason: a.cancelReason, version: a.version,
     rescheduledFromId: a.rescheduledFromId?.toHexString() ?? null, rescheduledToId: a.rescheduledToId?.toHexString() ?? null,
     rescheduledAt: a.rescheduledAt?.toISOString() ?? null, rescheduleReason: a.rescheduleReason ?? null, rescheduledBy: a.rescheduledBy?.toHexString() ?? null,
-    createdAt: a.createdAt.toISOString(), updatedAt: a.updatedAt.toISOString() };
+    createdAt: a.createdAt.toISOString(), updatedAt: a.updatedAt.toISOString()
+  };
 }
 export class MongoAppointmentRepository implements AppointmentRepository, AppointmentRescheduleRepository {
-  constructor(private readonly connection: Connection) {}
+  constructor(private readonly connection: Connection) { }
   private db() {
     const db = this.connection.db;
     if (!db || db.databaseName !== 'shms_access') throw new CatalogError('CATALOG_STORAGE_NOT_READY', 'Storage S2 chưa sẵn sàng');
@@ -109,52 +111,299 @@ export class MongoAppointmentRepository implements AppointmentRepository, Appoin
     }
     return specialty.departmentId;
   }
-  async create(actor: BookingActor, c: CreateAppointmentCommand, patient: BookingPatient, doctor: PractitionerView, correlationId: string): Promise<BookingResult> {
-    const db = this.db(), facilityId = new Types.ObjectId(actor.facilityId);
-    try {
-      return await this.connection.transaction(async session => {
-        const facility = await this.guard(db, session, facilityId);
-        const old = await this.receipt(actor, c, session); if (old) return old;
-        const s = await this.readSlot(db, session, facilityId, new Types.ObjectId(c.slotId)), now = new Date();
-        if (isPatientActor(actor) && actor.patientId !== c.patientId) throw new CatalogError('FORBIDDEN','Không được đặt hộ');
-        if (patient.patientId !== c.patientId) throw new CatalogError('PATIENT_NOT_ELIGIBLE', 'Hồ sơ xác minh không khớp');
-        const departmentId = await this.eligible(db, session, s, facility.timezone, doctor, now);
-        await this.checkCounter(db, session, s);
-        const service = await db.collection<ServiceCatalogRecord & { _id: Types.ObjectId }>('service_catalogs').findOne({ _id: new Types.ObjectId(c.serviceId), facilityId, status: 'ACTIVE' }, { session });
-        if (!service || !(service.specialtyId instanceof Types.ObjectId) || !service.specialtyId.equals(s.specialtyId) ||
-          !(service.departmentId instanceof Types.ObjectId) || !service.departmentId.equals(departmentId) || !serviceFitsSlot(service, s)) throw new CatalogError('SERVICE_NOT_BOOKABLE', 'Dịch vụ phải đúng chuyên khoa, hình thức khám và không dài hơn slot');
-        const patientId = new Types.ObjectId(c.patientId);
-        const overlap = await db.collection('appointments').findOne({ facilityId, patientId, status: { $in: [...CAPACITY_STATUSES] }, startAt: { $lt: s.endAt }, endAt: { $gt: s.startAt } }, { session, projection: { _id: 1 }, maxTimeMS: 2000 });
-        if (overlap) throw new CatalogError('PATIENT_APPOINTMENT_CONFLICT', 'Người bệnh đã có lịch xác nhận trùng thời gian trong cơ sở');
-        const id = new Types.ObjectId();
-        const document = new AppointmentModel({
-          _id: id, facilityId, appointmentCode: `APT-${id.toHexString().toUpperCase()}`,
-          patientId, slotId: s._id, practitionerId: s.practitionerId, specialtyId: s.specialtyId, serviceId: service._id,
-          startAt: s.startAt, endAt: s.endAt, mode: s.mode, timeZone: facility.timezone, status: 'CONFIRMED', source: isPatientActor(actor) ? 'PATIENT' : 'RECEPTIONIST', reason: c.reason,
-          patientSnapshot: { patientCode: patient.patientCode, fullName: patient.fullName, version: patient.patientVersion },
-          serviceSnapshot: { serviceCode: service.serviceCode, name: service.name, durationMinutes: service.durationMinutes, version: service.version },
-          createdBy: new Types.ObjectId(actor.accountId), cancelledBy: null, cancelledAt: null, cancelReason: null, checkedInAt: null, rescheduledFromId: null,
-          version: 0, createdAt: now, updatedAt: now,
-        });
-        await document.validate(); const a = document.toObject();
-        const update = await db.collection<StoredSlot>('appointment_slots').updateOne({ _id: s._id, facilityId, status: 'OPEN', version: s.version, reservedCount: s.reservedCount, startAt: { $gt: now } },
-          { $inc: { reservedCount: 1, version: 1 }, $set: { status: s.reservedCount + 1 === s.capacity ? 'FULL' : 'OPEN', updatedAt: now } }, { session });
-        if (update.modifiedCount !== 1) throw new CatalogError('SLOT_NOT_BOOKABLE', 'Slot đã thay đổi; tải lại danh sách');
-        await db.collection<StoredAppointment>('appointments').insertOne(a, { session });
-        const booking: BookingSummary = { appointmentId: id.toHexString(), appointmentCode: a.appointmentCode, patientId: c.patientId, slotId: c.slotId, startAt: a.startAt.toISOString(), endAt: a.endAt.toISOString(), createdAt: now.toISOString(), statusAtBooking: 'CONFIRMED' };
-        await db.collection<BookingReceipt>('appointment_booking_requests').insertOne({ _id: new Types.ObjectId(), facilityId, actorAccountId: new Types.ObjectId(actor.accountId), appointmentId: id,
-          idempotencyKey: c.idempotencyKey, requestHash: requestHash(c), booking, createdAt: now }, { session });
-        await this.audit(db, session, actor, a, 'APPOINTMENT_CONFIRMED', null, correlationId, now, { slotVersionBefore: s.version, slotVersionAfter: s.version + 1, patientVersionObserved: patient.patientVersion, doctorVersionObserved: doctor.staffVersion });
-        return { booking, replayed: false };
-      }, { readPreference: 'primary', readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' }, maxCommitTimeMS: 5000 });
-    } catch (e: unknown) {
-      if (e instanceof mongo.MongoServerError && e.code === 11000) {
-        if (e.keyPattern?.idempotencyKey === 1) { const replay = await this.replay(actor, c); if (replay) return replay; }
-        if (e.keyPattern?.patientId === 1 && e.keyPattern?.slotId === 1) throw new CatalogError('PATIENT_APPOINTMENT_CONFLICT', 'Người bệnh đã đặt slot này');
+
+  async createInSession(
+    actor: BookingActor,
+    c: CreateAppointmentCommand,
+    patient: BookingPatient,
+    doctor: PractitionerView,
+    correlationId: string,
+    session: ClientSession
+  ): Promise<BookingResult> {
+    if (!session.inTransaction()) {
+      throw new CatalogError(
+        "INVALID_TRANSACTION",
+        "Booking phải được thực hiện trong transaction"
+      );
+    }
+
+    const db = this.db();
+    const facilityId = new Types.ObjectId(actor.facilityId);
+
+    const facility = await this.guard(db, session, facilityId);
+
+    const old = await this.receipt(actor, c, session);
+    if (old) return old;
+
+    const s = await this.readSlot(
+      db,
+      session,
+      facilityId,
+      new Types.ObjectId(c.slotId)
+    );
+
+    const now = new Date();
+
+    if (isPatientActor(actor) && actor.patientId !== c.patientId) {
+      throw new CatalogError(
+        "FORBIDDEN",
+        "Bệnh nhân không được đặt lịch thay người khác"
+      );
+    }
+
+    if (patient.patientId !== c.patientId) {
+      throw new CatalogError(
+        "PATIENT_NOT_ELIGIBLE",
+        "Hồ sơ bệnh nhân không khớp"
+      );
+    }
+
+    const departmentId = await this.eligible(
+      db,
+      session,
+      s,
+      facility.timezone,
+      doctor,
+      now
+    );
+
+    await this.checkCounter(db, session, s);
+
+    const service = await db
+      .collection<ServiceCatalogRecord & {
+        _id: Types.ObjectId;
+      }>("service_catalogs")
+      .findOne(
+        {
+          _id: new Types.ObjectId(c.serviceId),
+          facilityId,
+          status: "ACTIVE",
+        },
+        { session }
+      );
+
+    if (
+      !service ||
+      !(service.specialtyId instanceof Types.ObjectId) ||
+      !service.specialtyId.equals(s.specialtyId) ||
+      !(service.departmentId instanceof Types.ObjectId) ||
+      !service.departmentId.equals(departmentId) ||
+      !serviceFitsSlot(service, s)
+    ) {
+      throw new CatalogError(
+        "SERVICE_NOT_BOOKABLE",
+        "Dịch vụ không phù hợp với slot"
+      );
+    }
+
+    const patientId = new Types.ObjectId(c.patientId);
+
+    const overlap = await db.collection("appointments").findOne(
+      {
+        facilityId,
+        patientId,
+        status: { $in: [...CAPACITY_STATUSES] },
+        startAt: { $lt: s.endAt },
+        endAt: { $gt: s.startAt },
+      },
+      {
+        session,
+        projection: { _id: 1 },
+        maxTimeMS: 2000,
       }
+    );
+
+    if (overlap) {
+      throw new CatalogError(
+        "PATIENT_APPOINTMENT_CONFLICT",
+        "Bệnh nhân đã có lịch khám trùng thời gian"
+      );
+    }
+
+    const id = new Types.ObjectId();
+
+    const document = new AppointmentModel({
+      _id: id,
+      facilityId,
+      appointmentCode: `APT-${id.toHexString().toUpperCase()}`,
+      patientId,
+      slotId: s._id,
+      practitionerId: s.practitionerId,
+      specialtyId: s.specialtyId,
+      serviceId: service._id,
+      startAt: s.startAt,
+      endAt: s.endAt,
+      mode: s.mode,
+      timeZone: facility.timezone,
+      status: "CONFIRMED",
+      source: isPatientActor(actor)
+        ? "PATIENT"
+        : "RECEPTIONIST",
+      reason: c.reason,
+      patientSnapshot: {
+        patientCode: patient.patientCode,
+        fullName: patient.fullName,
+        version: patient.patientVersion,
+      },
+      serviceSnapshot: {
+        serviceCode: service.serviceCode,
+        name: service.name,
+        durationMinutes: service.durationMinutes,
+        version: service.version,
+      },
+      createdBy: new Types.ObjectId(actor.accountId),
+      cancelledBy: null,
+      cancelledAt: null,
+      cancelReason: null,
+      checkedInAt: null,
+      rescheduledFromId: null,
+      version: 0,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    await document.validate();
+    const a = document.toObject();
+
+    const update = await db
+      .collection<StoredSlot>("appointment_slots")
+      .updateOne(
+        {
+          _id: s._id,
+          facilityId,
+          status: "OPEN",
+          version: s.version,
+          reservedCount: s.reservedCount,
+          startAt: { $gt: now },
+        },
+        {
+          $inc: {
+            reservedCount: 1,
+            version: 1,
+          },
+          $set: {
+            status:
+              s.reservedCount + 1 === s.capacity
+                ? "FULL"
+                : "OPEN",
+            updatedAt: now,
+          },
+        },
+        { session }
+      );
+
+    if (update.modifiedCount !== 1) {
+      throw new CatalogError(
+        "SLOT_NOT_BOOKABLE",
+        "Slot đã thay đổi, cần tải lại danh sách"
+      );
+    }
+
+    await db
+      .collection<StoredAppointment>("appointments")
+      .insertOne(a, { session });
+
+    const booking: BookingSummary = {
+      appointmentId: id.toHexString(),
+      appointmentCode: a.appointmentCode,
+      patientId: c.patientId,
+      slotId: c.slotId,
+      startAt: a.startAt.toISOString(),
+      endAt: a.endAt.toISOString(),
+      createdAt: now.toISOString(),
+      statusAtBooking: "CONFIRMED",
+    };
+
+    await db.collection<BookingReceipt>(
+      "appointment_booking_requests"
+    ).insertOne(
+      {
+        _id: new Types.ObjectId(),
+        facilityId,
+        actorAccountId: new Types.ObjectId(actor.accountId),
+        appointmentId: id,
+        idempotencyKey: c.idempotencyKey,
+        requestHash: requestHash(c),
+        booking,
+        createdAt: now,
+      },
+      { session }
+    );
+
+    await this.audit(
+      db,
+      session,
+      actor,
+      a,
+      "APPOINTMENT_CONFIRMED",
+      null,
+      correlationId,
+      now,
+      {
+        slotVersionBefore: s.version,
+        slotVersionAfter: s.version + 1,
+        patientVersionObserved: patient.patientVersion,
+        doctorVersionObserved: doctor.staffVersion,
+      }
+    );
+
+    return {
+      booking,
+      replayed: false,
+    };
+  }
+
+
+  async create(
+    actor: BookingActor,
+    c: CreateAppointmentCommand,
+    patient: BookingPatient,
+    doctor: PractitionerView,
+    correlationId: string
+  ): Promise<BookingResult> {
+    try {
+      return await this.connection.transaction(
+        session =>
+          this.createInSession(
+            actor,
+            c,
+            patient,
+            doctor,
+            correlationId,
+            session
+          ),
+        {
+          readPreference: "primary",
+          readConcern: { level: "snapshot" },
+          writeConcern: { w: "majority" },
+          maxCommitTimeMS: 5000,
+        }
+      );
+    } catch (e: unknown) {
+      if (
+        e instanceof mongo.MongoServerError &&
+        e.code === 11000
+      ) {
+        if (e.keyPattern?.idempotencyKey === 1) {
+          const replay = await this.replay(actor, c);
+          if (replay) return replay;
+        }
+
+        if (
+          e.keyPattern?.patientId === 1 &&
+          e.keyPattern?.slotId === 1
+        ) {
+          throw new CatalogError(
+            "PATIENT_APPOINTMENT_CONFLICT",
+            "Bệnh nhân đã đặt slot này"
+          );
+        }
+      }
+
       throw e;
     }
   }
+
   async cancel(actor: BookingActor, c: CancelAppointmentCommand, correlationId: string) {
     const db = this.db(), facilityId = new Types.ObjectId(actor.facilityId);
     return this.connection.transaction(async session => {
@@ -162,7 +411,7 @@ export class MongoAppointmentRepository implements AppointmentRepository, Appoin
       const collection = db.collection<StoredAppointment>('appointments');
       const a = await collection.findOne({ _id: new Types.ObjectId(c.appointmentId), facilityId }, { session });
       if (!a || (isPatientActor(actor) && a.patientId.toHexString() !== actor.patientId)) throw new CatalogError('APPOINTMENT_NOT_FOUND', 'Không tìm thấy lịch hẹn trong cơ sở');
-      if (isPatientActor(actor) && a.status === 'CANCELLED' && a.cancelledBy?.toHexString() === actor.accountId && a.cancelReason === c.reason && [a.version,a.version-1].includes(c.expectedVersion)) return {item:view(a),changed:false};
+      if (isPatientActor(actor) && a.status === 'CANCELLED' && a.cancelledBy?.toHexString() === actor.accountId && a.cancelReason === c.reason && [a.version, a.version - 1].includes(c.expectedVersion)) return { item: view(a), changed: false };
       if (a.version !== c.expectedVersion) throw new CatalogError('VERSION_CONFLICT', 'Lịch hẹn đã thay đổi; tải chi tiết mới nhất');
       if (a.status === 'CANCELLED') return { item: view(a), changed: false };
       if (a.status !== 'CONFIRMED') throw new CatalogError('INVALID_APPOINTMENT_STATE', 'Chỉ hủy lịch CONFIRMED chưa check-in');
@@ -249,8 +498,10 @@ export class MongoAppointmentRepository implements AppointmentRepository, Appoin
           createdBy: actorId, rescheduledFromId: original._id, version: 0, createdAt: now, updatedAt: now,
         });
         await document.validate(); const next = document.toObject();
-        const oldUpdate: StoredAppointment = { ...original, status: 'RESCHEDULED', rescheduledToId: id,
-          rescheduledAt: now, rescheduledBy: actorId, rescheduleReason: c.reason, version: original.version + 1, updatedAt: now };
+        const oldUpdate: StoredAppointment = {
+          ...original, status: 'RESCHEDULED', rescheduledToId: id,
+          rescheduledAt: now, rescheduledBy: actorId, rescheduleReason: c.reason, version: original.version + 1, updatedAt: now
+        };
         await new AppointmentModel(oldUpdate).validate();
 
         const changed = await collection.updateOne({ _id: original._id, facilityId, version: c.expectedVersion, status: 'CONFIRMED', checkedInAt: null, rescheduledToId: null },
@@ -264,13 +515,17 @@ export class MongoAppointmentRepository implements AppointmentRepository, Appoin
         if (reserved.modifiedCount !== 1) throw new CatalogError('SLOT_NOT_BOOKABLE', 'Slot đích đã thay đổi khi giữ chỗ');
         await collection.insertOne(next, { session });
         const receiptId = new Types.ObjectId();
-        const summary: RescheduleSummary = { rescheduleId: receiptId.toHexString(), originalAppointmentId: original._id.toHexString(), originalAppointmentCode: original.appointmentCode,
+        const summary: RescheduleSummary = {
+          rescheduleId: receiptId.toHexString(), originalAppointmentId: original._id.toHexString(), originalAppointmentCode: original.appointmentCode,
           originalStatusAtReschedule: 'RESCHEDULED', originalVersionAfter: oldUpdate.version,
           newAppointmentId: id.toHexString(), newAppointmentCode: next.appointmentCode, newStatusAtReschedule: 'CONFIRMED',
           patientId: original.patientId.toHexString(), serviceId: original.serviceId.toHexString(), fromSlotId: source._id.toHexString(), toSlotId: target._id.toHexString(),
-          startAt: target.startAt.toISOString(), endAt: target.endAt.toISOString(), rescheduledAt: now.toISOString() };
-        await db.collection<RescheduleReceipt>('appointment_reschedule_requests').insertOne({ _id: receiptId, facilityId, actorAccountId: actorId,
-          originalAppointmentId: original._id, newAppointmentId: id, idempotencyKey: c.idempotencyKey, requestHash: rescheduleHash(c), summary, createdAt: now }, { session });
+          startAt: target.startAt.toISOString(), endAt: target.endAt.toISOString(), rescheduledAt: now.toISOString()
+        };
+        await db.collection<RescheduleReceipt>('appointment_reschedule_requests').insertOne({
+          _id: receiptId, facilityId, actorAccountId: actorId,
+          originalAppointmentId: original._id, newAppointmentId: id, idempotencyKey: c.idempotencyKey, requestHash: rescheduleHash(c), summary, createdAt: now
+        }, { session });
         await this.audit(db, session, actor, oldUpdate, 'APPOINTMENT_RESCHEDULED', c.reason, correlationId, now, {
           rescheduleId: summary.rescheduleId, newAppointmentId: summary.newAppointmentId,
           beforeVersion: original.version, afterVersion: oldUpdate.version, slotVersionBefore: source.version, slotVersionAfter: source.version + 1,
@@ -291,8 +546,10 @@ export class MongoAppointmentRepository implements AppointmentRepository, Appoin
     }
   }
   private async audit(db: mongo.Db, session: ClientSession, actor: BookingActor, a: StoredAppointment, action: string, reason: string | null, correlationId: string, now: Date, metadata: object) {
-    await db.collection('audit_events').insertOne({ _id: new Types.ObjectId(), facilityId: new Types.ObjectId(actor.facilityId), actorId: new Types.ObjectId(actor.accountId), actorRoleSnapshot: isPatientActor(actor) ? 'PATIENT' : 'STAFF',
+    await db.collection('audit_events').insertOne({
+      _id: new Types.ObjectId(), facilityId: new Types.ObjectId(actor.facilityId), actorId: new Types.ObjectId(actor.accountId), actorRoleSnapshot: isPatientActor(actor) ? 'PATIENT' : 'STAFF',
       action, targetType: 'APPOINTMENTS', targetId: a._id.toHexString(), outcome: 'SUCCESS', reason, correlationId, occurredAt: now, createdAt: now,
-      metadata: { staffId: actor.staffId, ...(isPatientActor(actor) ? {patientId:actor.patientId} : {}), slotId: a.slotId.toHexString(), ...metadata } }, { session });
+      metadata: { staffId: actor.staffId, ...(isPatientActor(actor) ? { patientId: actor.patientId } : {}), slotId: a.slotId.toHexString(), ...metadata }
+    }, { session });
   }
 }

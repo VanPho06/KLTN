@@ -41,9 +41,44 @@ export class HttpPractitionerDirectory implements PractitionerDirectory {
       return {items,page:query.page,limit:query.limit,hasMore:result.hasMore};
     } catch {throw new CatalogError('IAM_UNAVAILABLE','Hợp đồng danh sách bác sĩ không hợp lệ');}
   }
-  async check(token: string, actor: CatalogActor, permission: 'apt.schedule.create'|'apt.schedule.update'|'apt.schedule.publish'|'apt.slot.generate'|'apt.slot.unblock'|'apt.appointment.create'|'apt.appointment.reschedule'|'apt.appointment.check-in', practitionerId: string, specialtyId: string) {
-    const result = await this.call(token,actor,permission,{operation:'CHECK',practitionerId,specialtyId});
-    try {const d = practitioner(result);if (d.practitionerId!==practitionerId || !d.specialtyIds.includes(specialtyId)) throw new Error('Wrong practitioner');return d;}
-    catch {throw new CatalogError('IAM_UNAVAILABLE','Hợp đồng xác minh bác sĩ không hợp lệ');}
+  private async checkWithPermission(
+    token: string,
+    actor: CatalogActor,
+    permission: string,
+    practitionerId: string,
+    specialtyId: string,
+  ): Promise<PractitionerView> {
+    const result = await this.call(token, actor, permission, {
+      operation: 'CHECK', practitionerId, specialtyId,
+    });
+    try {
+      const d = practitioner(result);
+      if (d.practitionerId !== practitionerId || !d.specialtyIds.includes(specialtyId))
+        throw new Error('Wrong practitioner');
+      return d;
+    } catch {
+      throw new CatalogError('IAM_UNAVAILABLE', 'Hợp đồng xác minh bác sĩ không hợp lệ');
+    }
   }
+
+  async check(
+    token: string,
+    actor: CatalogActor,
+    permission: 'apt.schedule.create'|'apt.schedule.update'|'apt.schedule.publish'|'apt.slot.generate'|'apt.slot.unblock'|'apt.appointment.create'|'apt.appointment.reschedule'|'apt.appointment.check-in',
+    practitionerId: string,
+    specialtyId: string,
+  ): Promise<PractitionerView> {
+    return this.checkWithPermission(token, actor, permission, practitionerId, specialtyId);
+  }
+
+  /** D3.4b: reuse the same S1 CHECK endpoint; no Scheduling WRITE permission. */
+  async checkJourney(
+    token: string,
+    actor: CatalogActor,
+    practitionerId: string,
+    specialtyId: string,
+  ): Promise<PractitionerView> {
+    return this.checkWithPermission(token, actor, 'vis.visit.read', practitionerId, specialtyId);
+  }
+
 }

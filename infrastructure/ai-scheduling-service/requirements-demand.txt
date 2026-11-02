@@ -1,0 +1,7 @@
+# Installed by prior Bài 1–7; safe to install again if not already present.
+numpy>=1.26,<3
+pandas>=2.2,<3
+scikit-learn>=1.5,<2
+joblib>=1.4,<2
+pyarrow>=16,<24
+tzdata>=2024.1

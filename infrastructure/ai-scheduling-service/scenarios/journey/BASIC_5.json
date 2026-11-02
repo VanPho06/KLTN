@@ -1,0 +1,182 @@
+{
+  "scenarioId": "BASIC_5",
+  "anchorLocal": "2026-10-21T08:00:00+07:00",
+  "horizonMinutes": 240,
+  "resources": [
+    {
+      "id": "DOCTOR_GENERAL",
+      "kind": "DOCTOR",
+      "windows": [
+        {
+          "start": 0,
+          "end": 240
+        }
+      ]
+    },
+    {
+      "id": "DOCTOR_ENT",
+      "kind": "DOCTOR",
+      "windows": [
+        {
+          "start": 0,
+          "end": 240
+        }
+      ]
+    },
+    {
+      "id": "LAB_ROOM",
+      "kind": "LAB",
+      "windows": [
+        {
+          "start": 0,
+          "end": 240
+        }
+      ]
+    },
+    {
+      "id": "EXAM_ROOM_GENERAL",
+      "kind": "ROOM",
+      "windows": [
+        {
+          "start": 0,
+          "end": 240
+        }
+      ]
+    },
+    {
+      "id": "EXAM_ROOM_ENT",
+      "kind": "ROOM",
+      "windows": [
+        {
+          "start": 0,
+          "end": 240
+        }
+      ]
+    }
+  ],
+  "patients": [
+    {
+      "id": "P01",
+      "arriveAtMinute": 0,
+      "steps": [
+        {
+          "id": "exam",
+          "serviceCode": "GENERAL_EXAM",
+          "durationMinutes": 20,
+          "allowedResourceIds": [
+            "DOCTOR_GENERAL"
+          ],
+          "requiredResourceIds": [
+            "EXAM_ROOM_GENERAL"
+          ]
+        },
+        {
+          "id": "lab",
+          "serviceCode": "LAB_TEST",
+          "durationMinutes": 15,
+          "allowedResourceIds": [
+            "LAB_ROOM"
+          ],
+          "dependsOn": [
+            "exam"
+          ],
+          "resultLagMinutes": 35
+        },
+        {
+          "id": "review",
+          "serviceCode": "REVIEW_RESULTS",
+          "durationMinutes": 10,
+          "allowedResourceIds": [
+            "DOCTOR_GENERAL"
+          ],
+          "dependsOn": [
+            "lab"
+          ],
+          "requiredResourceIds": [
+            "EXAM_ROOM_GENERAL"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "P02",
+      "arriveAtMinute": 0,
+      "steps": [
+        {
+          "id": "exam",
+          "serviceCode": "ENT_EXAM",
+          "durationMinutes": 25,
+          "allowedResourceIds": [
+            "DOCTOR_ENT"
+          ],
+          "requiredResourceIds": [
+            "EXAM_ROOM_ENT"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "P03",
+      "arriveAtMinute": 10,
+      "steps": [
+        {
+          "id": "exam",
+          "serviceCode": "GENERAL_EXAM",
+          "durationMinutes": 25,
+          "allowedResourceIds": [
+            "DOCTOR_GENERAL"
+          ],
+          "requiredResourceIds": [
+            "EXAM_ROOM_GENERAL"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "P04",
+      "arriveAtMinute": 15,
+      "steps": [
+        {
+          "id": "lab",
+          "serviceCode": "LAB_TEST",
+          "durationMinutes": 20,
+          "allowedResourceIds": [
+            "LAB_ROOM"
+          ],
+          "resultLagMinutes": 25
+        },
+        {
+          "id": "review",
+          "serviceCode": "ENT_REVIEW",
+          "durationMinutes": 15,
+          "allowedResourceIds": [
+            "DOCTOR_ENT"
+          ],
+          "dependsOn": [
+            "lab"
+          ],
+          "requiredResourceIds": [
+            "EXAM_ROOM_ENT"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "P05",
+      "arriveAtMinute": 20,
+      "steps": [
+        {
+          "id": "exam",
+          "serviceCode": "ENT_EXAM",
+          "durationMinutes": 30,
+          "allowedResourceIds": [
+            "DOCTOR_ENT"
+          ],
+          "requiredResourceIds": [
+            "EXAM_ROOM_ENT"
+          ]
+        }
+      ]
+    }
+  ]
+}

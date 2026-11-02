@@ -1,0 +1,18 @@
+{
+  "researchOnly": true,
+  "isShmsCollection": false,
+  "code": "DEMO_GENERAL_CHECKUP",
+  "title": "Minh họa nghiên cứu hành trình đa dịch vụ — phải được phê duyệt nghiệp vụ",
+  "steps": [
+    {"id": "exam", "serviceCode": "DEMO_GENERAL_EXAM"},
+    {"id": "blood", "serviceCode": "DEMO_BLOOD_TEST"},
+    {"id": "ent", "serviceCode": "DEMO_ENT_EXAM"},
+    {"id": "scope", "serviceCode": "DEMO_ENDOSCOPY"},
+    {"id": "resultReview", "action": "DOCTOR_REVIEW", "serviceCode": null}
+  ],
+  "exampleDependencies": [
+    ["exam", "blood"], ["exam", "scope"],
+    ["blood", "resultReview"], ["scope", "resultReview"], ["ent", "resultReview"]
+  ],
+  "notes": "Quy tắc này chỉ là GIẢ ĐỊNH demo, không phải quy trình y tế chuẩn. Bác sĩ phải chỉ định và duyệt các bước; các điều kiện chuẩn bị, chống chỉ định và thứ tự bắt buộc phải do cơ sở cấu hình."
+}

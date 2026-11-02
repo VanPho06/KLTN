@@ -1,0 +1,165 @@
+{
+  "scenarioId": "RESULT_GATE_3",
+  "anchorLocal": "2026-10-21T08:00:00+07:00",
+  "horizonMinutes": 210,
+  "resources": [
+    {
+      "id": "GENERAL_A",
+      "kind": "DOCTOR",
+      "windows": [
+        {
+          "start": 0,
+          "end": 210
+        }
+      ]
+    },
+    {
+      "id": "LAB_A",
+      "kind": "LAB",
+      "windows": [
+        {
+          "start": 0,
+          "end": 210
+        }
+      ]
+    },
+    {
+      "id": "IMAGING_A",
+      "kind": "MACHINE",
+      "windows": [
+        {
+          "start": 0,
+          "end": 210
+        }
+      ]
+    },
+    {
+      "id": "GENERAL_ROOM",
+      "kind": "ROOM",
+      "windows": [
+        {
+          "start": 0,
+          "end": 210
+        }
+      ]
+    }
+  ],
+  "patients": [
+    {
+      "id": "P01",
+      "arriveAtMinute": 0,
+      "steps": [
+        {
+          "id": "exam",
+          "serviceCode": "GENERAL_EXAM",
+          "durationMinutes": 15,
+          "allowedResourceIds": [
+            "GENERAL_A"
+          ],
+          "requiredResourceIds": [
+            "GENERAL_ROOM"
+          ]
+        },
+        {
+          "id": "lab",
+          "serviceCode": "BLOOD_TEST",
+          "durationMinutes": 15,
+          "allowedResourceIds": [
+            "LAB_A"
+          ],
+          "dependsOn": [
+            "exam"
+          ],
+          "resultLagMinutes": 45
+        },
+        {
+          "id": "review",
+          "serviceCode": "REVIEW_RESULTS",
+          "durationMinutes": 15,
+          "allowedResourceIds": [
+            "GENERAL_A"
+          ],
+          "dependsOn": [
+            "lab",
+            "exam"
+          ],
+          "requiredResourceIds": [
+            "GENERAL_ROOM"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "P02",
+      "arriveAtMinute": 10,
+      "steps": [
+        {
+          "id": "imaging",
+          "serviceCode": "IMAGING",
+          "durationMinutes": 25,
+          "allowedResourceIds": [
+            "IMAGING_A"
+          ],
+          "resultLagMinutes": 30
+        },
+        {
+          "id": "review",
+          "serviceCode": "REVIEW_IMAGES",
+          "durationMinutes": 20,
+          "allowedResourceIds": [
+            "GENERAL_A"
+          ],
+          "dependsOn": [
+            "imaging"
+          ],
+          "requiredResourceIds": [
+            "GENERAL_ROOM"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "P03",
+      "arriveAtMinute": 15,
+      "steps": [
+        {
+          "id": "exam",
+          "serviceCode": "GENERAL_EXAM",
+          "durationMinutes": 20,
+          "allowedResourceIds": [
+            "GENERAL_A"
+          ],
+          "requiredResourceIds": [
+            "GENERAL_ROOM"
+          ]
+        },
+        {
+          "id": "lab",
+          "serviceCode": "BLOOD_TEST",
+          "durationMinutes": 15,
+          "allowedResourceIds": [
+            "LAB_A"
+          ],
+          "dependsOn": [
+            "exam"
+          ],
+          "resultLagMinutes": 40
+        },
+        {
+          "id": "review",
+          "serviceCode": "REVIEW_RESULTS",
+          "durationMinutes": 15,
+          "allowedResourceIds": [
+            "GENERAL_A"
+          ],
+          "dependsOn": [
+            "lab"
+          ],
+          "requiredResourceIds": [
+            "GENERAL_ROOM"
+          ]
+        }
+      ]
+    }
+  ]
+}

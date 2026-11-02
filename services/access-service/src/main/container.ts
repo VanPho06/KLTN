@@ -23,6 +23,17 @@ import { MongoCatalogReadRepository } from '../infrastructure/database/mongoose/
 import { MongoCatalogWriteRepository } from '../infrastructure/database/mongoose/repositories/mongo-catalog-write.repository.js';
 import { HttpCatalogAuthorization } from '../infrastructure/iam/http-catalog-authorization.js';
 import { createPatientPortalModule } from './create-patient-portal-module.js';
+import { createAiPreviewRouter } from '../presentation/http/ai-preview.routes.js';
+import { createClinicalContextModule } from './create-clinical-context-module.js';
+import { createAiProposalUseCases } from './ai-proposal-composition.js';
+import { JourneyRequestUseCases } from '../application/usecases/journey-request.use-cases.js';
+import { createJourneyRequestRouter } from '../presentation/http/journey-request.routes.js';
+import { GetJourneyOperationalSnapshotUseCase } from '../application/usecases/get-journey-operational-snapshot.use-case.js';
+import { MongoJourneyRequestRepository } from '../infrastructure/database/mongoose/repositories/mongo-journey-request.repository.js';
+import { MongoJourneySnapshotRepository } from '../infrastructure/database/mongoose/repositories/mongo-journey-snapshot.repository.js';
+import { GetJourneyFacilityDayEvidenceUseCase } from '../application/usecases/get-journey-facility-day-evidence.use-case.js';
+import { MongoJourneyFacilityDayRepository } from '../infrastructure/database/mongoose/repositories/mongo-journey-facility-day.repository.js';
+import { GetJourneyPractitionerProofUseCase } from '../application/usecases/get-journey-practitioner-proof.use-case.js';
 export function createAccessContainer(config: AccessConfig) {
   const authorization = new HttpCatalogAuthorization(config.iam);
   const appointmentRepository = new MongoAppointmentRepository(mongoose.connection);
@@ -30,17 +41,38 @@ export function createAccessContainer(config: AccessConfig) {
   const patients = new HttpBookingPatientDirectory(config.iam);
   const doctors = new HttpPractitionerDirectory(config.iam);
   const slots = new MongoAppointmentSlotRepository(mongoose.connection);
+  const journeyRequestUseCases = new JourneyRequestUseCases(
+  authorization,
+  new MongoJourneyRequestRepository(mongoose.connection),
+);
+const journeySnapshotUseCase = new GetJourneyOperationalSnapshotUseCase(
+  authorization,
+  new MongoJourneySnapshotRepository(mongoose.connection),
+);
+const journeyFacilityDay = new GetJourneyFacilityDayEvidenceUseCase(
+  authorization,
+  new MongoJourneyFacilityDayRepository(mongoose.connection),
+);
+const journeyPractitionerProof = new GetJourneyPractitionerProofUseCase(
+     authorization, journeySnapshotUseCase, doctors,
+   );
   return {
+    journeyRequestRouter: createJourneyRequestRouter(journeyRequestUseCases,journeySnapshotUseCase,journeyFacilityDay,journeyPractitionerProof),
+
+    clinicalContextRouter: createClinicalContextModule(config.iam.baseUrl),
+    aiPreviewRouter: createAiPreviewRouter(authorization,mongoose.connection),
     patientPortalRouter: createPatientPortalModule(mongoose.connection, config.iam).router,
     queueUseCases: new QueueUseCases(authorization, new MongoQueueRepository(mongoose.connection)),
     receptionUseCases: new ReceptionUseCases(authorization, facilities, appointmentRepository, patients, doctors, new MongoReceptionRepository(mongoose.connection)),
     rescheduleAppointmentUseCase: new RescheduleAppointmentUseCase(authorization, facilities, patients, doctors, slots, appointmentRepository),
     appointmentUseCases: new AppointmentUseCases(authorization, facilities, patients, doctors, slots, appointmentRepository),
+    aiProposalUseCases: createAiProposalUseCases({authorization,patients,doctors,slots,appointments: appointmentRepository,connection: mongoose.connection,}),
     appointmentSlotUseCases: new AppointmentSlotUseCases(authorization, new MongoCatalogReadRepository(), new HttpPractitionerDirectory(config.iam), new MongoDoctorScheduleRepository(mongoose.connection), new MongoAppointmentSlotRepository(mongoose.connection)),
     doctorScheduleUseCases: new DoctorScheduleUseCases(authorization, new MongoCatalogReadRepository(), new HttpPractitionerDirectory(config.iam), new MongoDoctorScheduleRepository(mongoose.connection)),
     serviceCatalogUseCases:new ServiceCatalogUseCases(authorization,new MongoCatalogReadRepository(),new MongoServiceCatalogRepository(mongoose.connection)),
     checkReadinessUseCase:new CheckReadinessUseCase(new MongoDatabaseHealth(mongoose.connection)),
     readCatalogUseCase:new ReadCatalogUseCase(authorization,new MongoCatalogReadRepository()),
     writeCatalogUseCase:new WriteCatalogUseCase(authorization,new MongoCatalogWriteRepository(mongoose.connection)),
+    
   };
 }

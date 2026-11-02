@@ -1,0 +1,13 @@
+{
+  "scenarioId": "INFEASIBLE_WINDOW",
+  "anchorLocal": "2026-10-21T08:00:00+07:00",
+  "horizonMinutes": 120,
+  "resources": [
+    {"id": "MACHINE_A", "kind": "MACHINE", "windows": [{"start": 0, "end": 15}]}
+  ],
+  "patients": [
+    {"id": "P01", "arriveAtMinute": 0, "steps": [
+      {"id": "procedure", "serviceCode": "ENDOSCOPY", "durationMinutes": 40, "allowedResourceIds": ["MACHINE_A"]}
+    ]}
+  ]
+}

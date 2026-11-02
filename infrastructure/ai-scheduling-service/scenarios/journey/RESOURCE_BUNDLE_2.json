@@ -1,0 +1,27 @@
+{
+  "scenarioId": "RESOURCE_BUNDLE_2",
+  "anchorLocal": "2026-11-03T08:00:00+07:00",
+  "horizonMinutes": 120,
+  "resources": [
+    {"id": "D1", "kind": "DOCTOR", "windows": [{"start": 0, "end": 120}], "busyIntervals": [{"start": 0, "end": 25}]},
+    {"id": "D2", "kind": "DOCTOR", "windows": [{"start": 0, "end": 120}]},
+    {"id": "R1", "kind": "ROOM", "windows": [{"start": 0, "end": 120}]},
+    {"id": "R2", "kind": "ROOM", "windows": [{"start": 0, "end": 120}], "busyIntervals": [{"start": 0, "end": 40}]}
+  ],
+  "patients": [
+    {"id": "P01", "arriveAtMinute": 0, "steps": [
+      {"id": "cardiology", "serviceCode": "CARDIO_EXAM", "durationMinutes": 20,
+       "resourceBundles": [
+          {"id": "CARDIO_D1_R1", "resourceIds": ["D1", "R1"]},
+          {"id": "CARDIO_D2_R2", "resourceIds": ["D2", "R2"]}
+       ]}
+    ]},
+    {"id": "P02", "arriveAtMinute": 0, "steps": [
+      {"id": "cardiology", "serviceCode": "CARDIO_EXAM", "durationMinutes": 20,
+       "resourceBundles": [
+          {"id": "CARDIO_D1_R1", "resourceIds": ["D1", "R1"]},
+          {"id": "CARDIO_D2_R2", "resourceIds": ["D2", "R2"]}
+       ]}
+    ]}
+  ]
+}

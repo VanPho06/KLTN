@@ -1,0 +1,58 @@
+{
+  "scenarioId": "BUSY_2",
+  "anchorLocal": "2026-11-03T08:00:00+07:00",
+  "horizonMinutes": 240,
+  "resources": [
+    {
+      "id": "DOCTOR_GENERAL",
+      "kind": "DOCTOR",
+      "windows": [
+        {
+          "start": 0,
+          "end": 240
+        }
+      ],
+      "busyIntervals": [
+        {
+          "start": 0,
+          "end": 15
+        }
+      ]
+    },
+    {
+      "id": "EXAM_ROOM_GENERAL",
+      "kind": "ROOM",
+      "windows": [
+        {
+          "start": 0,
+          "end": 240
+        }
+      ],
+      "busyIntervals": [
+        {
+          "start": 0,
+          "end": 30
+        }
+      ]
+    }
+  ],
+  "patients": [
+    {
+      "id": "P01",
+      "arriveAtMinute": 0,
+      "steps": [
+        {
+          "id": "exam",
+          "serviceCode": "GENERAL_EXAM",
+          "durationMinutes": 20,
+          "allowedResourceIds": [
+            "DOCTOR_GENERAL"
+          ],
+          "requiredResourceIds": [
+            "EXAM_ROOM_GENERAL"
+          ]
+        }
+      ]
+    }
+  ]
+}

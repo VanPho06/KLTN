@@ -1,0 +1,6 @@
+# Additional packages for Bài 7 (existing .venv from Bài 5 can already have most)
+numpy>=1.26
+pandas>=2.2
+scikit-learn>=1.4
+pyarrow>=15
+joblib>=1.3

@@ -1,0 +1,5 @@
+# Install inside the existing ai-scheduling-service Python venv.
+# OR-Tools and ML dependencies are supplied by the previous lessons.
+fastapi>=0.115,<1
+uvicorn>=0.30,<1
+httpx>=0.27,<1   # FastAPI TestClient for unit tests

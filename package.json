@@ -6,7 +6,7 @@
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "infra:up": "docker compose up -d --wait --wait-timeout 90 mongo rabbitmq",
-    "dev:apps": "pnpm -r --parallel  --filter ./apps/api-gateway --filter ./apps/web-staff --filter ./services/identity-patient-service --filter ./services/access-service run dev",
+    "dev:apps": "pnpm -r --parallel  --filter ./apps/api-gateway --filter ./apps/web-staff --filter ./services/identity-patient-service --filter ./services/access-service --filter ./services/clinical-service --filter ./services/clinical-events run dev",
     "dev": "pnpm run infra:up && pnpm run dev:apps"
   },
   "keywords": [],

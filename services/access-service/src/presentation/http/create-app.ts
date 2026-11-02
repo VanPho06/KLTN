@@ -18,9 +18,13 @@ import express, { Router } from 'express';
 import type { CheckReadinessUseCase } from '../../application/usecases/check-readiness.use-case.js';
 import type { ReadCatalogUseCase } from '../../application/usecases/read-catalog.use-case.js';
 import { createCatalogRouter } from './catalog.routes.js';
+import { createAiProposalRouter } from './ai-proposal.routes.js';
+type AiProposalUseCases =
+  Parameters<typeof createAiProposalRouter>[0];
 export function createApp(readiness: Pick<CheckReadinessUseCase, 'execute'>, catalog: ReadCatalogUseCase, writes: WriteCatalogUseCase, 
                           services: ServiceCatalogUseCases, schedules: DoctorScheduleUseCases, slots: AppointmentSlotUseCases, appointments: AppointmentUseCases, 
-                          reschedule: RescheduleAppointmentUseCase, reception: ReceptionUseCases, queue: QueueUseCases,patientPortalRouter?: Router) {
+                          reschedule: RescheduleAppointmentUseCase, reception: ReceptionUseCases, queue: QueueUseCases,aiPreviewRouter: Router, patientPortalRouter?: Router,
+                        clinicalContext?: Router,aiProposalUseCases?: AiProposalUseCases,journeyRequestRouter?: Router ) {
   const app = express();
   app.disable('x-powered-by');
   app.set('query parser', 'simple');
@@ -31,14 +35,20 @@ export function createApp(readiness: Pick<CheckReadinessUseCase, 'execute'>, cat
     res.status(ready ? 200 : 503).json({ service: 'access', status: ready ? 'ready' : 'not_ready', database: 'shms_access' });
   });
   if (patientPortalRouter) app.use('/access/patient', patientPortalRouter);
+  if (clinicalContext) app.use('/internal/s3', clinicalContext);
+  if (journeyRequestRouter) app.use('/access/journeys', journeyRequestRouter);
+  app.use('/access/ai', aiPreviewRouter);
   app.use('/access/queue', createQueueRouter(queue));
   app.use('/access/reception', createReceptionRouter(reception));
   app.use('/access/scheduling', createAppointmentRouter(appointments, reschedule));
+  if (aiProposalUseCases) {app.use("/access/scheduling",createAiProposalRouter(aiProposalUseCases));}
   app.use('/access/scheduling', createAppointmentSlotRouter(slots));
   app.use('/access/scheduling', createDoctorScheduleRouter(schedules));
   app.use('/access/catalog/services', createServiceCatalogRouter(services));
   app.use('/access/catalog', createCatalogWriteRouter(writes));
   app.use('/access/catalog', createCatalogRouter(catalog));
+  
   app.use((_req, res) => { res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Endpoint không tồn tại' } }); });
+  
   return app;
 }

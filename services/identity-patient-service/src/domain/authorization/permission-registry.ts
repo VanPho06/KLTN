@@ -33,10 +33,16 @@ export const S2_RESCHEDULE_PERMISSIONS = ['apt.appointment.reschedule'] as const
 export const S2_RECEPTION_PERMISSIONS = ['apt.appointment.check-in','vis.visit.read'] as const;
 export const S2_QUEUE_PERMISSIONS = ['que.entry.read', 'que.entry.enqueue', 'que.entry.call', 'que.entry.recall', 'que.entry.mark-absent', 'que.entry.start-service'] as const;
 export const S2_QUEUE_COMPLETION_PERMISSIONS = ['que.entry.complete-service'] as const;
-
+export const S3_PERMISSION_CODES = [
+  'cln.nursing.read', 'cln.nursing.write', 'cln.nursing.review',
+  'cln.diagnosis.read','cln.record.amend','cln.diagnostic.issue','cln.diagnostic.read','cln.diagnostic.write-draft','cln.prescription.replace','cln.prescription.revoke',
+  'cln.prescription.sign','cln.prescription.read','cln.prescription.write-draft','cln.diagnosis.write','cln.history.read','cln.record.open','cln.record.read','cln.record.update-draft',
+  'cln.record.sign','cln.observation.read','cln.observation.record','cln.observation.correct','cln.observation.void','iam.staff.update','iam.staff.lock','iam.staff.unlock',
+  'cln.alert.read','cln.alert.create','cln.alert.update','cln.alert.verify','cln.alert.resolve','cln.alert.void',
+] as const;
 export const PERMISSION_CODES = [...S1_IAM_PERMISSION,...S2_CATALOG_READ_PERMISSIONS, ...S2_CATALOG_WRITE_PERMISSIONS, 
   ...S2_SERVICE_CATALOG_PERMISSIONS,...S2_SCHEDULING_PERMISSIONS,...S2_SLOT_PERMISSIONS,...S2_APPOINTMENT_PERMISSIONS,...S2_RESCHEDULE_PERMISSIONS,
-...S2_RECEPTION_PERMISSIONS,...S2_QUEUE_PERMISSIONS,...S2_QUEUE_COMPLETION_PERMISSIONS] as const;
+...S2_RECEPTION_PERMISSIONS,...S2_QUEUE_PERMISSIONS,...S2_QUEUE_COMPLETION_PERMISSIONS, ...S3_PERMISSION_CODES] as const;
 
 export type PermissionCode = (typeof PERMISSION_CODES)[number];
 

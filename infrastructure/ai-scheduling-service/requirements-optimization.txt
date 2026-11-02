@@ -1,0 +1,2 @@
+# Google OR-Tools CP-SAT; installs into same Python 3.12 virtual environment.
+ortools>=9.9,<10

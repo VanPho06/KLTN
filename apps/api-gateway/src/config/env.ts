@@ -40,5 +40,6 @@ export const env = {
   identityPatientServiceUrl: readHttpOrigin(
     'IDENTITY_PATIENT_SERVICE_URL',
   ),
-  accessServiceUrl: readHttpOrigin('ACCESS_SERVICE_URL')
+  accessServiceUrl: readHttpOrigin('ACCESS_SERVICE_URL'),
+  clinicalServiceUrl: readHttpOrigin('CLINICAL_SERVICE_URL')
 };

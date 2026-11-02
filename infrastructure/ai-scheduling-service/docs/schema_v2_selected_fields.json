@@ -1,0 +1,1052 @@
+{
+  "staff": {
+    "database": "shms_identity_patient",
+    "owner": "S1 Identity/Patient",
+    "fields": {
+      "_id": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "facilityId": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "createdAt": {
+        "bson": "Date",
+        "required": "Có"
+      },
+      "updatedAt": {
+        "bson": "Date",
+        "required": "Có"
+      },
+      "version": {
+        "bson": "Int32",
+        "required": "Có"
+      },
+      "staffCode": {
+        "bson": "String",
+        "required": "Có"
+      },
+      "fullName": {
+        "bson": "String",
+        "required": "Có"
+      },
+      "normalizedName": {
+        "bson": "String",
+        "required": "Có"
+      },
+      "userAccountId": {
+        "bson": "ObjectId",
+        "required": "Không"
+      },
+      "departmentId": {
+        "bson": "ObjectId",
+        "required": "Không"
+      },
+      "jobType": {
+        "bson": "String",
+        "required": "Có"
+      },
+      "specialtyIds": {
+        "bson": "Array ObjectId",
+        "required": "Điều kiện"
+      },
+      "licenseNo": {
+        "bson": "String",
+        "required": "Điều kiện"
+      },
+      "contact": {
+        "bson": "Document",
+        "required": "Không"
+      },
+      "status": {
+        "bson": "String",
+        "required": "Có"
+      }
+    }
+  },
+  "patients": {
+    "database": "shms_identity_patient",
+    "owner": "S1 Identity/Patient",
+    "fields": {
+      "_id": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "facilityId": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "createdAt": {
+        "bson": "Date",
+        "required": "Có"
+      },
+      "updatedAt": {
+        "bson": "Date",
+        "required": "Có"
+      },
+      "version": {
+        "bson": "Int32",
+        "required": "Có"
+      },
+      "patientCode": {
+        "bson": "String",
+        "required": "Có"
+      },
+      "fullName": {
+        "bson": "String",
+        "required": "Có"
+      },
+      "normalizedName": {
+        "bson": "String",
+        "required": "Có"
+      },
+      "dateOfBirth": {
+        "bson": "Date",
+        "required": "Có"
+      },
+      "sex": {
+        "bson": "String",
+        "required": "Có"
+      },
+      "contacts": {
+        "bson": "Array Document",
+        "required": "Không"
+      },
+      "address": {
+        "bson": "Document",
+        "required": "Không"
+      },
+      "status": {
+        "bson": "String",
+        "required": "Có"
+      },
+      "mergedIntoId": {
+        "bson": "ObjectId",
+        "required": "Điều kiện"
+      }
+    }
+  },
+  "facilities": {
+    "database": "shms_access",
+    "owner": "S2 Access/Visit",
+    "fields": {
+      "_id": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "createdAt": {
+        "bson": "Date",
+        "required": "Có"
+      },
+      "updatedAt": {
+        "bson": "Date",
+        "required": "Có"
+      },
+      "version": {
+        "bson": "Int32",
+        "required": "Có"
+      },
+      "facilityCode": {
+        "bson": "String",
+        "required": "Có"
+      },
+      "name": {
+        "bson": "String",
+        "required": "Có"
+      },
+      "address": {
+        "bson": "Document",
+        "required": "Có"
+      },
+      "timezone": {
+        "bson": "String",
+        "required": "Có"
+      },
+      "phone": {
+        "bson": "String",
+        "required": "Không"
+      },
+      "status": {
+        "bson": "String",
+        "required": "Có"
+      }
+    }
+  },
+  "departments": {
+    "database": "shms_access",
+    "owner": "S2 Access/Visit",
+    "fields": {
+      "_id": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "facilityId": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "createdAt": {
+        "bson": "Date",
+        "required": "Có"
+      },
+      "updatedAt": {
+        "bson": "Date",
+        "required": "Có"
+      },
+      "version": {
+        "bson": "Int32",
+        "required": "Có"
+      },
+      "departmentCode": {
+        "bson": "String",
+        "required": "Có"
+      },
+      "name": {
+        "bson": "String",
+        "required": "Có"
+      },
+      "description": {
+        "bson": "String",
+        "required": "Không"
+      },
+      "status": {
+        "bson": "String",
+        "required": "Có"
+      }
+    }
+  },
+  "specialties": {
+    "database": "shms_access",
+    "owner": "S2 Access/Visit",
+    "fields": {
+      "_id": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "facilityId": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "createdAt": {
+        "bson": "Date",
+        "required": "Có"
+      },
+      "updatedAt": {
+        "bson": "Date",
+        "required": "Có"
+      },
+      "version": {
+        "bson": "Int32",
+        "required": "Có"
+      },
+      "specialtyCode": {
+        "bson": "String",
+        "required": "Có"
+      },
+      "name": {
+        "bson": "String",
+        "required": "Có"
+      },
+      "departmentId": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "description": {
+        "bson": "String",
+        "required": "Không"
+      },
+      "status": {
+        "bson": "String",
+        "required": "Có"
+      }
+    }
+  },
+  "rooms": {
+    "database": "shms_access",
+    "owner": "S2 Access/Visit",
+    "fields": {
+      "_id": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "facilityId": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "createdAt": {
+        "bson": "Date",
+        "required": "Có"
+      },
+      "updatedAt": {
+        "bson": "Date",
+        "required": "Có"
+      },
+      "version": {
+        "bson": "Int32",
+        "required": "Có"
+      },
+      "roomCode": {
+        "bson": "String",
+        "required": "Có"
+      },
+      "name": {
+        "bson": "String",
+        "required": "Có"
+      },
+      "departmentId": {
+        "bson": "ObjectId",
+        "required": "Không"
+      },
+      "roomType": {
+        "bson": "String",
+        "required": "Có"
+      },
+      "status": {
+        "bson": "String",
+        "required": "Có"
+      }
+    }
+  },
+  "service_catalogs": {
+    "database": "shms_access",
+    "owner": "S2 Access/Visit",
+    "fields": {
+      "_id": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "facilityId": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "createdAt": {
+        "bson": "Date",
+        "required": "Có"
+      },
+      "updatedAt": {
+        "bson": "Date",
+        "required": "Có"
+      },
+      "version": {
+        "bson": "Int32",
+        "required": "Có"
+      },
+      "serviceCode": {
+        "bson": "String",
+        "required": "Có"
+      },
+      "name": {
+        "bson": "String",
+        "required": "Có"
+      },
+      "serviceType": {
+        "bson": "String",
+        "required": "Có"
+      },
+      "departmentId": {
+        "bson": "ObjectId",
+        "required": "Không"
+      },
+      "specialtyId": {
+        "bson": "ObjectId",
+        "required": "Không"
+      },
+      "durationMinutes": {
+        "bson": "Int32",
+        "required": "Có"
+      },
+      "requiresRoom": {
+        "bson": "Boolean",
+        "required": "Có"
+      },
+      "status": {
+        "bson": "String",
+        "required": "Có"
+      }
+    }
+  },
+  "doctor_schedules": {
+    "database": "shms_access",
+    "owner": "S2 Access/Visit",
+    "fields": {
+      "_id": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "facilityId": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "createdAt": {
+        "bson": "Date",
+        "required": "Có"
+      },
+      "updatedAt": {
+        "bson": "Date",
+        "required": "Có"
+      },
+      "version": {
+        "bson": "Int32",
+        "required": "Có"
+      },
+      "practitionerId": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "specialtyId": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "roomId": {
+        "bson": "ObjectId",
+        "required": "Không"
+      },
+      "validFrom": {
+        "bson": "Date",
+        "required": "Có"
+      },
+      "validTo": {
+        "bson": "Date",
+        "required": "Có"
+      },
+      "weeklyWindows": {
+        "bson": "Array Document",
+        "required": "Có"
+      },
+      "exceptions": {
+        "bson": "Array Document",
+        "required": "Không"
+      },
+      "slotDurationMinutes": {
+        "bson": "Int32",
+        "required": "Có"
+      },
+      "capacityPerSlot": {
+        "bson": "Int32",
+        "required": "Có"
+      },
+      "status": {
+        "bson": "String",
+        "required": "Có"
+      }
+    }
+  },
+  "appointment_slots": {
+    "database": "shms_access",
+    "owner": "S2 Access/Visit",
+    "fields": {
+      "_id": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "facilityId": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "createdAt": {
+        "bson": "Date",
+        "required": "Có"
+      },
+      "updatedAt": {
+        "bson": "Date",
+        "required": "Có"
+      },
+      "version": {
+        "bson": "Int32",
+        "required": "Có"
+      },
+      "scheduleId": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "practitionerId": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "specialtyId": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "roomId": {
+        "bson": "ObjectId",
+        "required": "Không"
+      },
+      "mode": {
+        "bson": "String",
+        "required": "Có"
+      },
+      "startAt": {
+        "bson": "Date",
+        "required": "Có"
+      },
+      "endAt": {
+        "bson": "Date",
+        "required": "Có"
+      },
+      "capacity": {
+        "bson": "Int32",
+        "required": "Có"
+      },
+      "reservedCount": {
+        "bson": "Int32",
+        "required": "Có"
+      },
+      "status": {
+        "bson": "String",
+        "required": "Có"
+      }
+    }
+  },
+  "appointments": {
+    "database": "shms_access",
+    "owner": "S2 Access/Visit",
+    "fields": {
+      "_id": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "facilityId": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "createdAt": {
+        "bson": "Date",
+        "required": "Có"
+      },
+      "updatedAt": {
+        "bson": "Date",
+        "required": "Có"
+      },
+      "version": {
+        "bson": "Int32",
+        "required": "Có"
+      },
+      "appointmentCode": {
+        "bson": "String",
+        "required": "Có"
+      },
+      "patientId": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "slotId": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "practitionerId": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "specialtyId": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "serviceId": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "startAt": {
+        "bson": "Date",
+        "required": "Có"
+      },
+      "endAt": {
+        "bson": "Date",
+        "required": "Có"
+      },
+      "mode": {
+        "bson": "String",
+        "required": "Có"
+      },
+      "status": {
+        "bson": "String",
+        "required": "Có"
+      },
+      "reason": {
+        "bson": "String",
+        "required": "Không"
+      },
+      "source": {
+        "bson": "String",
+        "required": "Có"
+      },
+      "rescheduledFromId": {
+        "bson": "ObjectId",
+        "required": "Không"
+      },
+      "cancelledAt": {
+        "bson": "Date",
+        "required": "Điều kiện"
+      },
+      "cancelReason": {
+        "bson": "String",
+        "required": "Điều kiện"
+      },
+      "checkedInAt": {
+        "bson": "Date",
+        "required": "Điều kiện"
+      }
+    }
+  },
+  "visits": {
+    "database": "shms_access",
+    "owner": "S2 Access/Visit",
+    "fields": {
+      "_id": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "facilityId": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "createdAt": {
+        "bson": "Date",
+        "required": "Có"
+      },
+      "updatedAt": {
+        "bson": "Date",
+        "required": "Có"
+      },
+      "version": {
+        "bson": "Int32",
+        "required": "Có"
+      },
+      "visitCode": {
+        "bson": "String",
+        "required": "Có"
+      },
+      "patientId": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "appointmentId": {
+        "bson": "ObjectId",
+        "required": "Không"
+      },
+      "mode": {
+        "bson": "String",
+        "required": "Có"
+      },
+      "reception": {
+        "bson": "Document",
+        "required": "Có"
+      },
+      "assignment": {
+        "bson": "Document",
+        "required": "Có"
+      },
+      "status": {
+        "bson": "String",
+        "required": "Có"
+      },
+      "clinicallyCompletedAt": {
+        "bson": "Date",
+        "required": "Điều kiện"
+      },
+      "closedAt": {
+        "bson": "Date",
+        "required": "Điều kiện"
+      },
+      "cancelledAt": {
+        "bson": "Date",
+        "required": "Điều kiện"
+      },
+      "cancelReason": {
+        "bson": "String",
+        "required": "Điều kiện"
+      }
+    }
+  },
+  "queue_entries": {
+    "database": "shms_access",
+    "owner": "S2 Access/Visit",
+    "fields": {
+      "_id": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "facilityId": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "createdAt": {
+        "bson": "Date",
+        "required": "Có"
+      },
+      "updatedAt": {
+        "bson": "Date",
+        "required": "Có"
+      },
+      "version": {
+        "bson": "Int32",
+        "required": "Có"
+      },
+      "visitId": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "queueId": {
+        "bson": "String",
+        "required": "Có"
+      },
+      "serviceDate": {
+        "bson": "String",
+        "required": "Có"
+      },
+      "ticketNumber": {
+        "bson": "Int32",
+        "required": "Có"
+      },
+      "displayCode": {
+        "bson": "String",
+        "required": "Có"
+      },
+      "priorityClass": {
+        "bson": "String",
+        "required": "Có"
+      },
+      "status": {
+        "bson": "String",
+        "required": "Có"
+      },
+      "checkedInAt": {
+        "bson": "Date",
+        "required": "Có"
+      },
+      "calledAt": {
+        "bson": "Date",
+        "required": "Không"
+      },
+      "inServiceAt": {
+        "bson": "Date",
+        "required": "Không"
+      },
+      "completedAt": {
+        "bson": "Date",
+        "required": "Không"
+      },
+      "active": {
+        "bson": "Boolean",
+        "required": "Có"
+      }
+    }
+  },
+  "queue_events": {
+    "database": "shms_access",
+    "owner": "S2 Access/Visit",
+    "fields": {
+      "_id": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "facilityId": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "createdAt": {
+        "bson": "Date",
+        "required": "Có"
+      },
+      "queueEntryId": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "eventType": {
+        "bson": "String",
+        "required": "Có"
+      },
+      "actorId": {
+        "bson": "ObjectId",
+        "required": "Không"
+      },
+      "occurredAt": {
+        "bson": "Date",
+        "required": "Có"
+      },
+      "reason": {
+        "bson": "String",
+        "required": "Điều kiện"
+      },
+      "metadata": {
+        "bson": "Document",
+        "required": "Không"
+      }
+    }
+  },
+  "diagnostic_orders": {
+    "database": "shms_diagnostics",
+    "owner": "S4 Diagnostics",
+    "fields": {
+      "_id": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "facilityId": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "createdAt": {
+        "bson": "Date",
+        "required": "Có"
+      },
+      "updatedAt": {
+        "bson": "Date",
+        "required": "Có"
+      },
+      "version": {
+        "bson": "Int32",
+        "required": "Có"
+      },
+      "orderCode": {
+        "bson": "String",
+        "required": "Có"
+      },
+      "visitId": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "patientId": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "requestedBy": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "items": {
+        "bson": "Array Document",
+        "required": "Có"
+      },
+      "status": {
+        "bson": "String",
+        "required": "Có"
+      },
+      "submittedAt": {
+        "bson": "Date",
+        "required": "Điều kiện"
+      },
+      "cancelledAt": {
+        "bson": "Date",
+        "required": "Điều kiện"
+      },
+      "cancelReason": {
+        "bson": "String",
+        "required": "Điều kiện"
+      }
+    }
+  },
+  "diagnostic_tasks": {
+    "database": "shms_diagnostics",
+    "owner": "S4 Diagnostics",
+    "fields": {
+      "_id": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "facilityId": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "createdAt": {
+        "bson": "Date",
+        "required": "Có"
+      },
+      "updatedAt": {
+        "bson": "Date",
+        "required": "Có"
+      },
+      "version": {
+        "bson": "Int32",
+        "required": "Có"
+      },
+      "orderId": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "orderItemId": {
+        "bson": "String",
+        "required": "Có"
+      },
+      "visitId": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "patientId": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "departmentId": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "assignedTo": {
+        "bson": "ObjectId",
+        "required": "Không"
+      },
+      "status": {
+        "bson": "String",
+        "required": "Có"
+      },
+      "acceptedAt": {
+        "bson": "Date",
+        "required": "Điều kiện"
+      },
+      "performedAt": {
+        "bson": "Date",
+        "required": "Điều kiện"
+      },
+      "cancelledAt": {
+        "bson": "Date",
+        "required": "Điều kiện"
+      },
+      "cancelReason": {
+        "bson": "String",
+        "required": "Điều kiện"
+      }
+    }
+  },
+  "diagnostic_results": {
+    "database": "shms_diagnostics",
+    "owner": "S4 Diagnostics",
+    "fields": {
+      "_id": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "facilityId": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "createdAt": {
+        "bson": "Date",
+        "required": "Có"
+      },
+      "updatedAt": {
+        "bson": "Date",
+        "required": "Có"
+      },
+      "version": {
+        "bson": "Int32",
+        "required": "Có"
+      },
+      "taskId": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "orderId": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "orderItemId": {
+        "bson": "String",
+        "required": "Có"
+      },
+      "visitId": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "patientId": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "status": {
+        "bson": "String",
+        "required": "Có"
+      },
+      "latestVersionId": {
+        "bson": "ObjectId",
+        "required": "Không"
+      },
+      "releasedAt": {
+        "bson": "Date",
+        "required": "Điều kiện"
+      },
+      "releasedBy": {
+        "bson": "ObjectId",
+        "required": "Điều kiện"
+      },
+      "criticalFlag": {
+        "bson": "Boolean",
+        "required": "Có"
+      },
+      "doctorAcknowledgedAt": {
+        "bson": "Date",
+        "required": "Không"
+      },
+      "doctorAcknowledgedBy": {
+        "bson": "ObjectId",
+        "required": "Điều kiện"
+      }
+    }
+  },
+  "result_versions": {
+    "database": "shms_diagnostics",
+    "owner": "S4 Diagnostics",
+    "fields": {
+      "_id": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "facilityId": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "createdAt": {
+        "bson": "Date",
+        "required": "Có"
+      },
+      "resultId": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "versionNumber": {
+        "bson": "Int32",
+        "required": "Có"
+      },
+      "resultType": {
+        "bson": "String",
+        "required": "Có"
+      },
+      "content": {
+        "bson": "Document",
+        "required": "Có"
+      },
+      "resultItems": {
+        "bson": "Array Document",
+        "required": "Không"
+      },
+      "attachmentIds": {
+        "bson": "Array ObjectId",
+        "required": "Không"
+      },
+      "finalizedBy": {
+        "bson": "ObjectId",
+        "required": "Có"
+      },
+      "finalizedAt": {
+        "bson": "Date",
+        "required": "Có"
+      },
+      "releasedBy": {
+        "bson": "ObjectId",
+        "required": "Điều kiện"
+      },
+      "releasedAt": {
+        "bson": "Date",
+        "required": "Điều kiện"
+      },
+      "amendmentOfVersionId": {
+        "bson": "ObjectId",
+        "required": "Không"
+      },
+      "amendmentReason": {
+        "bson": "String",
+        "required": "Điều kiện"
+      },
+      "contentHash": {
+        "bson": "String",
+        "required": "Có"
+      }
+    }
+  }
+}

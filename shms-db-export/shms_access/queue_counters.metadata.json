@@ -1,0 +1,1 @@
+{"indexes":[{"v":{"$numberInt":"2"},"key":{"_id":{"$numberInt":"1"}},"name":"_id_"},{"v":{"$numberInt":"2"},"key":{"facilityId":{"$numberInt":"1"},"queueId":{"$numberInt":"1"},"serviceDate":{"$numberInt":"1"}},"name":"facilityId_1_queueId_1_serviceDate_1","unique":true}],"uuid":"6a09f9ef299347148742fd0762a81ec8","collectionName":"queue_counters","type":"collection"}

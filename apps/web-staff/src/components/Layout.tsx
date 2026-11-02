@@ -32,6 +32,7 @@ import {
   LogOut,
   Hospital,
   ClipboardList,
+  BrainCircuit,
 } from 'lucide-react';
 
 import { useStore } from '../mock/Store';
@@ -69,6 +70,7 @@ export const menuItems: {
     path: '/dashboard',
     icon: LayoutDashboard,
   },
+  
   {
     id: 'appointments',
     label: 'Lịch hẹn',
@@ -169,6 +171,16 @@ const schedulingMenuItems = [
     path: '/scheduling/slots',
     icon: Clock3,
   },
+  {
+    label: 'AI lập lịch',
+    path: '/scheduling/ai-preview',
+    icon: BarChart3,
+  },
+  {
+    label: 'AI đề xuất lịch khám',
+    path: '/scheduling/ai-proposals',
+    icon: BrainCircuit,
+  },
 ];
 
 
@@ -258,6 +270,8 @@ export function StaffLayout() {
       return hasModule(role, 'settings');
     }
 
+    // IAM quyền S3 do Backend kiểm tra; vai trò mock không được chặn/hide hai trang thực.
+    if (item.id === 'nursing' || item.id === 'examinations') return true;
     return hasModule(role, item.id);
   });
 

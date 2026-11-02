@@ -1,6 +1,10 @@
 // [STEP-10: MODIFIED]
 // src/pages/AppointmentsPage.tsx
-
+// [STEP-10-FIX: ADDED]
+import {
+  loadAllPractitioners,
+  type Practitioner,
+} from '../features/scheduling-api';
 import {
   useEffect,
   useRef,
@@ -107,15 +111,19 @@ function statusTone(
 function CreateAppointmentModal({
   onClose,
   onSaved,
+  doctors,
+  doctorsLoading,
 }: {
   onClose: () => void;
   onSaved: (message: string) => void;
+  doctors: Practitioner[];
+  doctorsLoading: boolean;
 }) {
   const [patientId, setPatientId] = useState('');
   const [patient, setPatient] = useState<PatientEligibility | null>(
     null
   );
-
+  const [practitionerId, setPractitionerId] = useState('');
   const [date, setDate] = useState(todayLocal());
   const [slots, setSlots] = useState<AppointmentSlot[]>([]);
   const [services, setServices] = useState<BookingService[]>([]);
@@ -157,29 +165,48 @@ function CreateAppointmentModal({
 
 
   // Lấy slot còn chỗ khi thay đổi ngày.
+  // =====================================================
+  // [STEP-10-FIX: MODIFIED]
+  // Lấy slot theo bác sĩ và ngày khám
+  // =====================================================
+
   useEffect(() => {
     let active = true;
 
-    setLoadingSlots(true);
     setSlotId('');
     setServiceId('');
     setSlots([]);
+    setError('');
 
-    listBookableSlots(date)
+    // Chưa chọn bác sĩ thì không gọi API slot
+    if (!practitionerId) {
+      setLoadingSlots(false);
+      return;
+    }
+
+    setLoadingSlots(true);
+
+    listBookableSlots(date, practitionerId)
       .then((data) => {
-        if (active) setSlots(data);
+        if (!active) return;
+
+        setSlots(data);
       })
-      .catch((err: unknown) => {
-        if (active) setError(appointmentError(err));
+      .catch((error: unknown) => {
+        if (!active) return;
+
+        setError(appointmentError(error));
       })
       .finally(() => {
-        if (active) setLoadingSlots(false);
+        if (active) {
+          setLoadingSlots(false);
+        }
       });
 
     return () => {
       active = false;
     };
-  }, [date]);
+  }, [date, practitionerId]);
 
 
   const selectedSlot =
@@ -187,8 +214,8 @@ function CreateAppointmentModal({
 
   const compatibleServices = selectedSlot
     ? services.filter((service) =>
-        serviceMatchesSlot(service, selectedSlot)
-      )
+      serviceMatchesSlot(service, selectedSlot)
+    )
     : [];
 
 
@@ -228,8 +255,15 @@ function CreateAppointmentModal({
       return;
     }
 
-    if (!selectedSlot || !serviceId) {
-      setError('Vui lòng chọn slot và dịch vụ khám hợp lệ.');
+    if (
+      !practitionerId ||
+      !selectedSlot ||
+      selectedSlot.practitionerId !== practitionerId ||
+      !serviceId
+    ) {
+      setError(
+        'Vui lòng chọn bác sĩ, slot và dịch vụ khám hợp lệ.'
+      );
       return;
     }
 
@@ -352,7 +386,38 @@ function CreateAppointmentModal({
           <h3 className="font-bold text-sm">
             2. Chọn thời gian khám
           </h3>
+          <Field label="Bác sĩ" required>
+            <select
+              className="field"
+              value={practitionerId}
+              disabled={doctorsLoading || saving}
+              onChange={(event) => {
+                setPractitionerId(event.target.value);
+              }}
+              required
+            >
+              <option value="">
+                {doctorsLoading
+                  ? 'Đang tải danh sách bác sĩ...'
+                  : 'Chọn bác sĩ'}
+              </option>
 
+              {doctors.map((doctor) => (
+                <option
+                  key={doctor.practitionerId}
+                  value={doctor.practitionerId}
+                >
+                  {doctor.fullName} - {doctor.staffCode}
+                </option>
+              ))}
+            </select>
+          </Field>
+
+          {!doctorsLoading && doctors.length === 0 && (
+            <p className="text-sm text-amber-700">
+              Không tìm thấy bác sĩ đang hoạt động trong cơ sở.
+            </p>
+          )}
           <Field label="Ngày khám" required>
             <input
               type="date"
@@ -368,6 +433,7 @@ function CreateAppointmentModal({
             <select
               className="field"
               value={slotId}
+              disabled={!practitionerId || loadingSlots || saving}
               onChange={(event) => {
                 setSlotId(event.target.value);
                 setServiceId('');
@@ -387,8 +453,6 @@ function CreateAppointmentModal({
                   {slot.mode === 'ONLINE' ? 'Trực tuyến' : 'Tại cơ sở'}
                   {' · '}
                   Còn {slot.remainingCapacity} chỗ
-                  {' · '}
-                  BS: {slot.practitionerId.slice(-6)}
                 </option>
               ))}
             </select>
@@ -484,6 +548,7 @@ function CreateAppointmentModal({
             disabled={
               saving ||
               !patient ||
+              !practitionerId ||
               !selectedSlot ||
               !serviceId
             }
@@ -806,7 +871,9 @@ function AppointmentActionModal({
 
 export function AppointmentsPage() {
   const { notify } = useStore();
-
+  const [doctors, setDoctors] = useState<Practitioner[]>([]);
+  const [doctorsLoading, setDoctorsLoading] = useState(true);
+  const [doctorsError, setDoctorsError] = useState('');
   const [fromDate, setFromDate] = useState(todayLocal());
   const [toDate, setToDate] = useState(
     addLocalDays(todayLocal(), 6)
@@ -848,7 +915,48 @@ export function AppointmentsPage() {
   // ==========================================================
   // [STEP-10: ADDED] Tải danh sách lịch hẹn từ backend
   // ==========================================================
+  // [STEP-10-FIX: ADDED]
 
+  useEffect(() => {
+    let active = true;
+
+    setDoctorsLoading(true);
+    setDoctorsError('');
+
+    loadAllPractitioners()
+      .then((result) => {
+        if (!active) return;
+
+        setDoctors(result);
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+
+        setDoctorsError(appointmentError(error));
+        setDoctors([]);
+      })
+      .finally(() => {
+        if (active) {
+          setDoctorsLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+  // [STEP-10-FIX: ADDED]
+
+  const doctorNames = new Map<string, string>(
+    doctors.map((doctor) => [
+      doctor.practitionerId,
+      doctor.fullName,
+    ])
+  );
+
+  function getDoctorName(practitionerId: string): string {
+    return doctorNames.get(practitionerId) ?? practitionerId;
+  }
   useEffect(() => {
     if (!validAppointmentRange(fromDate, toDate)) {
       setError('Khoảng thời gian phải từ 1 đến 31 ngày.');
@@ -991,7 +1099,14 @@ export function AppointmentsPage() {
           </>
         }
       />
-
+      {doctorsError && (
+        <div
+          role="alert"
+          className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-700"
+        >
+          Không thể tải danh sách bác sĩ: {doctorsError}
+        </div>
+      )}
 
       {/* ====================================================
           [STEP-10: ADDED] Thống kê trong trang hiện tại
@@ -1151,9 +1266,11 @@ export function AppointmentsPage() {
                 <th>Mã lịch</th>
                 <th>Bệnh nhân</th>
                 <th>Dịch vụ</th>
+                <th>Bác sĩ</th>
                 <th>Thời gian khám</th>
                 <th>Trạng thái</th>
                 <th>Nguồn</th>
+
                 <th>Thao tác</th>
               </tr>
             </thead>
@@ -1186,7 +1303,11 @@ export function AppointmentsPage() {
                       {item.serviceSnapshot.serviceCode}
                     </div>
                   </td>
-
+                  <td>
+                    <div className="font-semibold">
+                      {getDoctorName(item.practitionerId)}
+                    </div>
+                  </td>
                   <td>
                     {appointmentTime(
                       item.startAt,
@@ -1326,7 +1447,10 @@ export function AppointmentsPage() {
                 name="Dịch vụ"
                 value={selected.serviceSnapshot.name}
               />
-
+              <InfoPair
+                name="Bác sĩ"
+                value={getDoctorName(selected.practitionerId)}
+              />
               <InfoPair
                 name="Ngày giờ khám"
                 value={appointmentTime(
@@ -1422,6 +1546,8 @@ export function AppointmentsPage() {
 
       {createOpen && (
         <CreateAppointmentModal
+          doctors={doctors}
+          doctorsLoading={doctorsLoading}
           onClose={() => setCreateOpen(false)}
           onSaved={handleSaved}
         />

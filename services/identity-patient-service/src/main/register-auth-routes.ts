@@ -12,6 +12,8 @@ import { createStaffActivationModule } from './create-staff-activation-module.js
 import { createStaffAccountReadModule } from './create-staff-acount-read-module.js';
 import { createS2CatalogAuthorizationRouter } from '../presentation/http/routes/s2-catalog-authorization.routes.js';
 import { createPatientPortalDirectoryModule } from './create-patient-portal-directory-module.js';
+import { createS2SchedulingModule } from './create-s2-scheduling-module.js';
+import { registerS3ClinicalRoutes } from './register-s3-clinical-routes.js';
 export async function registerAuthRoutes(app: Express): Promise<void> {
   // Hàm này cũng nạp cấu hình .env qua auth-config.
   const container = createIdentityContainer();
@@ -39,6 +41,16 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
     .map((origin) => origin.trim())
     .filter(Boolean);
 
+  registerS3ClinicalRoutes(app, {
+    authenticateAccessTokenUseCase:
+      container.authenticateAccessTokenUseCase,
+
+    resolveStaffFacilityScopeUseCase:
+      container.resolveStaffFacilityScopeUseCase,
+
+    requireStaffPermissionUseCase:
+      container.requireStaffPermissionUseCase,
+  });
   app.use(
     '/internal/s2/catalog',
     createS2CatalogAuthorizationRouter(
@@ -49,6 +61,24 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
       },
       process.env.IAM_S2_SHARED_KEY ?? '',
     ),
+  );
+  const schedulingModule = createS2SchedulingModule(
+    {
+      authenticateAccessTokenUseCase:
+        container.authenticateAccessTokenUseCase,
+
+      resolveStaffFacilityScopeUseCase:
+        container.resolveStaffFacilityScopeUseCase,
+
+      requireStaffPermissionUseCase:
+        container.requireStaffPermissionUseCase,
+    },
+    process.env.IAM_S2_SHARED_KEY ?? ''
+  );
+
+  app.use(
+    '/internal/s2/scheduling',
+    schedulingModule.router
   );
   const phoneVerificationLimiter = await createPhoneVerificationRequestLimiter();
   const staffActivation = await createStaffActivationModule(container.staffActivationDependencies,);

@@ -1,0 +1,38 @@
+{
+  "name": "@shms/clinical-events",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./rabbit": {
+      "types": "./dist/rabbit.d.ts",
+      "import": "./dist/rabbit.js"
+    },
+    "./worker": {
+      "types": "./dist/worker.d.ts",
+      "import": "./dist/worker.js"
+    },
+     "./journey": {
+      "types": "./dist/journey.d.ts",
+      "import": "./dist/journey.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "amqplib": "2.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.1",
+    "typescript": "7.0.2"
+  }
+}

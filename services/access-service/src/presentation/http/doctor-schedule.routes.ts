@@ -19,6 +19,7 @@ export function createDoctorScheduleRouter(useCases: DoctorScheduleUseCases) {
   const router = Router(), parse = json({limit:'64kb',inflate:false,strict:true});
   router.get('/practitioners',async(req,res)=>{
     const p = await useCases.listPractitioners(bearer(req),req.query);
+    
     res.json({data:p.items,pagination:{page:p.page,limit:p.limit,hasMore:p.hasMore}});
   });
   router.get('/schedules',async(req,res)=>{
