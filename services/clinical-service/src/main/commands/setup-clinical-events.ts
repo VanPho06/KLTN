@@ -5,4 +5,19 @@ async function main() {
   try { await setupTopology(broker.channel); console.log('CLINICAL_EVENT_TOPOLOGY_READY'); }
   finally { await broker.connection.close().catch(() => {}); }
 }
-main().catch(() => { console.error('CLINICAL_TOPOLOGY_FAILED: kiểm tra kết nối, quyền và kiểu queue; không xóa queue để né lỗi'); process.exitCode = 1; });
+main().catch((error: unknown) => {
+  const err = error instanceof Error ? error : null;
+
+  console.error('CLINICAL_TOPOLOGY_FAILED', {
+    name: err?.name ?? 'UnknownError',
+    message: err?.message
+      ?.replace(/(amqps?:\/\/)[^@\s]+@/g, '$1***@')
+      ?? 'Unknown error',
+    code:
+      error && typeof error === 'object' && 'code' in error
+        ? error.code
+        : undefined,
+  });
+
+  process.exitCode = 1;
+});

@@ -34,6 +34,13 @@ import { MongoJourneySnapshotRepository } from '../infrastructure/database/mongo
 import { GetJourneyFacilityDayEvidenceUseCase } from '../application/usecases/get-journey-facility-day-evidence.use-case.js';
 import { MongoJourneyFacilityDayRepository } from '../infrastructure/database/mongoose/repositories/mongo-journey-facility-day.repository.js';
 import { GetJourneyPractitionerProofUseCase } from '../application/usecases/get-journey-practitioner-proof.use-case.js';
+import { GetJourneyClinicalCatalogProofUseCase } from '../application/usecases/get-journey-clinical-catalog-proof.use-case.js';
+import { MongoJourneyClinicalCatalogRepository } from '../infrastructure/database/mongoose/repositories/mongo-journey-clinical-catalog.repository.js';
+import { GetJourneyResourceOccupancyUseCase } from '../application/usecases/get-journey-resource-occupancy.use-case.js';
+import { RunJourneyAiPilotPreviewUseCase } from '../application/usecases/run-journey-ai-pilot-preview.use-case.js';
+import { MongoJourneyResourceOccupancyRepository } from '../infrastructure/database/mongoose/repositories/mongo-journey-resource-occupancy.repository.js';
+import { JourneyAiApplyUseCase } from '../application/usecases/journey-ai-apply.use-case.js';
+import { MongoJourneyAiApplyRepository } from '../infrastructure/database/mongoose/repositories/mongo-journey-ai-apply.repository.js';
 export function createAccessContainer(config: AccessConfig) {
   const authorization = new HttpCatalogAuthorization(config.iam);
   const appointmentRepository = new MongoAppointmentRepository(mongoose.connection);
@@ -56,9 +63,44 @@ const journeyFacilityDay = new GetJourneyFacilityDayEvidenceUseCase(
 const journeyPractitionerProof = new GetJourneyPractitionerProofUseCase(
      authorization, journeySnapshotUseCase, doctors,
    );
-  return {
-    journeyRequestRouter: createJourneyRequestRouter(journeyRequestUseCases,journeySnapshotUseCase,journeyFacilityDay,journeyPractitionerProof),
+   const journeyClinicalProof =
+  new GetJourneyClinicalCatalogProofUseCase(
+    authorization,
+    new MongoJourneyClinicalCatalogRepository(
+      mongoose.connection,
+    ),
+  );
+  const journeyOccupancyProof =
+  new GetJourneyResourceOccupancyUseCase(
+    authorization,
+    journeySnapshotUseCase,
+    new MongoJourneyResourceOccupancyRepository(
+      mongoose.connection
+    )
+  );
 
+const journeyAiPreview =
+  new RunJourneyAiPilotPreviewUseCase(
+    authorization
+  );
+  const journeyAiApplyRepository =
+  new MongoJourneyAiApplyRepository(
+    mongoose.connection,
+    appointmentRepository
+  );
+
+const journeyAiApplyUseCase =
+  new JourneyAiApplyUseCase(
+    authorization,
+    journeyAiPreview,
+    patients,
+    doctors,
+    journeyAiApplyRepository
+  );
+  return {
+    journeyRequestRouter: createJourneyRequestRouter(journeyRequestUseCases,journeySnapshotUseCase,journeyFacilityDay,journeyPractitionerProof,journeyClinicalProof,journeyOccupancyProof,
+  journeyAiPreview,journeyAiApplyUseCase),
+   journeyAiApplyRepository,
     clinicalContextRouter: createClinicalContextModule(config.iam.baseUrl),
     aiPreviewRouter: createAiPreviewRouter(authorization,mongoose.connection),
     patientPortalRouter: createPatientPortalModule(mongoose.connection, config.iam).router,

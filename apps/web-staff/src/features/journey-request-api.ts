@@ -8,7 +8,7 @@ export interface JourneyRequest {
   primarySpecialtyId: string;
   requestedSpecialtyIds: string[];
   notes: string;
-  status: 'REQUESTED';
+  status: 'REQUESTED' | 'APPLIED';
   clinicalOrdersApproved: boolean;
   source: 'RECEPTION';
   createdAt: string;

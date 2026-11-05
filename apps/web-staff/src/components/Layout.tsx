@@ -33,6 +33,7 @@ import {
   Hospital,
   ClipboardList,
   BrainCircuit,
+  Workflow,
 } from 'lucide-react';
 
 import { useStore } from '../mock/Store';
@@ -64,95 +65,100 @@ export const menuItems: {
   path: string;
   icon: typeof House;
 }[] = [
-  {
-    id: 'dashboard',
-    label: 'Tổng quan',
-    path: '/dashboard',
-    icon: LayoutDashboard,
-  },
-  
-  {
-    id: 'appointments',
-    label: 'Lịch hẹn',
-    path: '/appointments',
-    icon: CalendarDays,
-  },
+    {
+      id: 'dashboard',
+      label: 'Tổng quan',
+      path: '/dashboard',
+      icon: LayoutDashboard,
+    },
 
-  // [S2-SCHEDULING: MODIFIED]
-  {
-    id: 'schedules',
-    label: 'Lịch',
-    path: '/scheduling/schedules',
-    icon: CalendarDays,
-  },
+    {
+      id: 'appointments',
+      label: 'Lịch hẹn',
+      path: '/appointments',
+      icon: CalendarDays,
+    },
 
-  {
-    id: 'reception',
-    label: 'Tiếp nhận',
-    path: '/reception',
-    icon: Users,
-  },
-  {
-    id: 'queue',
-    label: 'Hàng chờ',
-    path: '/queue',
-    icon: ClipboardList,
-  },
-  {
-    id: 'examinations',
-    label: 'Khám bệnh',
-    path: '/examinations',
-    icon: Stethoscope,
-  },
-  {
-    id: 'nursing',
-    label: 'Điều dưỡng',
-    path: '/nursing',
-    icon: HeartPulse,
-  },
-  {
-    id: 'laboratory',
-    label: 'Cận lâm sàng',
-    path: '/laboratory',
-    icon: FlaskConical,
-  },
-  {
-    id: 'consultations',
-    label: 'Tư vấn trực tuyến',
-    path: '/consultations',
-    icon: Video,
-  },
-  {
-    id: 'payments',
-    label: 'Thanh toán',
-    path: '/payments',
-    icon: CreditCard,
-  },
-  {
-    id: 'pharmacy',
-    label: 'Nhà thuốc',
-    path: '/pharmacy',
-    icon: Pill,
-  },
-  {
-    id: 'accounts',
-    label: 'Tài khoản nhân viên',
-    path: '/accounts',
-    icon: ShieldCheck,
-  },
-  {
-    id: 'reports',
-    label: 'Báo cáo',
-    path: '/reports',
-    icon: BarChart3,
-  },
-  {
-    id: 'settings',
-    label: 'Cấu hình',
-    path: '/settings',
-    icon: Settings,
-  },
-];
+    // [S2-SCHEDULING: MODIFIED]
+    {
+      id: 'schedules',
+      label: 'Lịch',
+      path: '/scheduling/schedules',
+      icon: CalendarDays,
+    },
+
+    {
+      id: 'reception',
+      label: 'Tiếp nhận',
+      path: '/reception',
+      icon: Users,
+    },
+    {
+      id: 'queue',
+      label: 'Hàng chờ',
+      path: '/queue',
+      icon: ClipboardList,
+    }, {
+      id: 'nursing',
+      label: 'Điều dưỡng',
+      path: '/nursing',
+      icon: HeartPulse,
+    },
+    {
+      id: 'examinations',
+      label: 'Khám bệnh',
+      path: '/examinations',
+      icon: Stethoscope,
+    },
+    {
+      id: 'journeys',
+      label: 'Hành trình khám AI',
+      path: '/journeys/ai',
+      icon: Workflow,
+    },
+    {
+      id: 'laboratory',
+      label: 'Cận lâm sàng',
+      path: '/laboratory',
+      icon: FlaskConical,
+    },
+    {
+      id: 'consultations',
+      label: 'Tư vấn trực tuyến',
+      path: '/consultations',
+      icon: Video,
+    },
+    {
+      id: 'payments',
+      label: 'Thanh toán',
+      path: '/payments',
+      icon: CreditCard,
+    },
+    {
+      id: 'pharmacy',
+      label: 'Nhà thuốc',
+      path: '/pharmacy',
+      icon: Pill,
+    },
+    {
+      id: 'accounts',
+      label: 'Tài khoản nhân viên',
+      path: '/accounts',
+      icon: ShieldCheck,
+    },
+    {
+      id: 'reports',
+      label: 'Báo cáo',
+      path: '/reports',
+      icon: BarChart3,
+    },
+    {
+      id: 'settings',
+      label: 'Cấu hình',
+      path: '/settings',
+      icon: Settings,
+    },
+  ];
 
 
 // ============================================================
@@ -271,7 +277,7 @@ export function StaffLayout() {
     }
 
     // IAM quyền S3 do Backend kiểm tra; vai trò mock không được chặn/hide hai trang thực.
-    if (item.id === 'nursing' || item.id === 'examinations') return true;
+    if (item.id === 'nursing' || item.id === 'examinations'|| item.id === 'journeys') return true;
     return hasModule(role, item.id);
   });
 

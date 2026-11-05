@@ -1,5 +1,5 @@
 export type RoleKey = 'ADMIN'|'MANAGER'|'RECEPTIONIST'|'DOCTOR'|'NURSE'|'TECHNICIAN'|'CASHIER'|'PHARMACIST';
-export type ModuleKey = 'dashboard'|'appointments'|'reception'|'queue'|'nursing'|'examinations'|'laboratory'|'consultations'|'payments'|'pharmacy'|'accounts'|'reports'|'settings'|'login' |'schedules';
+export type ModuleKey = 'dashboard'|'appointments'|'reception'|'queue'|'nursing'|'examinations'|'laboratory'|'consultations'|'payments'|'pharmacy'|'accounts'|'reports'|'settings'|'login' |'schedules' |'journeys';
 export type Patient = { id:string; name:string; phone:string; year:number; gender:'Nam'|'Nữ'; room:string; doctor:string; note?:string };
 export type Appointment = {id:string; patientId:string; time:string; date:string; doctor:string; service:string; status:'Chờ xác nhận'|'Đã xác nhận'|'Đã hủy'|'Đã check-in'; source:'Online'|'Trực tiếp'|'Điện thoại'};
 export type QueueEntry={id:string; patientId:string; number:number; room:string; doctor:string; priority:'Bình thường'|'Ưu tiên'|'Ưu tiên cao'; status:'Đang chờ'|'Đang gọi'|'Đang khám'|'Vắng mặt'|'Hoàn tất'; checkedAt:string};

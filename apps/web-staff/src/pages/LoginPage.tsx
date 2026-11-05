@@ -1,6 +1,6 @@
 // [WEB-STAFF-LOGIN: ADD] Real IAM-backed login screen via API Gateway.
 import {useState,type FormEvent} from 'react';
-import {Navigate,useNavigate} from 'react-router-dom';
+import {Navigate,useNavigate,Link} from 'react-router-dom';
 import {Activity,ArrowRight,CalendarDays,CheckCircle2,Eye,EyeOff,HeartPulse,
   LockKeyhole,Mail,Phone,ShieldCheck,LoaderCircle,AlertCircle} from 'lucide-react';
 import {Brand} from '../components/Brand';
@@ -147,6 +147,11 @@ export function LoginPage(){
               {busy?<><LoaderCircle size={19} className="animate-spin"/> Đang xác thực...</>:<>Đăng nhập hệ thống <ArrowRight size={18} className="transition-transform group-hover:translate-x-1"/></>}
             </button>
           </form>
+          <div className="mt-5 text-center">
+            <Link to="/staff-activation" className="text-[13px] font-bold text-[#087f80] hover:underline">
+              Bạn mới được cấp tài khoản? Kích hoạt tại đây
+            </Link>
+          </div>
           <div className="mt-7 flex items-start gap-3 rounded-xl border border-[#e4eff0] bg-[#F5FAF9] px-4 py-3.5">
             <ShieldCheck size={19} className="mt-0.5 shrink-0 text-[#09867d]"/>
             <p className="text-[11px] leading-[1.85] text-[#688391]">Đây là hệ thống dành riêng cho nhân viên. Nếu bạn chưa có tài khoản hoặc quên mật khẩu, vui lòng liên hệ quản trị viên cơ sở.</p>

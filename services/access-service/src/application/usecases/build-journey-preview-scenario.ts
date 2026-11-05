@@ -10,7 +10,7 @@ export interface MinuteWindow { startMinute: number; endMinute: number }
 export interface CandidateResource {
   scheduleId: string; scheduleVersion: number; doctorId: string;
   roomId: string; roomVersion: number; specialtyId: string;
-  windows: MinuteWindow[];
+  windows: MinuteWindow[];strictSlotWindows?: true;
 }
 export interface S2JourneySnapshot {
   schemaVersion: string; generatedAt: string; facilityId: string;

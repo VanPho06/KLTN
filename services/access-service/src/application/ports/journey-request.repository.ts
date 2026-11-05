@@ -10,11 +10,11 @@ export interface JourneyRequestRecord {
   primarySpecialtyId: string;
   requestedSpecialtyIds: string[];
   notes: string;
-  status: 'REQUESTED';
+  status: 'REQUESTED' | 'APPLIED';
   clinicalOrdersApproved: false;
   source: 'RECEPTION';
   requestHash: string;
-  version: 0;
+  version: number;
   createdAt: string;
 }
 

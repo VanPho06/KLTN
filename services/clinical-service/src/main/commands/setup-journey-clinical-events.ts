@@ -11,4 +11,18 @@ async function main(){
     console.log('JOURNEY_EVENT_TOPOLOGY_READY');
   }finally{await b.connection.close().catch(()=>{});}
 }
-main().catch(()=>{console.error('JOURNEY_EVENT_TOPOLOGY_FAILED');process.exitCode=1;});
+main().catch((error: unknown) => {
+  console.error('JOURNEY_EVENT_TOPOLOGY_FAILED', {
+    name: error instanceof Error ? error.name : 'UnknownError',
+    code:
+      error && typeof error === 'object' && 'code' in error
+        ? error.code
+        : undefined,
+    replyCode:
+      error && typeof error === 'object' && 'replyCode' in error
+        ? error.replyCode
+        : undefined,
+  });
+
+  process.exitCode = 1;
+});

@@ -16,13 +16,13 @@ interface StoredJourneyRequest {
   primarySpecialtyId: Types.ObjectId;
   requestedSpecialtyIds: Types.ObjectId[];
   notes: string;
-  status: 'REQUESTED';
+  status: 'REQUESTED' | 'APPLIED';
   clinicalOrdersApproved: false;
   source: 'RECEPTION';
   requestHash: string;
   createdByAccountId: Types.ObjectId;
   createdByStaffId: Types.ObjectId;
-  version: 0;
+  version: number;
   createdAt: Date;
   updatedAt: Date;
 }

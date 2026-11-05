@@ -22,6 +22,7 @@ async function start(): Promise<void> {
   await assertReceptionStorage(mongoose.connection);
   await assertQueueStorage(mongoose.connection);
   const container = createAccessContainer(config);
+  await container.journeyAiApplyRepository.assertIndexes();
   const app = createApp(container.checkReadinessUseCase, container.readCatalogUseCase, container.writeCatalogUseCase, container.serviceCatalogUseCases, 
                         container.doctorScheduleUseCases, container.appointmentSlotUseCases, container.appointmentUseCases, container.rescheduleAppointmentUseCase, 
                         container.receptionUseCases, container.queueUseCases,container.aiPreviewRouter, container.patientPortalRouter,container.clinicalContextRouter, container.aiProposalUseCases,

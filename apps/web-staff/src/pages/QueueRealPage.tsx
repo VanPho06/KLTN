@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Activity, AlertCircle, CalendarDays, CheckCircle2, ClipboardList,
   Clock3, History, Loader2, Megaphone, RefreshCw, RotateCcw,
-  Search, Stethoscope, UserRoundX, Users, Volume2,
+  Search, Stethoscope, UserRoundX, Users, Volume2,BrainCircuit
 } from 'lucide-react';
 import { PageHead, Panel, Modal } from '../components/UI';
 import { getFacility } from '../features/facility-api';
@@ -13,6 +13,8 @@ import {
   listActiveQueueRooms, listRoomQueue, listQueueEvents, getQueueVisit,
   mutateQueue, queueError, type QueueEntry, type QueueStatus,
 } from '../features/queue-api';
+import axios from 'axios';
+import { readJourneyRequest } from '../features/journey-request-api';
 
 type StatusFilter = 'ALL' | QueueStatus;
 type ConfirmAction = 'MARK_ABSENT' | 'ENQUEUE' | 'COMPLETE_SERVICE';
@@ -127,6 +129,23 @@ export function QueueRealPage() {
     ?? entries.find(e => e.status === 'CALLED' || e.status === 'IN_SERVICE')
     ?? entries.find(e => e.status === 'WAITING')
     ?? entries[0];
+
+  const journeyQuery = useQuery({
+    queryKey: ['s2', 'journey-request', selected?.visitId],
+    queryFn: () => readJourneyRequest(selected!.visitId),
+    enabled: Boolean(selected?.visitId),
+    retry: false,
+    staleTime: 30_000,
+  });
+
+  const hasJourneyRequest =
+    journeyQuery.isSuccess &&
+    journeyQuery.data.visitId === selected?.visitId;
+
+  const journeyNotFound =
+    axios.isAxiosError(journeyQuery.error) &&
+    journeyQuery.error.response?.status === 404;
+
   const events = useQuery({
     queryKey: ['s2', 'queue', 'events', selected?.id],
     queryFn: () => listQueueEvents(selected!.id),
@@ -137,7 +156,7 @@ export function QueueRealPage() {
     if (filter !== 'ALL' && entry.status !== filter) return false;
     const visit = visitsById.get(entry.visitId);
     const haystack = [entry.displayCode, entry.visitCode, entry.roomNameSnapshot,
-      visit?.patientSnapshot?.fullName, visit?.patientSnapshot?.patientCode]
+    visit?.patientSnapshot?.fullName, visit?.patientSnapshot?.patientCode]
       .filter(Boolean).join(' ').toLocaleLowerCase('vi');
     return haystack.includes(search.trim().toLocaleLowerCase('vi'));
   }), [entries, filter, search, visitsById]);
@@ -205,8 +224,10 @@ export function QueueRealPage() {
         const visit = await getQueueVisit(entry.visitId);
         if (visit.status !== 'IN_EXAMINATION') throw new Error('Lượt khám không còn ở trạng thái IN_EXAMINATION.');
         setBusy(false);
-        await act({ action: 'COMPLETE_SERVICE', entryId: entry.id,
-          expectedVersion: entry.version, expectedVisitVersion: visit.version }, 'Đã kết thúc phục vụ phòng');
+        await act({
+          action: 'COMPLETE_SERVICE', entryId: entry.id,
+          expectedVersion: entry.version, expectedVisitVersion: visit.version
+        }, 'Đã kết thúc phục vụ phòng');
       } catch (e) { setError(queueError(e)); setBusy(false); }
     }
   }
@@ -303,6 +324,35 @@ export function QueueRealPage() {
             {selected.status === 'ABSENT' && <button type="button" className="btn-soft w-full" disabled={busy || !isToday} onClick={() => openModal('ENQUEUE', selected)}><RotateCcw size={16} /> Người bệnh quay lại — cấp số mới</button>}
             {selected.status === 'WAITING' && <p className="text-xs text-slate-600">Phiếu đang chờ. Bấm “Gọi số tiếp theo” ở đầu trang để Backend chọn số nhỏ nhất đang chờ; không gọi tùy ý từ danh sách.</p>}
             {selected.status === 'DONE' && <Link to={`/examinations?visitId=${encodeURIComponent(selected.visitId)}`} className="btn-soft w-full justify-center"><Stethoscope size={16} /> Xem hồ sơ S3</Link>}
+
+            {hasJourneyRequest && (
+              <div className="space-y-2">
+                <Link
+                  to={`/journeys/ai?visitId=${encodeURIComponent(
+                    selected.visitId
+                  )}`}
+                  className="btn-primary w-full justify-center"
+                >
+                  <BrainCircuit size={16} />
+                  Xem hành trình AI
+                </Link>
+
+                {selected.status !== 'DONE' && (
+                  <p className="text-xs text-amber-700">
+                    Lượt khám chính chưa kết thúc phục vụ.
+                    Bạn có thể xem hành trình nhưng chưa
+                    được chạy CP-SAT.
+                  </p>
+                )}
+              </div>
+            )}
+
+            {journeyQuery.isError && !journeyNotFound && (
+              <p className="text-xs text-rose-700" role="alert">
+                Không thể kiểm tra yêu cầu hành trình AI.
+              </p>
+            )}
+
             <div className="border-t pt-3 space-y-2 text-xs text-slate-500">
               <div className="flex justify-between"><span>Gọi lần</span><b>{selected.callCount}</b></div>
               <div className="flex justify-between"><span>Đã gọi lúc</span><b>{time(selected.calledAt, zone)}</b></div>
