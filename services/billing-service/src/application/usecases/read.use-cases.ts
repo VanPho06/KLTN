@@ -1,0 +1,63 @@
+import type { Actor } from '../dto/contracts.js';
+import type { BillingStore, Tables, Table } from '../ports/store.port.js';
+import { check } from '../../domain/errors.js';
+import { InvoiceEntity } from '../../domain/entities/invoice.entity.js';
+import { Money } from '../../domain/value-objects/money.vo.js';
+import { obj, id, instant } from '../validation/input.js';
+import { required } from './common.js';
+export class ReadUseCases {
+    constructor(private readonly store: BillingStore) { }
+    list<K extends Table>(a: Actor, table: K, query: unknown) {
+        const b = obj(query, ['page', 'limit', 'visitId', 'patientId', 'invoiceId', 'status', 'invoiceNo']);
+        const page = b.page === undefined ? 1 : Number(b.page), limit = b.limit === undefined ? 50 : Number(b.limit);
+        check(Number.isInteger(page) && page >= 1 && page <= 2000 && Number.isInteger(limit) && limit >= 1 && limit <= 100, 'INVALID_PAGINATION', 'Phân trang không hợp lệ', 400);
+        const allowed: Partial<Record<Table, string[]>> = { charges: ['visitId', 'patientId', 'invoiceId', 'status'], invoices: ['visitId', 'patientId', 'status', 'invoiceNo'], payments: ['invoiceId'], refunds: ['invoiceId', 'status'], discount_requests: ['invoiceId', 'status'], payment_intents: ['invoiceId', 'status'], invoice_adjustments: ['invoiceId'], price_lists: ['status'], inbox_events: ['status'], outbox_events: ['status'] };
+        const filter: Record<string, string> = {};
+        for (const k of ['visitId', 'patientId', 'invoiceId', 'status', 'invoiceNo'])
+            if (b[k] !== undefined) {
+                check(allowed[table]?.includes(k), 'INVALID_FILTER', 'Bộ lọc không hỗ trợ', 400);
+                if (k === 'status') {
+                    check(typeof b[k] === 'string' && /^[A-Z_]{1,40}$/.test(b[k]), 'INVALID_STATUS', 'Trạng thái không hợp lệ', 400);
+                    filter[k] = b[k];
+                }
+                else if (k === 'invoiceNo') {
+                    check(typeof b[k] === 'string' && /^INV-[a-f0-9]{24}$/.test(b[k]), 'INVALID_INVOICE_NO', 'Số hóa đơn không hợp lệ', 400);
+                    filter[k] = b[k];
+                }
+                else
+                    filter[k] = id(b[k]);
+            }
+        return this.store.read(a.facilityId, async (s) => { const rows = await s.find(table, filter as Partial<Tables[K]>, { limit: limit + 1, offset: (page - 1) * limit }); return { items: rows.slice(0, limit), page, limit, hasMore: rows.length > limit }; });
+    }
+    chargeDetail(a: Actor, rawId: unknown) { const cid = id(rawId); return this.store.read(a.facilityId, async (s) => required(await s.get('charges', cid))); }
+    detail(a: Actor, rawId: unknown) { const iid = id(rawId); return this.store.read(a.facilityId, async (s) => required(await s.get('invoices', iid))); }
+    receipt(a: Actor, rawId: unknown) { const pid = id(rawId); return this.store.read(a.facilityId, async (s) => { const p = required(await s.get('payments', pid)); const i = required(await s.get('invoices', p.invoiceId)); return { paymentNo: p.paymentNo, invoiceNo: i.invoiceNo, patientId: i.patientId, visitId: i.visitId, amount: p.amount, currency: p.currency, method: p.method, confirmedAt: p.confirmedAt, receivedBy: p.receivedBy, reference: p.reference }; }); }
+    async reconcile(a: Actor, rawId: unknown) { const iid = id(rawId); return this.store.read(a.facilityId, async (s) => { const invoice = required(await s.get('invoices', iid)); const payments = await s.find('payments', { invoiceId: iid }, { limit: 10001 }); const refunds = await s.find('refunds', { invoiceId: iid, status: 'COMPLETED' }, { limit: 10001 }); const discounts = await s.find('discount_requests', { invoiceId: iid, status: 'APPLIED' }, { limit: 10001 }); const adjustments = await s.find('invoice_adjustments', { invoiceId: iid, status: 'APPLIED' }, { limit: 10001 }); check([payments, refunds, discounts, adjustments].every(rows => rows.length <= 10000), 'RECONCILIATION_TOO_LARGE'); const collected = Money.sum(payments.map(x => x.amount)).value, refunded = Money.sum(refunds.map(x => x.amount)).value, discount = Money.sum(discounts.map(x => x.calculatedAmount)).value, adjustment = Money.sum(adjustments.map(x => x.amount), true).value; const mismatches: string[] = []; for (const [k, v] of [['collectedAmount', collected], ['refundedAmount', refunded], ['discountTotal', discount], ['adjustmentTotal', adjustment]] as const)
+        if (invoice[k] !== v)
+            mismatches.push(k); try {
+        const calc = InvoiceEntity.recalculate(invoice);
+        for (const k of ['grossTotal', 'netTotal', 'balanceDue', 'status'] as const)
+            if (calc[k] !== invoice[k])
+                mismatches.push(k);
+    }
+    catch {
+        mismatches.push('INVOICE_INVARIANT_INVALID');
+    } if (invoice.status !== 'CANCELLED')
+        for (const item of invoice.items) {
+            const charge = await s.get('charges', item.chargeId);
+            if (!charge || charge.invoiceId !== invoice.id || charge.amount !== item.amount || charge.status !== 'INVOICED')
+                mismatches.push('CHARGE_BINDING:' + item.chargeId);
+        } return { invoiceId: iid, consistent: mismatches.length === 0, mismatches, computed: { collected, refunded, discount, adjustment } }; }); }
+    async report(a: Actor, query: unknown) { const b = obj(query, ['from', 'to']); const from = instant(b.from), to = instant(b.to); check(from < to && Date.parse(to) - Date.parse(from) <= 92 * 86400000, 'INVALID_REPORT_RANGE', 'Khoảng tối đa 92 ngày', 400); return this.store.read(a.facilityId, async (s) => { const payments = await s.find('payments', {}, { limit: 10001, from, to, dateField: 'confirmedAt' }); const refunds = await s.find('refunds', { status: 'COMPLETED' }, { limit: 10001, from, to, dateField: 'completedAt' }); const invoices = await s.find('invoices', {}, { limit: 10001 }); check(payments.length <= 10000 && refunds.length <= 10000 && invoices.length <= 10000, 'REPORT_TOO_LARGE', 'Thu hẹp khoảng hoặc dùng báo cáo tổng hợp'); const collected = Money.sum(payments.map(p => p.amount)).value, refunded = Money.sum(refunds.map(r => r.amount)).value; const balanceDue = Money.sum(invoices.filter(i => i.status === 'ISSUED' || i.status === 'PARTIALLY_PAID').map(i => i.balanceDue)).value; const services = new Map<string, {
+        serviceId: string;
+        description: string;
+        grossBilled: number;
+    }>(); for (const i of invoices) {
+        if (i.status === 'DRAFT' || i.status === 'CANCELLED' || !i.issuedAt || i.issuedAt < from || i.issuedAt >= to)
+            continue;
+        for (const item of i.items) {
+            const prev = services.get(item.serviceId);
+            services.set(item.serviceId, { serviceId: item.serviceId, description: item.descriptionSnapshot, grossBilled: Money.sum([prev?.grossBilled ?? 0, item.amount]).value });
+        }
+    } return { grossBilledByService: [...services.values()], from, to, currency: 'VND', collected, refunded, netCash: Money.sum([collected, -refunded], true).value, balanceDueCurrent: balanceDue, paymentCount: payments.length, refundCount: refunds.length, byMethod: ['CASH', 'CARD', 'BANK_TRANSFER'].map(method => ({ method, amount: Money.sum(payments.filter(p => p.method === method).map(p => p.amount)).value })) }; }); }
+}

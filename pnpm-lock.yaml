@@ -303,6 +303,37 @@ importers:
         specifier: 7.0.2
         version: 7.0.2
 
+  services/billing-service:
+    dependencies:
+      '@shms/clinical-events':
+        specifier: workspace:*
+        version: link:../../packages/clinical-events
+      '@shms/diagnostic-events':
+        specifier: workspace:*
+        version: link:../../packages/diagnostic-events
+      dotenv:
+        specifier: 18.0.0
+        version: 18.0.0
+      express:
+        specifier: 5.2.1
+        version: 5.2.1
+      mongodb:
+        specifier: ^7.0.0
+        version: 7.6.0
+    devDependencies:
+      '@types/express':
+        specifier: 5.0.6
+        version: 5.0.6
+      '@types/node':
+        specifier: 24.19.1
+        version: 24.19.1
+      tsx:
+        specifier: 4.23.13
+        version: 4.23.13
+      typescript:
+        specifier: 7.0.2
+        version: 7.0.2
+
   services/clinical-service:
     dependencies:
       '@shms/clinical-events':
@@ -320,6 +351,37 @@ importers:
       mongoose:
         specifier: 9.10.1
         version: 9.10.1
+    devDependencies:
+      '@types/express':
+        specifier: 5.0.6
+        version: 5.0.6
+      '@types/node':
+        specifier: 24.19.1
+        version: 24.19.1
+      tsx:
+        specifier: 4.23.13
+        version: 4.23.13
+      typescript:
+        specifier: 7.0.2
+        version: 7.0.2
+
+  services/diagnostics-service:
+    dependencies:
+      '@shms/clinical-events':
+        specifier: workspace:*
+        version: link:../../packages/clinical-events
+      '@shms/diagnostic-events':
+        specifier: workspace:*
+        version: link:../../packages/diagnostic-events
+      dotenv:
+        specifier: 18.0.0
+        version: 18.0.0
+      express:
+        specifier: 5.2.1
+        version: 5.2.1
+      mongodb:
+        specifier: ^7.0.0
+        version: 7.6.0
     devDependencies:
       '@types/express':
         specifier: 5.0.6

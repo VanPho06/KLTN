@@ -1,0 +1,33 @@
+{
+  "name": "@shms/diagnostics-service",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "typecheck": "tsc --noEmit",
+    "db:indexes": "tsx src/main/commands/create-indexes.ts",
+    "worker:inbox": "tsx src/main/workers/diagnostic-inbox.worker.ts",
+    "worker:outbox": "tsx src/main/workers/diagnostic-outbox.worker.ts",
+    "events:setup": "tsx src/main/commands/setup-events.ts",
+    "test:domain": "tsx --test src/domain/entities/diagnostic-entities.test.ts src/application/validation/validation.test.ts src/application/usecases/task.use-cases.test.ts"
+  },
+  "dependencies": {
+    "@shms/clinical-events": "workspace:*",
+    "@shms/diagnostic-events": "workspace:*",
+    "dotenv": "18.0.0",
+    "express": "5.2.1",
+    "mongodb": "^7.0.0"
+  },
+  "devDependencies": {
+    "@types/express": "5.0.6",
+    "@types/node": "24.19.1",
+    "tsx": "4.23.13",
+    "typescript": "7.0.2"
+  }
+}

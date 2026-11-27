@@ -14,7 +14,11 @@
     "./rabbit": {
       "types": "./dist/rabbit.d.ts",
       "import": "./dist/rabbit.js"
-    }
+    },
+     "./result": {
+    "types": "./dist/result.d.ts",
+    "import": "./dist/result.js"
+  }
   },
   "scripts": {
     "build": "tsc",

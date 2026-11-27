@@ -35,7 +35,7 @@ function gatewayOrigin(): string {
   const value = process.env.SHMS_JOURNEY_AI_GATEWAY_URL ?? 'http://127.0.0.1:3000';
   const u = new URL(value);
   if (u.protocol !== 'http:' || !LOCAL.has(u.hostname) || u.pathname !== '/' ||
-      u.username || u.password || u.search || u.hash) throw new Error('Journey AI gateway must be localhost HTTP origin');
+    u.username || u.password || u.search || u.hash) throw new Error('Journey AI gateway must be localhost HTTP origin');
   return u.origin;
 }
 function solverPath(): string {
@@ -68,7 +68,7 @@ function solveScenario(scenario: ResearchScenario): Promise<Record<string, unkno
     child.on('close', code => {
       if (done) return;
       clearTimeout(timer); done = true;
-      if (code !== 0) { reject(new Error(`AI solver exited ${code}: ${stderr.slice(0,200)}`)); return; }
+      if (code !== 0) { reject(new Error(`AI solver exited ${code}: ${stderr.slice(0, 200)}`)); return; }
       try { fulfill(record(JSON.parse(stdout) as unknown)); }
       catch { reject(new Error('AI solver returned invalid JSON')); }
     });
@@ -81,7 +81,7 @@ function solveScenario(scenario: ResearchScenario): Promise<Record<string, unkno
 
 export class RunJourneyAiPilotPreviewUseCase {
   private busy = false;
-  constructor(private readonly authorization: CatalogAuthorizationPort) {}
+  constructor(private readonly authorization: CatalogAuthorizationPort) { }
   async execute(token: string, rawVisitId: unknown) {
     if (process.env.SHMS_JOURNEY_AI_WEB_ENABLED !== '1' || process.env.NODE_ENV === 'production')
       throw new CatalogError('FORBIDDEN', 'Journey AI Preview chưa được bật trong môi trường demo');
@@ -104,7 +104,7 @@ export class RunJourneyAiPilotPreviewUseCase {
       const snapshot = await get(`${base}/snapshot`);
       requireVerified(snapshot.facilityId === actor.facilityId, 'FACILITY_SCOPE_MISMATCH');
       const day = String(snapshot.serviceDate ?? '');
-      requireVerified(day === localNow().slice(0,10), 'VISIT_NOT_TODAY');
+      requireVerified(day === localNow().slice(0, 10), 'VISIT_NOT_TODAY');
       const [facility, practitioner, clinicalProof, clinicalPlanRead, occupancy] = await Promise.all([
         get(`/access/journeys/day/${day}/evidence`),
         get(`${base}/practitioners/evidence`),
@@ -116,8 +116,18 @@ export class RunJourneyAiPilotPreviewUseCase {
       requireVerified(facility.facilityId === actor.facilityId && readiness.facilityDayEnumerationComplete === true,
         'FACILITY_DAY_NOT_VERIFIED');
       const pending = facility.pendingVisitIds;
-      requireVerified(Array.isArray(pending) && pending.length === 1 && pending[0] === visitId,
-        'PILOT_REQUIRES_ONE_PENDING_JOURNEY');
+      requireVerified(
+        Array.isArray(pending) &&
+        pending.length > 0 &&
+        pending.length <= 12 &&
+        pending.every(
+          (id) =>
+            typeof id === 'string' &&
+            /^[0-9a-f]{24}$/.test(id)
+        ) &&
+        pending.includes(visitId),
+        'TARGET_JOURNEY_NOT_PENDING'
+      );
       const blockers = readiness.blockers;
       requireVerified(Array.isArray(blockers) && blockers.every(x => typeof x === 'string' && IGNORE_LEGACY_BLOCKERS.has(x)),
         'FACILITY_DAY_BLOCKED');
@@ -133,10 +143,10 @@ export class RunJourneyAiPilotPreviewUseCase {
       requireVerified(plan.visitId === visitId && plan.facilityId === actor.facilityId &&
         Array.isArray(plan.steps) && plan.steps.length === clinicalProof.stepCount,
         'S3_PLAN_CONTENT_MISMATCH');
-      const steps = snapshot.steps as Array<{specialtyId:string;kind:'PRIMARY'|'ADDITIONAL'}>;
+      const steps = snapshot.steps as Array<{ specialtyId: string; kind: 'PRIMARY' | 'ADDITIONAL' }>;
       const extras = new Set(steps.filter(s => s.kind === 'ADDITIONAL').map(s => s.specialtyId));
       requireVerified(extras.size > 0, 'NO_ADDITIONAL_SPECIALTY');
-      const resources = (snapshot.resources as Array<{scheduleId:string;specialtyId:string;[key:string]:unknown}>)
+      const resources = (snapshot.resources as Array<{ scheduleId: string; specialtyId: string;[key: string]: unknown }>)
         .filter(r => extras.has(r.specialtyId));
       requireVerified(resources.length > 0, 'MISSING_ADDITIONAL_SPECIALTY_SCHEDULE');
       const available = record(occupancy.slotWindowsByScheduleId);
@@ -160,12 +170,12 @@ export class RunJourneyAiPilotPreviewUseCase {
             status: String(record(snapshot.primaryVisit).status),
             checkedInAt: record(snapshot.primaryVisit).checkedInAt as string | null,
           },
-          steps: steps.map(s => ({ specialtyId:s.specialtyId, kind:s.kind })),
+          steps: steps.map(s => ({ specialtyId: s.specialtyId, kind: s.kind })),
           resources: resources.map(r => ({
             scheduleId: r.scheduleId, scheduleVersion: Number(r.scheduleVersion),
             doctorId: String(r.doctorId), roomId: String(r.roomId),
             roomVersion: Number(r.roomVersion), specialtyId: r.specialtyId,
-            windows: available[r.scheduleId] as Array<{startMinute:number;endMinute:number}>,
+            windows: available[r.scheduleId] as Array<{ startMinute: number; endMinute: number }>,
             strictSlotWindows: true,
           })),
         }],

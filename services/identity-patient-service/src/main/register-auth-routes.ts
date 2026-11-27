@@ -14,9 +14,16 @@ import { createS2CatalogAuthorizationRouter } from '../presentation/http/routes/
 import { createPatientPortalDirectoryModule } from './create-patient-portal-directory-module.js';
 import { createS2SchedulingModule } from './create-s2-scheduling-module.js';
 import { registerS3ClinicalRoutes } from './register-s3-clinical-routes.js';
+import { createS6BillingAuthorizationRouter } from '../presentation/http/routes/s6-billing-authorization.routes.js';
+
 export async function registerAuthRoutes(app: Express): Promise<void> {
   // Hàm này cũng nạp cấu hình .env qua auth-config.
   const container = createIdentityContainer();
+  app.use('/internal/s6/billing', createS6BillingAuthorizationRouter({
+  authenticateAccessTokenUseCase: container.authenticateAccessTokenUseCase,
+  resolveStaffFacilityScopeUseCase: container.resolveStaffFacilityScopeUseCase,
+  requireStaffPermissionUseCase: container.requireStaffPermissionUseCase,
+}, process.env.IAM_S6_SHARED_KEY ?? ''));
   app.use('/internal/s2/patient-portal', createPatientPortalDirectoryModule(container.authenticateAccessTokenUseCase, process.env.IAM_S2_SHARED_KEY ?? ''));
 
   const cookieSetting = process.env.AUTH_COOKIE_SECURE;

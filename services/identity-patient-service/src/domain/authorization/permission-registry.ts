@@ -40,9 +40,18 @@ export const S3_PERMISSION_CODES = [
   'cln.record.sign','cln.observation.read','cln.observation.record','cln.observation.correct','cln.observation.void','iam.staff.update','iam.staff.lock','iam.staff.unlock',
   'cln.alert.read','cln.alert.create','cln.alert.update','cln.alert.verify','cln.alert.resolve','cln.alert.void',
 ] as const;
+export const S4_PERMISSIONS = ['dia.catalog.manage'] as const;
+export const S6_PERMISSION_CODES = [
+  'bil.price.read', 'bil.price.manage',
+  'bil.charge.read', 'bil.charge.create',
+  'bil.invoice.read', 'bil.invoice.manage', 'bil.payment.collect',
+  'bil.discount.request', 'bil.discount.approve',
+  'bil.refund.request', 'bil.refund.approve', 'bil.refund.complete',
+  'bil.adjustment.apply', 'bil.report.read', 'bil.integration.manage',
+] as const;
 export const PERMISSION_CODES = [...S1_IAM_PERMISSION,...S2_CATALOG_READ_PERMISSIONS, ...S2_CATALOG_WRITE_PERMISSIONS, 
   ...S2_SERVICE_CATALOG_PERMISSIONS,...S2_SCHEDULING_PERMISSIONS,...S2_SLOT_PERMISSIONS,...S2_APPOINTMENT_PERMISSIONS,...S2_RESCHEDULE_PERMISSIONS,
-...S2_RECEPTION_PERMISSIONS,...S2_QUEUE_PERMISSIONS,...S2_QUEUE_COMPLETION_PERMISSIONS, ...S3_PERMISSION_CODES] as const;
+...S2_RECEPTION_PERMISSIONS,...S2_QUEUE_PERMISSIONS,...S2_QUEUE_COMPLETION_PERMISSIONS, ...S3_PERMISSION_CODES, ...S4_PERMISSIONS, ...S6_PERMISSION_CODES] as const;
 
 export type PermissionCode = (typeof PERMISSION_CODES)[number];
 
