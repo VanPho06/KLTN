@@ -5,6 +5,9 @@ import type {ConfigurationInput, ConfigurationView, ShiftInput} from '../../../.
 import type {ServiceReference} from '../../../../application/dto/directory.dto.js';
 import { AppError,oid,int,obj,str,stamp,hex,N,now,scope,transaction,col,audit,requireRow,type D } from '../connection.js';
 import {configView} from '../mappers/diagnostic-configuration.mapper.js';
+import {
+  lockFacilityConfig
+} from '../facility-config-guard.js';
 export async function listConfigs(a: Actor) { const rows = await col('diagnostic_service_configs').find(scope(a)).sort({ serviceCode: 1 }).limit(500).toArray(); return rows.map(d=>configView(d as unknown as DiagnosticConfigurationDocument)); }
 
 export async function saveConfig(a:Actor, service:ServiceReference, input:ConfigurationInput) {
@@ -16,8 +19,7 @@ export async function saveConfig(a:Actor, service:ServiceReference, input:Config
       roomCapacity:input.roomCapacity,requiresPayment:input.requiresPayment,status:input.status };
     return transaction(async (s) => {
         // One write-guard per facility prevents write-skew in config and room shifts.
-        await col('facility_config_guards').updateOne({_id:N(a.facilityId)},
-          {$inc:{version:1},$set:{updatedAt:now()}},{upsert:true,session:s});
+        await lockFacilityConfig(s, a.facilityId);
         // A physical room has one shared capacity, independent of the service used there.
         const others=await col('diagnostic_service_configs').find({ ...scope(a),status:'ACTIVE',
           serviceId:{$ne:oid(serviceId)},roomIds:{$in:b.roomIds.map(x=>oid(x))}},{session:s}).toArray();
@@ -48,7 +50,7 @@ export async function addShift(a: Actor, input:ShiftInput) {
     const startAt=new Date(input.startAt),endAt=new Date(input.endAt),role=input.role;
     // S1 ACTIVE/jobType was verified in Application before calling this repository; IAM re-verifies actor permissions on each request.
     return transaction(async (s) => {
-      await col('facility_config_guards').updateOne({_id:N(a.facilityId)},{$inc:{version:1},$set:{updatedAt:now()}},{upsert:true,session:s});
+      await lockFacilityConfig(s, a.facilityId);
       const clash = await col('diagnostic_room_shifts').findOne({ ...scope(a), staffId, startAt: { $lt: endAt }, endAt: { $gt: startAt } }, { session: s }); if (clash)
         throw new AppError('SHIFT_OVERLAP', 'Nhân viên đã trực phòng này trong khoảng đó', 409); const d = { _id: new ObjectId(), facilityId: N(a.facilityId), roomId, staffId, role, startAt, endAt, version: 0, createdAt: now(), updatedAt: now() }; await col('diagnostic_room_shifts').insertOne(d, { session: s }); await audit(s, a, 'S4_SHIFT_CREATED', String(d._id)); return { id: hex(d._id) }; });
 }

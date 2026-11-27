@@ -3,6 +3,9 @@ import {ObjectId,type ClientSession} from 'mongodb';
 import type {Actor} from '../../../../application/dto/actor.dto.js';
 import {AppError,oid,int,obj,hex,N,now,scope,transaction,col,audit,requireRow,type D} from '../connection.js';
 import {taskView} from '../mappers/diagnostic-task.mapper.js';
+import {
+  lockFacilityConfig
+} from '../facility-config-guard.js';
 export async function listTasks(a: Actor, query: Record<string, unknown>) { const filter: D = { ...scope(a) }; if (typeof query.status === 'string' && ['REQUESTED', 'ACCEPTED', 'IN_PROGRESS', 'RESULT_READY', 'RELEASED'].includes(query.status))
     filter.status = query.status; if (typeof query.roomId === 'string')
     filter.roomId = oid(query.roomId); if (typeof query.visitId === 'string')
@@ -14,6 +17,7 @@ async function staffOnShift(s: ClientSession, a: Actor, roomId: ObjectId, at: Da
 export async function accept(a: Actor, id: string, version: number, room: string) {
     const roomId = oid(room);
     return transaction(async (s) => {
+         await lockFacilityConfig(s, a.facilityId);
         const t = await getStoredTask(s, a, id);
         if (t.status !== 'REQUESTED' || t.version !== version)
             throw new AppError('VERSION_CONFLICT', 'Tác vụ đã được nhận hoặc thay đổi');
@@ -29,6 +33,7 @@ export async function accept(a: Actor, id: string, version: number, room: string
 }
 export async function startTask(a: Actor, id: string, version: number) {
     return transaction(async (s) => {
+         await lockFacilityConfig(s, a.facilityId);
         const t = await getStoredTask(s, a, id);
         if (t.status !== 'ACCEPTED' || t.version !== version)
             throw new AppError('VERSION_CONFLICT', 'Tác vụ không ở trạng thái ACCEPTED');
