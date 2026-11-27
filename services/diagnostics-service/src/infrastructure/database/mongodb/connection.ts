@@ -38,13 +38,27 @@ export const scope=(a:Actor)=>({facilityId:N(a.facilityId)});
 export function requireRow<T>(row:T|null,code='NOT_FOUND'):T{
  if(!row)throw new DiagnosticError(code,'Không tìm thấy dữ liệu trong cơ sở',404);return row;
 }
-export async function transaction<T>(fn:(s:ClientSession)=>Promise<T>):Promise<T>{
- if(!client)throw new Error('S4_DB_NOT_CONNECTED');
- const s=client.startSession();
- try{
-  const result=await s.withTransaction(()=>fn(s),{readConcern:{level:'snapshot'},writeConcern:{w:'majority'},readPreference:'primary'});
-  if(result===undefined)throw Error('S4_TRANSACTION_NO_RESULT');return result;
- }finally{await s.endSession();}
+export async function transaction<T>(
+  fn: (s: ClientSession) => Promise<T>
+): Promise<T> {
+  if (!client) {
+    throw new Error('S4_DB_NOT_CONNECTED');
+  }
+
+  const session = client.startSession();
+
+  try {
+    return await session.withTransaction(
+      () => fn(session),
+      {
+        readConcern: { level: 'snapshot' },
+        writeConcern: { w: 'majority' },
+        readPreference: 'primary'
+      }
+    );
+  } finally {
+    await session.endSession();
+  }
 }
 export async function audit(s:ClientSession,a:Actor,action:string,targetId:string,metadata:Record<string,unknown>={}){
  await col('audit_events').insertOne({ _id:new ObjectId(),facilityId:N(a.facilityId),actorId:N(a.accountId),staffId:N(a.staffId),action,targetId,metadata,occurredAt:now()},{session:s});
