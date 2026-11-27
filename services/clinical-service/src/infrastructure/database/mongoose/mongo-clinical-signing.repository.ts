@@ -29,7 +29,9 @@ import {
 } from './models/clinical-record-version.model.js';
 import { loadObservations } from './clinical-observation-graph.js';
 import { hashClinicalVersion } from './clinical-content-hash.js';
-
+import {
+    lockDiagnosticResults
+} from './diagnostic-result-guard.js';
 interface SignReceipt {
   _id: Types.ObjectId;
   facilityId: Types.ObjectId;
@@ -155,6 +157,12 @@ export class MongoClinicalSigningRepository implements ClinicalSigningRepository
     try {
       return await this.connection.transaction(
         async (session) => {
+           await lockDiagnosticResults(
+                db,
+                session,
+                context.actor.facilityId,
+                context.visit.id
+            );
           const receipts = db.collection<SignReceipt>('clinical_sign_requests');
           const previous = await receipts.findOne(receiptFilter, { session });
           if (previous) return this.replay(previous, requestHash, context);

@@ -7,6 +7,13 @@ import {
   DiagnosticOrderModel,
   type DiagnosticOrderDocument,
 } from './models/diagnostic-order.model.js';
+import {
+  isDiagnosticItemResolved
+} from '../../../domain/diagnostic-result-completion.policy.js';
+
+import type {
+  DiagnosticResultProjectionDocument
+} from './models/diagnostic-result-projection.document.js';
 export async function diagnosticOrderView(
   o: DiagnosticOrderDocument,
   c: ClinicalContext,
@@ -64,26 +71,140 @@ export async function pendingDiagnosticOrderCount(
   c: ClinicalContext,
   recordId: string,
   session?: ClientSession,
-) {
-  const filter = {
-    facilityId: new Types.ObjectId(c.actor.facilityId),
-    visitId: new Types.ObjectId(c.visit.id),
+): Promise<number> {
+  const facilityId = new Types.ObjectId(
+    c.actor.facilityId
+  );
+
+  const visitId = new Types.ObjectId(c.visit.id);
+
+  const options = {
+    ...(session ? { session } : {}),
+    maxTimeMS: 2000
   };
-  // In S3.16 issued orders are unresolved. Later result/cancellation workflows must change this deliberately.
-  const rows = await db
-    .collection<DiagnosticOrderDocument>('diagnostic_orders')
-    .find(filter, { ...(session ? { session } : {}), maxTimeMS: 2000 })
+
+  const orders = await db
+    .collection<DiagnosticOrderDocument>(
+      'diagnostic_orders'
+    )
+    .find({ facilityId, visitId }, options)
     .limit(501)
     .toArray();
-  if (rows.length > 500)
+
+  if (orders.length > 500) {
     throw new ClinicalError(
       'DIAGNOSTIC_DATA_INCONSISTENT',
-      'Vượt giới hạn chỉ định cần đối chiếu',
+      'Vượt giới hạn chỉ định cần đối chiếu'
     );
-  for (const o of rows) {
-    const v = await diagnosticOrderView(o, c);
-    if (v.clinicalRecordId !== recordId)
-      throw new ClinicalError('DIAGNOSTIC_DATA_INCONSISTENT', 'Chỉ định sai phiếu khám');
   }
-  return rows.length;
+
+  let pendingCount = 0;
+
+  for (const order of orders) {
+    // Giữ nguyên việc xác minh snapshot chỉ định.
+    const view = await diagnosticOrderView(order, c);
+
+    if (view.clinicalRecordId !== recordId) {
+      throw new ClinicalError(
+        'DIAGNOSTIC_DATA_INCONSISTENT',
+        'Chỉ định sai phiếu khám'
+      );
+    }
+
+    const projections = await db
+      .collection<DiagnosticResultProjectionDocument>(
+        'diagnostic_result_projections'
+      )
+      .find(
+        {
+          facilityId,
+          visitId,
+          orderId: order._id,
+          patientId: order.patientId,
+          doctorId: new Types.ObjectId(view.doctorId)
+        },
+        options
+      )
+      .limit(view.items.length + 1)
+      .toArray();
+
+    const byItemId = new Map(
+      projections.map(p => [p.orderItemId, p])
+    );
+
+    if (byItemId.size !== projections.length) {
+      throw new ClinicalError(
+        'DIAGNOSTIC_DATA_INCONSISTENT',
+        'Có kết quả CLS trùng item'
+      );
+    }
+
+    const validItemIds = new Set(
+      view.items.map(item => item.itemId)
+    );
+
+    if (
+      projections.some(
+        p => !validItemIds.has(p.orderItemId)
+      )
+    ) {
+      throw new ClinicalError(
+        'DIAGNOSTIC_DATA_INCONSISTENT',
+        'Kết quả không thuộc chỉ định'
+      );
+    }
+
+    const allResolved = view.items.every(item => {
+      const result = byItemId.get(item.itemId);
+
+      if (!result) {
+        return false;
+      }
+
+      if (
+        result.resultType !== item.serviceSnapshot.serviceType ||
+        !/^[a-f0-9]{24}$/.test(result.resultVersionId) ||
+        !/^[a-f0-9]{64}$/.test(result.contentHash) ||
+        !(result.releasedAt instanceof Date) ||
+        !Number.isFinite(result.releasedAt.getTime())
+      ) {
+        throw new ClinicalError(
+          'DIAGNOSTIC_DATA_INCONSISTENT',
+          'Dữ liệu kết quả CLS không hợp lệ'
+        );
+      }
+
+      const ack = result.doctorAcknowledgedAt;
+
+      if (
+        ack !== null &&
+        (
+          !(ack instanceof Date) ||
+          !Number.isFinite(ack.getTime()) ||
+          ack < result.releasedAt ||
+          result.doctorAcknowledgedBy?.toHexString()
+            !== view.doctorId
+        )
+      ) {
+        throw new ClinicalError(
+          'DIAGNOSTIC_DATA_INCONSISTENT',
+          'Xác nhận kết quả CLS không hợp lệ'
+        );
+      }
+
+      return isDiagnosticItemResolved({
+        status: result.status,
+        versionNumber: result.versionNumber,
+        criticalFlag: result.criticalFlag,
+        doctorAcknowledgedAt:
+          ack?.toISOString() ?? null
+      });
+    });
+
+    if (!allResolved) {
+      pendingCount += 1;
+    }
+  }
+
+  return pendingCount;
 }
