@@ -1,30 +1,34 @@
 import type { Types } from 'mongoose';
 
 export interface DiagnosticResultProjectionDocument {
-  _id: Types.ObjectId;
 
-  facilityId: Types.ObjectId;
-  orderId: Types.ObjectId;
-  orderItemId: string;
+    _id: Types.ObjectId;
 
-  visitId: Types.ObjectId;
-  patientId: Types.ObjectId;
-  doctorId: Types.ObjectId;
+    facilityId: Types.ObjectId;
+    orderId: Types.ObjectId;
+    orderItemId: string;
 
-  resultId: Types.ObjectId;
-  resultVersionId: string;
-  versionNumber: number;
+    visitId: Types.ObjectId;
+    patientId: Types.ObjectId;
+    doctorId: Types.ObjectId;
 
-  status: 'RELEASED';
-  resultType: 'LAB' | 'IMAGING';
+    resultId: Types.ObjectId;
+    resultVersionId: string;
+    versionNumber: number;
 
-  criticalFlag: boolean;
-  conclusion: string;
-  contentHash: string;
+    status: 'RELEASED';
 
-  releasedAt: Date;
-  doctorAcknowledgedAt: Date | null;
-  doctorAcknowledgedBy?: Types.ObjectId | null;
+    resultType: 'LAB' | 'IMAGING';
 
-  updatedAt: Date;
+    criticalFlag: boolean;
+    conclusion: string;
+    contentHash: string;
+
+    releasedAt: Date;
+
+    doctorAcknowledgedAt: Date | null;
+
+    doctorAcknowledgedBy?: Types.ObjectId | null;
+
+    updatedAt: Date;
 }
