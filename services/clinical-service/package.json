@@ -22,7 +22,9 @@
     "worker:diagnostic-outbox": "tsx src/main/workers/diagnostic-outbox.worker.ts",
     "events:diagnostics:requeue-local": "tsx src/main/commands/requeue-diagnostic-event-local.ts",
     "events:journey:setup": "tsx src/main/commands/setup-journey-clinical-events.ts",
-    "worker:journey-outbox": "tsx src/main/workers/journey-clinical-outbox.worker.ts"
+    "worker:journey-outbox": "tsx src/main/workers/journey-clinical-outbox.worker.ts",
+    "db:diagnostic-results:indexes": "tsx src/main/commands/create-diagnostic-result-inbox-indexes.ts",
+    "worker:diagnostic-result-inbox": "tsx src/main/workers/diagnostic-result-inbox.worker.ts"
   },
   "dependencies": {
     "dotenv": "18.0.0",
