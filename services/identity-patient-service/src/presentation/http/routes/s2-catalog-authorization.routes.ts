@@ -3,9 +3,9 @@ import { timingSafeEqual } from 'node:crypto';
 import { AuthorizeS2CatalogUseCase, type S2CatalogAuthorizationDependencies } from '../../../application/usecases/authorize-s2-catalog.use-case.js';
 import { AccessAuthenticationError } from '../../../application/errors/access-authentication.error.js';
 import { PermissionDeniedError } from '../../../application/errors/permission-denied.error.js';
-import { isPermissionCode } from '../../../domain/authorization/permission-registry.js';
+import { isPermissionCode,type PermissionCode } from '../../../domain/authorization/permission-registry.js';
 
-export function createS2CatalogAuthorizationRouter(dependencies: S2CatalogAuthorizationDependencies, secret: string) {
+export function createS2CatalogAuthorizationRouter(dependencies: S2CatalogAuthorizationDependencies, secret: string,allowedPermissions?: readonly PermissionCode[]) {
   if (!/^[a-f0-9]{64}$/i.test(secret)) throw new Error('IAM_S2_SHARED_KEY phải là 64 ký tự hex');
   const key = Buffer.from(secret, 'hex');
   const authorize = new AuthorizeS2CatalogUseCase(dependencies);
@@ -26,7 +26,8 @@ export function createS2CatalogAuthorizationRouter(dependencies: S2CatalogAuthor
   }, json({ limit: '2kb', inflate: false, strict: true }), async (req, res) => {
     const body: unknown = req.body;
     if (typeof body !== 'object' || body === null || Array.isArray(body) ||
-        Object.keys(body).length !== 1 || !('permission' in body) || !isPermissionCode(body.permission)) {
+        Object.keys(body).length !== 1 || !('permission' in body) || !isPermissionCode(body.permission) || 
+        (allowedPermissions !== undefined &&!allowedPermissions.includes(body.permission))) {
       res.status(400).json({ error: { code: 'INVALID_AUTHORIZATION_REQUEST', message: 'Yêu cầu quyền không hợp lệ' } }); return;
     }
     const header = req.get('authorization') ?? '';

@@ -40,7 +40,21 @@ export const S3_PERMISSION_CODES = [
   'cln.record.sign','cln.observation.read','cln.observation.record','cln.observation.correct','cln.observation.void','iam.staff.update','iam.staff.lock','iam.staff.unlock',
   'cln.alert.read','cln.alert.create','cln.alert.update','cln.alert.verify','cln.alert.resolve','cln.alert.void',
 ] as const;
-export const S4_PERMISSIONS = ['dia.catalog.manage'] as const;
+export const S4_PERMISSIONS = [
+  'dia.catalog.read',
+  'dia.catalog.manage',
+
+  'dia.order.read',
+
+  'dia.task.accept',
+  'dia.task.perform',
+
+  'dia.result.write',
+  'dia.result.release',
+  'dia.result.amend',
+  'dia.result.doctor-read',
+  'dia.result.acknowledge',
+] as const;
 export const S6_PERMISSION_CODES = [
   'bil.price.read', 'bil.price.manage',
   'bil.charge.read', 'bil.charge.create',

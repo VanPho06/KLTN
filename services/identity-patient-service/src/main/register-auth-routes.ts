@@ -15,15 +15,45 @@ import { createPatientPortalDirectoryModule } from './create-patient-portal-dire
 import { createS2SchedulingModule } from './create-s2-scheduling-module.js';
 import { registerS3ClinicalRoutes } from './register-s3-clinical-routes.js';
 import { createS6BillingAuthorizationRouter } from '../presentation/http/routes/s6-billing-authorization.routes.js';
-
+import { createS4StaffVerificationRouter } from '../presentation/http/routes/s4-staff-verification.routes.js';
+import {S4_PERMISSIONS} from '../domain/authorization/permission-registry.js';
 export async function registerAuthRoutes(app: Express): Promise<void> {
   // Hàm này cũng nạp cấu hình .env qua auth-config.
   const container = createIdentityContainer();
+  const s4Dependencies = {
+    authenticateAccessTokenUseCase:
+      container.authenticateAccessTokenUseCase,
+
+    resolveStaffFacilityScopeUseCase:
+      container.resolveStaffFacilityScopeUseCase,
+
+    requireStaffPermissionUseCase:
+      container.requireStaffPermissionUseCase,
+  };
+
+  const s4Key = process.env.IAM_S4_SHARED_KEY ?? '';
+
+  app.use(
+    '/internal/s4/catalog',
+    createS2CatalogAuthorizationRouter(
+      s4Dependencies,
+      s4Key,
+      S4_PERMISSIONS
+    )
+  );
+
+  app.use(
+    '/internal/s4/staff',
+    createS4StaffVerificationRouter(
+      s4Dependencies,
+      s4Key
+    )
+  );
   app.use('/internal/s6/billing', createS6BillingAuthorizationRouter({
-  authenticateAccessTokenUseCase: container.authenticateAccessTokenUseCase,
-  resolveStaffFacilityScopeUseCase: container.resolveStaffFacilityScopeUseCase,
-  requireStaffPermissionUseCase: container.requireStaffPermissionUseCase,
-}, process.env.IAM_S6_SHARED_KEY ?? ''));
+    authenticateAccessTokenUseCase: container.authenticateAccessTokenUseCase,
+    resolveStaffFacilityScopeUseCase: container.resolveStaffFacilityScopeUseCase,
+    requireStaffPermissionUseCase: container.requireStaffPermissionUseCase,
+  }, process.env.IAM_S6_SHARED_KEY ?? ''));
   app.use('/internal/s2/patient-portal', createPatientPortalDirectoryModule(container.authenticateAccessTokenUseCase, process.env.IAM_S2_SHARED_KEY ?? ''));
 
   const cookieSetting = process.env.AUTH_COOKIE_SECURE;
