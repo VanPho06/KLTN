@@ -12,7 +12,11 @@
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit",
     "db:indexes": "tsx src/main/commands/create-catalog-indexes.ts",
-    "db:inspect": "tsx src/main/commands/inspect-catalog.ts"
+    "db:inspect": "tsx src/main/commands/inspect-catalog.ts",
+    "db:events:indexes": "tsx src/main/commands/create-clinical-inbox-indexes.ts",
+    "db:journey:indexes": "tsx src/main/commands/create-journey-clinical-inbox-indexes.ts",
+    "worker:clinical-inbox": "tsx src/main/workers/clinical-inbox.worker.ts",
+    "worker:journey-inbox": "tsx src/main/workers/journey-clinical-inbox.worker.ts"
   },
   "dependencies": {
     "dotenv": "18.0.0",
