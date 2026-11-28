@@ -1,13 +1,23 @@
 import { Router, json } from 'express';
 import { timingSafeEqual } from 'node:crypto';
-import { Types } from 'mongoose';
-import { StaffModel } from '../../../infrastructure/database/mongoose/models/staff.model.js';
-import { AuthorizeS2CatalogUseCase, type S2CatalogAuthorizationDependencies } from '../../../application/usecases/authorize-s2-catalog.use-case.js';
+import type {
+    VerifyDiagnosticStaffUseCase
+} from '../../../application/usecases/verify-diagnostic-staff.use-case.js';
+
+import {
+    AccessAuthenticationError
+} from '../../../application/errors/access-authentication.error.js';
+
+import {
+    PermissionDeniedError
+} from '../../../application/errors/permission-denied.error.js';
+import { type S2CatalogAuthorizationDependencies } from '../../../application/usecases/authorize-s2-catalog.use-case.js';
 /** Internal only: S4 must not infer jobType/status from a caller-supplied staffId. */
-export function createS4StaffVerificationRouter(dependencies: S2CatalogAuthorizationDependencies, secret: string) {
+export function createS4StaffVerificationRouter(useCase: Pick<VerifyDiagnosticStaffUseCase, 'execute'>,
+    secret: string) {
     if (!/^[a-f0-9]{64}$/i.test(secret)) throw new Error('IAM_S4_SHARED_KEY_INVALID');
     const expected = Buffer.from(secret, 'hex'); const router = Router();
-    const authorization = new AuthorizeS2CatalogUseCase(dependencies);
+
     router.post('/verify', (req, res, next) => {
         const value = req.get('x-shms-service-key');
         if (!value || !/^[a-f0-9]{64}$/i.test(value) || !timingSafeEqual(expected, Buffer.from(value, 'hex'))) {
@@ -39,39 +49,37 @@ export function createS4StaffVerificationRouter(dependencies: S2CatalogAuthoriza
             return;
         }
         try {
-            const decision = await authorization.execute(
+            const staff = await useCase.execute(
                 token,
-                'dia.catalog.manage'
+                staffId,
+                role
             );
 
-            const row = await StaffModel.findOne({
-                _id: new Types.ObjectId(staffId),
-                facilityId: new Types.ObjectId(decision.facilityId),
-                status: 'ACTIVE',
-                jobType: role
-            })
-                .select('_id facilityId jobType status')
-                .lean()
-                .exec();
-
-            if (!row) {
-                res.status(403).json({
-                    error: { code: 'STAFF_NOT_ELIGIBLE' }
+            res.json({ data: staff });
+        } catch (error) {
+            if (error instanceof AccessAuthenticationError) {
+                res.status(401).json({
+                    error: {
+                        code: error.code,
+                        message: error.message
+                    }
                 });
+
                 return;
             }
 
-            res.json({
-                data: {
-                    staffId: row._id.toHexString(),
-                    facilityId: row.facilityId.toString(),
-                    jobType: row.jobType,
-                    status: row.status
+            if (error instanceof PermissionDeniedError) {
+                res.status(403).json({
+                    error: { code: 'FORBIDDEN' }
+                });
+
+                return;
+            }
+
+            res.status(503).json({
+                error: {
+                    code: 'IAM_UNAVAILABLE'
                 }
-            });
-        } catch {
-            res.status(403).json({
-                error: { code: 'FORBIDDEN' }
             });
         }
     });

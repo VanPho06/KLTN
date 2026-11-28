@@ -125,7 +125,7 @@ export function createApp() {
     },
   });
 
- 
+
   // [GATEWAY-S2: ADDED]
   // Chuyển tiếp request /access/* tới Access Service.
   const accessProxy = createProxyMiddleware<Request, Response>({
@@ -202,8 +202,8 @@ export function createApp() {
       },
     },
   });
-  
-   // Mount tại root để giữ nguyên đường dẫn /auth/...
+
+  // Mount tại root để giữ nguyên đường dẫn /auth/...
   app.use(identityProxy);
 
   // Đăng ký proxy tại root để giữ nguyên đường dẫn /access/...
@@ -237,6 +237,20 @@ export function createApp() {
   });
   app.use(clinicalProxy);
   // [GATEWAY-S3: END]
+  const diagnosticsProxy = createServiceProxy(
+    env.diagnosticsServiceUrl,
+    '/diagnostics',
+    'DIAGNOSTICS'
+  );
+
+  const billingProxy = createServiceProxy(
+    env.billingServiceUrl,
+    '/billing',
+    'BILLING'
+  );
+
+  app.use(diagnosticsProxy);
+  app.use(billingProxy);
   app.use((_req, res) => {
     res.status(404).json({
       error: {
@@ -247,4 +261,83 @@ export function createApp() {
   });
 
   return app;
+}
+function createServiceProxy(
+  target: string,
+  prefix: string,
+  serviceName: string
+) {
+  return createProxyMiddleware<Request, Response>({
+    target,
+
+    pathFilter: (pathname) =>
+      pathname === prefix ||
+      pathname.startsWith(`${prefix}/`),
+
+    changeOrigin: true,
+    xfwd: false,
+    proxyTimeout: 15_000,
+
+    on: {
+      proxyReq(proxyReq, req, res) {
+        proxyReq.setHeader(
+          'X-Forwarded-For',
+          req.socket.remoteAddress ?? '127.0.0.1'
+        );
+
+        proxyReq.setHeader(
+          'X-Forwarded-Proto',
+          req.protocol
+        );
+
+        proxyReq.setHeader(
+          'X-Forwarded-Host',
+          req.get('host') ?? `localhost:${env.port}`
+        );
+
+        proxyReq.removeHeader('Forwarded');
+
+        proxyReq.setHeader(
+          'X-Request-Id',
+          res.locals.requestId
+        );
+
+        // Không chuyển tiếp key nội bộ do client gửi.
+        proxyReq.removeHeader('X-SHMS-Service-Key');
+        proxyReq.removeHeader('X-SHMS-Billing-Key');
+      },
+
+      error(error, _req, res) {
+        console.error(`${serviceName}_PROXY_FAILED`, {
+          errorName: error.name
+        });
+
+        if (!(res instanceof ServerResponse)) {
+          res.destroy();
+          return;
+        }
+
+        if (res.destroyed || res.writableEnded) {
+          return;
+        }
+
+        if (res.headersSent) {
+          res.destroy();
+          return;
+        }
+
+        res.writeHead(502, {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Cache-Control': 'no-store',
+        });
+
+        res.end(JSON.stringify({
+          error: {
+            code: 'UPSTREAM_UNAVAILABLE',
+            message: `Không thể kết nối ${serviceName}`
+          }
+        }));
+      },
+    },
+  });
 }

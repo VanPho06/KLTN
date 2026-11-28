@@ -16,7 +16,18 @@ import { createS2SchedulingModule } from './create-s2-scheduling-module.js';
 import { registerS3ClinicalRoutes } from './register-s3-clinical-routes.js';
 import { createS6BillingAuthorizationRouter } from '../presentation/http/routes/s6-billing-authorization.routes.js';
 import { createS4StaffVerificationRouter } from '../presentation/http/routes/s4-staff-verification.routes.js';
-import {S4_PERMISSIONS} from '../domain/authorization/permission-registry.js';
+import {
+  AuthorizeS2CatalogUseCase
+} from '../application/usecases/authorize-s2-catalog.use-case.js';
+
+import {
+  VerifyDiagnosticStaffUseCase
+} from '../application/usecases/verify-diagnostic-staff.use-case.js';
+
+import {
+  MongoDiagnosticStaffDirectory
+} from '../infrastructure/database/mongoose/repositories/mongo-diagnostic-staff-directory.js';
+import { S4_PERMISSIONS } from '../domain/authorization/permission-registry.js';
 export async function registerAuthRoutes(app: Express): Promise<void> {
   // Hàm này cũng nạp cấu hình .env qua auth-config.
   const container = createIdentityContainer();
@@ -42,10 +53,16 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
     )
   );
 
+  const verifyDiagnosticStaff =
+    new VerifyDiagnosticStaffUseCase(
+      new AuthorizeS2CatalogUseCase(s4Dependencies),
+      new MongoDiagnosticStaffDirectory()
+    );
+
   app.use(
     '/internal/s4/staff',
     createS4StaffVerificationRouter(
-      s4Dependencies,
+      verifyDiagnosticStaff,
       s4Key
     )
   );

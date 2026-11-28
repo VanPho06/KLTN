@@ -36,10 +36,26 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
 
 export const env = {
   port,
+
   webOrigin: readHttpOrigin('WEB_ORIGIN'),
+
   identityPatientServiceUrl: readHttpOrigin(
-    'IDENTITY_PATIENT_SERVICE_URL',
+    'IDENTITY_PATIENT_SERVICE_URL'
   ),
-  accessServiceUrl: readHttpOrigin('ACCESS_SERVICE_URL'),
-  clinicalServiceUrl: readHttpOrigin('CLINICAL_SERVICE_URL')
+
+  accessServiceUrl: readHttpOrigin(
+    'ACCESS_SERVICE_URL'
+  ),
+
+  clinicalServiceUrl: readHttpOrigin(
+    'CLINICAL_SERVICE_URL'
+  ),
+
+  diagnosticsServiceUrl: readHttpOrigin(
+    'DIAGNOSTICS_SERVICE_URL'
+  ),
+
+  billingServiceUrl: readHttpOrigin(
+    'BILLING_SERVICE_URL'
+  ),
 };
