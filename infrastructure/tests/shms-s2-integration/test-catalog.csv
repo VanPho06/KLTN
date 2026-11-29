@@ -1,0 +1,97 @@
+﻿id,name,prerequisite
+HLT-001,Liveness,
+HLT-002,Readiness with isolated replica set,
+HLT-003,Unknown route,
+IAM-001,Missing bearer denied,
+IAM-002,Invalid bearer rejected by IAM adapter,
+IAM-003,Missing permission rejected,
+IAM-004,IAM unavailable fails closed,
+IAM-005,Malformed IAM decision fails closed,
+FAC-001,Facility comes from authenticated scope,
+FAC-002,Reject caller-supplied facility query,
+FAC-003,Update facility and increment version,
+FAC-004,Reject stale facility version,FAC-003
+CAT-001,Create department persists and audits,
+CAT-002,Duplicate department code rejected,CAT-001
+CAT-003,Same code in another facility allowed,
+CAT-004,Reject cross-facility department detail,CAT-003
+CAT-005,List isolation and pagination,CAT-001;CAT-003
+CAT-006,Reject invalid or repeated query,
+CAT-007,Reject client facilityId on create,
+CAT-008,Update department,CAT-001
+CAT-009,Create specialty with active department,CAT-001
+CAT-010,Reject foreign department reference,CAT-003
+CAT-011,Create consultation room,CAT-001
+CAT-012,Reject unsupported room type,CAT-001
+CAT-013,Prevent deactivation of referenced department,CAT-009
+CAT-014,Room maintenance and restoration,
+CAT-015,Reject stale catalog version,CAT-008
+SVC-001,Create EXAM service,CAT-009
+SVC-002,EXAM must have specialty,
+SVC-003,TELECONSULT cannot require room,CAT-009
+SVC-004,Filter and read service,SVC-001
+SVC-005,Duplicate service code,SVC-001
+SVC-006,Update version and reject stale,SVC-001
+SCH-001,Practitioner directory via real IAM HTTP adapter,CAT-009
+SCH-002,Create DRAFT schedule,CAT-009;CAT-011
+SCH-003,Reject overlapping weekly windows,CAT-009;CAT-011
+SCH-004,Reject in-person schedule without room,CAT-009;CAT-011
+SCH-005,Reject ineligible practitioner,CAT-009;CAT-011
+SCH-006,Preview schedule without writing slots,SCH-002
+SCH-007,Draft cannot generate slot preview,SCH-002
+SCH-008,Publish schedule,SCH-002
+SCH-009,Reject overlapping published schedule,SCH-008
+SCH-010,Schedule detail scope isolation,SCH-002
+SLT-001,Slot preview yields 12 slots and no writes,SCH-008
+SLT-002,Generate 12 slots with zero reservations,SCH-008
+SLT-003,Generation replay does not duplicate slots,SLT-002
+SLT-004,Idempotency key different payload rejected,SLT-002
+SLT-005,Block and unblock free slot,SLT-002
+SLT-006,Close slot,SLT-002
+SLT-007,Cannot read other facility slot,SLT-002
+APT-001,Eligible patient via IAM adapter,
+APT-002,Ineligible patient denied,
+APT-003,Book slot and persist reservation,SLT-002;SVC-001
+APT-004,Booking replay same receipt,APT-003
+APT-005,Same booking key changed payload rejected,APT-003
+APT-006,Full slot rejects second patient,APT-003
+APT-007,Closed slot not bookable,SLT-006;SVC-001
+APT-008,Booking requires idempotency key,SLT-002;SVC-001
+APT-009,Read appointment and cross-facility denial,APT-003
+APT-010,Cancel returns capacity,SLT-002;SVC-001
+APT-011,Reject same-slot reschedule,APT-003
+APT-012,Reschedule creates linked appointment and moves capacity,APT-003
+APT-013,Reschedule replay,APT-012
+CON-001,Concurrent booking of one-capacity slot,SLT-002;SVC-001
+CON-002,Concurrent booking with same key replays once,SLT-002;SVC-001
+REC-001,Check-in creates visit and queue atomically,APT-012
+REC-002,Replay check-in without duplicate visit or queue,REC-001
+REC-003,New key cannot repeat check-in,REC-001
+REC-004,Cancelled appointment cannot check in,APT-010
+VIS-001,Visit read by appointment and detail,REC-001
+VIS-002,Visit cross-facility denial,REC-001
+VIS-003,List visits in service day,REC-001
+QUE-001,Queue detail and room listing,REC-001
+QUE-002,Second check-in and FIFO ticket ordering,REC-001;SLT-002;SVC-001
+QUE-003,Call-next selects first FIFO entry,REC-001
+QUE-004,Call replay and no new event,QUE-003
+QUE-005,Busy room rejects another call,QUE-003
+QUE-006,Recall increments call count,QUE-003
+QUE-007,Wrong doctor cannot start service,QUE-003
+QUE-008,Assigned doctor starts service,QUE-003
+CLN-001,Clinical context denies missing service key,REC-001
+CLN-002,Assigned doctor gets clinical context,QUE-008
+CLN-003,Unassigned doctor cannot see visit,QUE-008
+CLN-004,Nurse cannot write intake after examination starts,QUE-008
+QUE-009,Complete room service does not close clinical visit,QUE-008
+QUE-010,Call second ticket then mark absent,QUE-009;QUE-002
+QUE-011,Re-enqueue absent visit creates new ticket,QUE-010
+QUE-012,Queue event history,QUE-009
+POR-001,Public facilities list active facilities only,
+POR-002,Public services and doctors,SVC-001;CAT-009
+POR-003,Public slots exclude full and closed,SLT-006;APT-012;CON-001
+POR-004,Patient can only see owned appointment,APT-003
+POR-005,Portal rejects caller-supplied patientId,SLT-002;SVC-001
+POR-006,Patient creates appointment as self,SLT-002;SVC-001
+POR-007,Portal appointment list rejects missing JWT,
+CON-003,Capacity counters equal live appointment count,SLT-002

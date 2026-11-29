@@ -1,0 +1,86 @@
+id,name,dependencies
+ALG-000,Run real Python solver benchmark with installed OR-Tools,
+ALG-001,Basic known optimum,ALG-000
+ALG-002,Six-patient resource contention,ALG-000
+ALG-003,Result lag dependency,ALG-000
+ALG-004,Fixed busy resource interval,ALG-000
+ALG-005,Proven infeasible short window,ALG-000
+ALG-006,CP-SAT finds feasible order missed by greedy,ALG-000
+ALG-007,Known completion-time tradeoff against actual FCFS,ALG-000
+ALG-008,Reject cyclic dependency,ALG-000
+ALG-009,Reject unknown dependency,ALG-000
+ALG-010,Reject duplicate resource ID in bundle,ALG-000
+ALG-011,Reject overlapping availability,ALG-000
+ALG-012,Reject boolean duration,ALG-000
+CMP-001,Compiler accepts fresh complete scoped evidence,
+CMP-002,Compiler rejects stale snapshot,
+CMP-003,Compiler rejects missing S1 eligibility,
+CMP-004,Compiler rejects incomplete occupancy proof,
+CMP-005,Compiler rejects primary visit still examining,
+CMP-006,Regression: strict 30-minute schedule windows must not merge,
+CMP-007,Apply policy rejects overlap and broken predecessor ordering,
+SYS-001,Five real services and gateway respond on isolated ports,
+SYS-002,Gateway blocks internal routes even with a valid service key,
+SYS-003,All five database names belong to the new replica set,
+IAM-001,Real S1 login via gateway for eight fixture accounts,
+IAM-002,Gateway S2 S4 S6 permissions checked by S1,IAM-001
+IAM-003,Patient cannot use staff catalog and billing endpoints,IAM-001
+IAM-004,Staff scope cannot be supplied by caller and foreign facility remains isolated,IAM-001
+CAT-001,Create department specialty and real doctor directory binding,IAM-002
+CAT-002,Create consultation and LAB rooms and service catalog,CAT-001
+CAT-003,S4 reads actual S2 service and room for configuration,CAT-002
+CAT-004,S4 verifies actual technician at S1 and creates room shift,CAT-003
+PRI-001,S6 validates real S2 service references and activates prices,CAT-002
+APT-001,Publish real S2 doctor schedule with S1 eligibility,CAT-002
+APT-002,Generate appointment slots and verify availability,APT-001
+APT-003,Patient books using own real S1 identity,APT-002
+APT-004,Patient reads own appointment and foreign staff cannot read it,APT-003
+REC-001,"Check-in via S2 uses S1 patient and doctor, creates real visit and queue",APT-003
+JRN-001,Configure two additional specialties and published 30-minute slots,REC-001|CAT-002
+JRN-002,Reject duplicate and primary-only specialty requests,JRN-001
+JRN-003,Register journey request replay and reject changed request,JRN-001
+JRN-004,Journey reads isolate facility and unapproved clinical proof blocks,JRN-003
+BIL-001,S6 reads real S2 visit and materializes exactly one exam charge,REC-001|PRI-001
+BIL-002,Collect examination invoice and verify receipt through gateway,BIL-001
+CLN-001,Real S1 nurse authorization and S2 context permit intake,REC-001
+QUE-001,Real queue calls and assigned doctor begins exam,REC-001|BIL-002|CLN-001
+CLN-002,S3 resolves live S2 context and doctor reads nursing intake,QUE-001
+CLN-003,Open real clinical record and save draft and diagnosis,CLN-002
+PLN-001,Reject cyclic clinical plan and non-physician approval,JRN-003|CLN-003
+PLN-002,Assigned doctor approves plan and same request replays,PLN-001
+PLN-003,Journey outbox and actual RabbitMQ inbox persist verified plan,PLN-002
+PLN-004,Journey plan unique scope index exists to prevent concurrent approvals,PLN-002
+PLN-005,Replay valid journey Rabbit event without duplicate evidence,PLN-003
+PLN-006,Primary examination must finish before AI preview,PLN-003
+DIA-001,S3 obtains actual S2 LAB catalog and saves diagnostic draft,CLN-003|CAT-003
+DIA-002,S3 issues order and real outbox publishes signed Rabbit event,DIA-001
+EVT-001,S4 offline leaves durable Rabbit message while S6 processes its own copy,DIA-002|PRI-001
+EVT-002,Start actual S4 worker and consume previously queued diagnostic order,DIA-002|CAT-004
+EVT-003,Restart S4 inbox and replay signed Rabbit events without duplicate charges or tasks,EVT-001|EVT-002
+EVT-004,Invalid HMAC reaches actual S4 and S6 quarantine queues,EVT-002
+PAY-001,S4 accepts task but actual payment gate blocks starting,EVT-002
+PAY-002,Partial CLS payment does not send S4 unlock,EVT-001|PAY-001
+PAY-003,Final CLS payment triggers real S6 worker HTTP to real S4,PAY-002
+RES-001,Verified task starts and S3 still cannot sign with pending result,PAY-003|CLN-003
+RES-002,Real S4 result draft and finalize free room,RES-001
+RES-003,Real S4 release publishes to S3 projection through Rabbit,RES-002
+RES-004,"Ordering doctor reads and acknowledges result, actual ACK reaches S3",RES-003
+RES-005,Amended result delivered and resets S3 acknowledgement,RES-004
+RES-006,Doctor acknowledges latest amendment and S3 can sign,RES-005
+SIG-001,Sign real S3 record with latest S2 visit version,RES-006
+SIG-002,S3 publishes signature and S2 worker completes visit and queue,SIG-001
+SIG-003,Replay real signed clinical Rabbit event does not complete visit twice,SIG-002
+PRF-001,Completed primary visit yields scoped day and snapshot evidence,SIG-002|PLN-003
+PRF-002,Live S1 practitioner eligibility and S3 catalog proof verified,PRF-001
+PRF-003,Occupancy verifies separate future slots and excludes occupied resources,PRF-001
+PRF-004,Admin without clinical doctor identity cannot preview and arbitrary client scenario rejected,PRF-002
+OPT-001,Actual gateway preview runs Python CP-SAT without reservation writes,PRF-002|PRF-003|ALG-000
+OPT-002,Every preview interval maps to one exact available S2 slot,OPT-001
+APP-001,Create proposal then read latest; no bookings yet,OPT-001
+APP-002,Apply requires UUID v4 and valid facility scope,APP-001
+APP-003,Stale second slot rejects whole proposal without partial reservations,APP-001
+APP-004,Recompute fresh proposal and apply atomically using real booking repository,APP-001|APP-003
+APP-005,Replay succeeds and a new key cannot apply twice,APP-004
+APP-006,"Applied journey slots, patient, dependencies and request status reconcile",APP-004
+FIN-001,"Cross-service IDs, amounts, receipt and result are consistent",SIG-002|BIL-002|PAY-003
+FIN-002,All required real workers and service processes remain alive,EVT-002
