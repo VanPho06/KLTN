@@ -67,9 +67,9 @@ export class MongoStaffAccountRepository implements StaffAccountRepository {
     // HTTP truyền ID do server tạo; entrypoint nội bộ chưa có context dùng UUID mới.
     const correlationId = input.correlationId ?? randomUUID();
     let writeTarget: WriteTarget = null;
-
+    const session = await connection.startSession();
     try {
-      return await connection.transaction(async session => {
+      return await session.withTransaction(async () => {
         // Callback có thể được driver chạy lại. Không gửi SMS/email tại đây.
         writeTarget = null;
         const authority = await acquireStaffCreateAuthority(
@@ -129,6 +129,8 @@ export class MongoStaffAccountRepository implements StaffAccountRepository {
     } catch (error: unknown) {
       // Để driver hoàn tất xử lý retry/abort trước khi đổi lỗi nghiệp vụ.
       translateConflict(error, writeTarget);
+    } finally {
+      await session.endSession();
     }
   }
 }

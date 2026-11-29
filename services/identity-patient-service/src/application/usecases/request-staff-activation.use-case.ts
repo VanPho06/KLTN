@@ -31,7 +31,7 @@ export class RequestStaffActivationUseCase {
     }
     // Cùng quy tắc với tài khoản hiện có; chưa tự chuyển +84 sang 0.
     const phone = input.phone.trim();
-    // await this.limits.consumeRequest({ ip: context.ip, phone });
+    await this.limits.consumeRequest({ ip: context.ip, phone });
     const { challengeId, code } = this.crypto.generate();
     console.log(code)
     const receipt = { challengeId, expiresAt: new Date(Date.now() + 30 * 60_000) };

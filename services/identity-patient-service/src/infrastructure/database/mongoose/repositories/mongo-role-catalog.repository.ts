@@ -21,7 +21,7 @@ export class MongoRoleCatalogRepository implements RoleCatalogRepository {
     })
       .select({
         _id: 1, facilityId: 1, roleCode: 1, name: 1, description: 1,
-        permissionCodes: 1, systemRole: 1, status: 1,
+        permissionsCode: 1, systemRole: 1, status: 1,
       })
       .sort({ roleCode: 1, _id: 1 })
       .lean()
