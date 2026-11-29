@@ -34,7 +34,7 @@ export class MongoPhoneVerificationRepository
       _id: new Types.ObjectId(attempt.challengeId),
 
       accountId: new Types.ObjectId(attempt.accountId),
-
+      accountTokenVersion: attempt.expectedAccountTokenVersion,
       targetType: 'PHONE',
       targetNormalized: attempt.phone,
       purpose: 'VERIFY_ACCOUNT',
@@ -42,7 +42,8 @@ export class MongoPhoneVerificationRepository
       codeHash: attempt.expectedCodeHash,
 
       usedAt: null,
-
+      invalidatedAt: null,
+      deliveryStatus: 'SENT',
       $expr: {
         $and: [
           {
@@ -103,6 +104,8 @@ export class MongoPhoneVerificationRepository
               accountType: 'PATIENT',
 
               status: 'PENDING',
+
+              tokenVersion: attempt.expectedAccountTokenVersion,
             },
 
             {

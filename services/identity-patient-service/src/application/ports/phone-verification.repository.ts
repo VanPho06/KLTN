@@ -3,6 +3,8 @@ export interface PhoneVerificationAttempt {
 
   accountId: string;
 
+  expectedAccountTokenVersion: number;
+  
   phone: string;
 
   expectedCodeHash: string;

@@ -52,6 +52,7 @@ export class RequestPhoneVerificationUseCase {
         await this.challenges.create({
             challengeId: challengeId,
             accountId: account.id,
+            accountTokenVersion: account.tokenVersion,
             targetType: 'PHONE',
             targetNormalized: phone,
             purpose: 'VERIFY_ACCOUNT',
@@ -64,14 +65,34 @@ export class RequestPhoneVerificationUseCase {
                 phone,
                 code,
                 challengeId,
-                expiresAt
-            })
+                expiresAt,
+            });
+
         } catch (error) {
+
+            await this.challenges.markDeliveryFailed(
+                challengeId,
+            );
+
             throw new PhoneVerificationDeliveryError(error);
         }
 
-        //7. Trả thông tin cần thiết cho bước xác minh
-        return { challengeId, expiresAt };
+        // Chỉ thực hiện khi sender.send() thành công.
+        const deliveryUpdated =
+            await this.challenges.markDeliverySent(
+                challengeId,
+            );
+
+        if (!deliveryUpdated) {
+            throw new PhoneVerificationDeliveryError(
+                new Error('OTP_DELIVERY_STATE_UPDATE_FAILED'),
+            );
+        }
+
+        return {
+            challengeId,
+            expiresAt,
+        };
     }
 
 

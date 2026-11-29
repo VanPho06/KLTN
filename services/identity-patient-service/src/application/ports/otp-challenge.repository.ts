@@ -1,9 +1,14 @@
 export type OtpTargetType = 'EMAIL' | 'PHONE';
 export type OtpPurpose = 'VERIFY_ACCOUNT' | 'RESET_PASSWORD' | 'LOGIN_CHALLENGE' |'ACTIVATE_STAFF';
-
+export type OtpDeliveryStatus =
+    | 'PENDING'
+    | 'SENT'
+    | 'FAILED';
 export interface CreateOtpChallengeInput {
     challengeId: string;
     accountId: string;
+    accountTokenVersion: number;
+
     targetType: OtpTargetType;
     targetNormalized: string;
     purpose: OtpPurpose;
@@ -16,6 +21,8 @@ export interface CreateOtpChallengeInput {
 export interface OtpChallengeData {
     challengeId: string;
     accountId: string;
+    accountTokenVersion: number;
+
     targetType: OtpTargetType;
     targetNormalized: string;
     purpose: OtpPurpose;
@@ -28,6 +35,7 @@ export interface OtpChallengeData {
     expiresAt: Date;
     usedAt: Date | null;
     createdAt: Date;
+    deliveryStatus: OtpDeliveryStatus;
 }
 export interface OtpChallengeRepository {
     generateId(): string;
@@ -35,4 +43,7 @@ export interface OtpChallengeRepository {
 
     findById(challengeId: string): Promise<OtpChallengeData | null>;
     invalidateUnusedByAccountId(accountId:string): Promise<boolean>
+
+    markDeliverySent(challengeId: string): Promise<boolean>;
+    markDeliveryFailed(challengeId: string): Promise<boolean>;
 }

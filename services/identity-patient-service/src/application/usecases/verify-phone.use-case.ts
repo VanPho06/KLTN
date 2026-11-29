@@ -64,6 +64,8 @@ export class VerifyPhoneUseCase {
     if (
       !challenge ||
       !challenge.accountId ||
+      !Number.isSafeInteger(challenge.accountTokenVersion) ||
+      challenge.accountTokenVersion < 0 ||
       challenge.targetType !== 'PHONE' ||
       challenge.purpose !== 'VERIFY_ACCOUNT' ||
       challenge.usedAt !== null ||
@@ -76,6 +78,7 @@ export class VerifyPhoneUseCase {
     const attempt: PhoneVerificationAttempt = {
       challengeId: challenge.challengeId,
       accountId: challenge.accountId,
+       expectedAccountTokenVersion: challenge.accountTokenVersion,
       phone: challenge.targetNormalized,
       expectedCodeHash: challenge.codeHash,
     };
