@@ -1,5 +1,6 @@
 import {MongoClient, ObjectId, Decimal128, Int32, type ClientSession, type Db, type Document} from 'mongodb';
 import {createHash} from 'node:crypto';
+import {enqueueDispensed,createPharmacyOutboxIndexes} from './pharmacy-outbox.js';
 import type {Actor} from '../application/contracts.js';
 import {cancellationProof} from '../domain/cancellation-proof.js';
 import {saleLine,quoteTotal,invoiceProof,type SaleLine,type BillingQuote} from '../domain/sale-quote.js';
@@ -38,6 +39,7 @@ export async function createIndexes(db:Db){check(db.databaseName==='shms_pharmac
  await db.collection('prescription_reservations').createIndex({status:1,billingState:1,billingLastAttemptAt:1,_id:1});
  await db.collection('prescription_reservations').createIndex({status:1,s3Sync:1,s3LastAttemptAt:1,_id:1});
  await db.collection('reservation_reallocations').createIndex({facilityId:1,reservationId:1,createdAt:1});
+ await createPharmacyOutboxIndexes(db);
  await db.collection('audit_events').createIndex({facilityId:1,targetId:1,occurredAt:1});
 }
 export class MongoPharmacy {
@@ -189,6 +191,7 @@ export class MongoPharmacy {
      const movementId=new ObjectId();await this.c('stock_movements').insertOne({_id:movementId,...this.scope(a),createdAt:now,movementNo:'MOV-'+movementId.toHexString().toUpperCase(),warehouseId:r.warehouseId,drugId:x.drugId,lotId:lot._id,movementType:'DISPENSE',quantityDelta:decimal('-'+qstr(amount)),balanceAfter:decimal(qstr(n.balance.onHand)),sourceType:'PRESCRIPTION_DISPENSE',sourceId:r._id,sourceLineId:x.drugId.toHexString(),actorId:oid(a.staffId),occurredAt:now,reversalOfId:null,note:null},{session:s});
     }
     const w=await this.c('prescription_reservations').updateOne({...this.scope(a),_id:r._id,version:ver,status:'RESERVED'},{$set:{status:'DISPENSED',billingState:'PAID',dispensedBy:oid(a.staffId),dispensedAt:now,s3Sync:'PENDING',updatedAt:now},$inc:{version:1}},{session:s});check(w.modifiedCount===1,'VERSION_CONFLICT',409);await this.audit(a,'prescription.dispense',r._id,now,s);
+    await enqueueDispensed(this.db,s,{...this.rxLock(a,r),eventId:r._id.toHexString(),eventType:'PrescriptionDispensed.v1',occurredAt:now.toISOString()});
    });
   }else check(ver===Number(prior.version)||ver===Number(prior.version)-1,'VERSION_CONFLICT',409);
   // Committed inventory is never rolled back on a network error. Retry the same endpoint to synchronize S3.

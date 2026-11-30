@@ -24,7 +24,8 @@
     "events:journey:setup": "tsx src/main/commands/setup-journey-clinical-events.ts",
     "worker:journey-outbox": "tsx src/main/workers/journey-clinical-outbox.worker.ts",
     "db:diagnostic-results:indexes": "tsx src/main/commands/create-diagnostic-result-inbox-indexes.ts",
-    "worker:diagnostic-result-inbox": "tsx src/main/workers/diagnostic-result-inbox.worker.ts"
+    "worker:diagnostic-result-inbox": "tsx src/main/workers/diagnostic-result-inbox.worker.ts",
+    "worker:pharmacy-inbox": "tsx src/main/workers/pharmacy-inbox.worker.ts"
   },
   "dependencies": {
     "dotenv": "18.0.0",

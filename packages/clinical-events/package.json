@@ -11,6 +11,10 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./pharmacy": {
+      "types": "./dist/pharmacy.d.ts",
+      "import": "./dist/pharmacy.js"
+    },
     "./rabbit": {
       "types": "./dist/rabbit.d.ts",
       "import": "./dist/rabbit.js"

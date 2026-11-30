@@ -13,7 +13,7 @@
     "workers:s3": "concurrently -k -n CLINICAL-OUTBOX,DIAGNOSTIC-OUTBOX,RESULT-INBOX,JOURNEY-OUTBOX \"pnpm --filter @shms/clinical-service run outbox:worker\" \"pnpm --filter @shms/clinical-service run worker:diagnostic-outbox\" \"pnpm --filter @shms/clinical-service run worker:diagnostic-result-inbox\" \"pnpm --filter @shms/clinical-service run worker:journey-outbox\"",
     "workers:s4": "concurrently -k -n DIAGNOSTIC-INBOX,DIAGNOSTIC-OUTBOX \"pnpm --filter @shms/diagnostics-service run worker:inbox\" \"pnpm --filter @shms/diagnostics-service run worker:outbox\"",
     "workers:s6": "concurrently -k -n BILLING-INBOX,BILLING-OUTBOX \"pnpm --filter @shms/billing-service run worker:inbox\" \"pnpm --filter @shms/billing-service run worker:outbox\"",
-    "workers:s5": "pnpm --filter @shms/pharmacy-service run worker:recovery",
+    "workers:s5": "concurrently -k -n RECOVERY,OUTBOX,CLINICAL-INBOX \"pnpm --filter @shms/pharmacy-service run worker:recovery\" \"pnpm --filter @shms/pharmacy-service run worker:outbox\" \"pnpm --filter @shms/clinical-service run worker:pharmacy-inbox\"",
     "dev:workers": "concurrently -k -n S2,S3,S4,S5,S6 \"pnpm run workers:s2\" \"pnpm run workers:s3\" \"pnpm run workers:s4\" \"pnpm run workers:s5\" \"pnpm run workers:s6\"",
     "dev:all": "concurrently -k -n FRONTEND,BACKEND,WORKERS \"pnpm run dev:frontend\" \"pnpm run dev:apps\" \"pnpm run dev:workers\"",
     "dev": "pnpm run infra:up && pnpm run build:packages && pnpm run dev:all"
