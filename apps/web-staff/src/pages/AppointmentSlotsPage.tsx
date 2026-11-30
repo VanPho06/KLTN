@@ -1,3 +1,5 @@
+import { useActionAccess } from '../lib/action-access';
+import { slotActionPermission } from '../lib/action-access-policy';
 // [S2.9: NEW FILE]
 
 import { useRef, useState, type FormEvent } from 'react';
@@ -60,6 +62,7 @@ function slotTone(status: SlotStatus) {
 }
 
 export function AppointmentSlotsPage() {
+  const actionAccess = useActionAccess();
   const client = useQueryClient();
 
   const [filters, setFilters] =
@@ -412,7 +415,7 @@ export function AppointmentSlotsPage() {
           <button
             type="button"
             className="btn-outline"
-            onClick={() => openSlotAction(slot, 'block')}
+            onClick={actionAccess.protect("apt.slot.block", () => openSlotAction(slot, 'block'))} data-required-permission={String(("apt.slot.block"))} disabled={!actionAccess.can("apt.slot.block")}
           >
             Khóa
           </button>
@@ -422,7 +425,7 @@ export function AppointmentSlotsPage() {
           <button
             type="button"
             className="btn-outline"
-            onClick={() => openSlotAction(slot, 'unblock')}
+            onClick={actionAccess.protect("apt.slot.unblock", () => openSlotAction(slot, 'unblock'))} data-required-permission={String(("apt.slot.unblock"))} disabled={!actionAccess.can("apt.slot.unblock")}
           >
             Mở khóa
           </button>
@@ -432,7 +435,7 @@ export function AppointmentSlotsPage() {
           <button
             type="button"
             className="btn-outline"
-            onClick={() => openSlotAction(slot, 'close')}
+            onClick={actionAccess.protect("apt.slot.close", () => openSlotAction(slot, 'close'))} data-required-permission={String(("apt.slot.close"))} disabled={!actionAccess.can("apt.slot.close")}
           >
             Đóng
           </button>
@@ -545,11 +548,9 @@ export function AppointmentSlotsPage() {
           <button
             type="button"
             className="btn-primary"
-            disabled={
-              !generationRangeValid() ||
-              generateMutation.isPending
-            }
-            onClick={() => void runGeneration()}
+            disabled={(!generationRangeValid() ||
+              generateMutation.isPending) || !actionAccess.can("apt.slot.generate")}
+            onClick={actionAccess.protect("apt.slot.generate", () => void runGeneration())} data-required-permission={String(("apt.slot.generate"))}
           >
             {generateMutation.isPending
               ? 'Đang sinh...'
@@ -939,7 +940,7 @@ export function AppointmentSlotsPage() {
       >
         {statusTarget && (
           <form
-            onSubmit={submitStatus}
+            onSubmit={actionAccess.protect(slotActionPermission(statusTarget?.action), submitStatus)}
             className="space-y-4"
           >
             <p className="text-sm">
@@ -973,7 +974,7 @@ export function AppointmentSlotsPage() {
             <button
               type="submit"
               className="btn-primary"
-              disabled={statusMutation.isPending}
+              disabled={(statusMutation.isPending) || !actionAccess.can(slotActionPermission(statusTarget?.action))} data-required-permission={String((slotActionPermission(statusTarget?.action)) ?? '')}
             >
               Xác nhận
             </button>

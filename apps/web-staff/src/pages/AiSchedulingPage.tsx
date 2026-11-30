@@ -1,3 +1,4 @@
+import { useActionAccess } from '../lib/action-access';
 
 import { useCallback, useEffect, useState } from "react";
 import { authenticatedGateway } from "../lib/auth.api";
@@ -131,6 +132,7 @@ async function callApi<T>(
 }
 
 export default function AiSchedulingPage() {
+  const actionAccess = useActionAccess();
     const [date, setDate] = useState(vietnamDateTomorrow);
     const [overview, setOverview] = useState<Overview | null>(null);
     const [loading, setLoading] = useState(false);
@@ -305,9 +307,9 @@ export default function AiSchedulingPage() {
                 </button>
                 <button
                     type="button"
-                    onClick={() => void handleGenerate()}
-                    disabled={loading || generating || Boolean(busy) || pendingCount === 0}
-                    className="rounded bg-blue-700 px-4 py-2 text-white disabled:opacity-50"
+                    onClick={actionAccess.protect("apt.schedule.publish", () => void handleGenerate())}
+                    disabled={(loading || generating || Boolean(busy) || pendingCount === 0) || !actionAccess.can("apt.schedule.publish")}
+                    className="rounded bg-blue-700 px-4 py-2 text-white disabled:opacity-50" data-required-permission={String(("apt.schedule.publish"))}
                 >
                     {generating ? "AI đang tối ưu..." : "Tạo đề xuất AI"}
                 </button>
@@ -478,9 +480,9 @@ export default function AiSchedulingPage() {
                             {proposal.status === "DRAFT" && (
                                 <button
                                     type="button"
-                                    disabled={Boolean(busy)}
-                                    onClick={() => void performAction(proposal, "approve")}
-                                    className="rounded bg-blue-700 px-4 py-2 text-white disabled:opacity-50"
+                                    disabled={(Boolean(busy)) || !actionAccess.can("apt.schedule.publish")}
+                                    onClick={actionAccess.protect("apt.schedule.publish", () => void performAction(proposal, "approve"))}
+                                    className="rounded bg-blue-700 px-4 py-2 text-white disabled:opacity-50" data-required-permission={String(("apt.schedule.publish"))}
                                 >
                                     Phê duyệt
                                 </button>
@@ -489,9 +491,9 @@ export default function AiSchedulingPage() {
                             {proposal.status === "APPROVED" && (
                                 <button
                                     type="button"
-                                    disabled={Boolean(busy)}
-                                    onClick={() => void performAction(proposal, "apply")}
-                                    className="rounded bg-green-700 px-4 py-2 text-white disabled:opacity-50"
+                                    disabled={(Boolean(busy)) || !actionAccess.can(["apt.schedule.publish","apt.appointment.create"])}
+                                    onClick={actionAccess.protect(["apt.schedule.publish","apt.appointment.create"], () => void performAction(proposal, "apply"))}
+                                    className="rounded bg-green-700 px-4 py-2 text-white disabled:opacity-50" data-required-permission={String((["apt.schedule.publish","apt.appointment.create"]))}
                                 >
                                     Áp dụng lịch khám
                                 </button>

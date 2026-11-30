@@ -1,3 +1,4 @@
+import { useActionAccess } from '../lib/action-access';
 
 import {
   useCallback,
@@ -67,6 +68,7 @@ function dateTime(value: string): string {
 }
 
 export function ReceptionRealPage() {
+  const actionAccess = useActionAccess();
   const [date, setDate] = useState(todayInVietnam);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [visits, setVisits] = useState<Visit[]>([]);
@@ -233,6 +235,7 @@ export function ReceptionRealPage() {
 
 
   async function saveJourney() {
+    if (!actionAccess.canNow("apt.appointment.check-in")) return;
     if (
       !selectedVisit ||
       savedJourney ||
@@ -307,6 +310,7 @@ export function ReceptionRealPage() {
   // =====================================================
 
   async function checkIn() {
+    if (!actionAccess.canNow("apt.appointment.check-in")) return;
     if (!selected || saving) return;
 
     if (date !== todayInVietnam()) {
@@ -476,13 +480,11 @@ export function ReceptionRealPage() {
           <button
             type="button"
             className="btn-primary"
-            disabled={
-              !selected ||
+            disabled={(!selected ||
               loading ||
               saving ||
-              date !== todayInVietnam()
-            }
-            onClick={() => void checkIn()}
+              date !== todayInVietnam()) || !actionAccess.can("apt.appointment.check-in")}
+            onClick={actionAccess.protect("apt.appointment.check-in", () => void checkIn())} data-required-permission={String(("apt.appointment.check-in"))}
           >
             {saving
               ? 'Đang check-in...'
@@ -559,16 +561,14 @@ export function ReceptionRealPage() {
           <button
             type="button"
             className="btn-soft"
-            disabled={
-              !selectedVisit ||
+            disabled={(!selectedVisit ||
               selectedVisit.status !== 'WAITING' ||
               Boolean(savedJourney) ||
               savingJourney ||
               !selectedSpecialties.some(
                 id => id !== selectedVisit.assignment.specialtyId
-              )
-            }
-            onClick={() => void saveJourney()}
+              )) || !actionAccess.can("apt.appointment.check-in")}
+            onClick={actionAccess.protect("apt.appointment.check-in", () => void saveJourney())} data-required-permission={String(("apt.appointment.check-in"))}
           >
             {savingJourney
               ? 'Đang lưu yêu cầu...'

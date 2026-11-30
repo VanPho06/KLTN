@@ -1,3 +1,5 @@
+import { useActionAccess } from '../lib/action-access';
+import { appointmentActionPermission } from '../lib/action-access-policy';
 // [STEP-10: MODIFIED]
 // src/pages/AppointmentsPage.tsx
 // [STEP-10-FIX: ADDED]
@@ -119,6 +121,7 @@ function CreateAppointmentModal({
   doctors: Practitioner[];
   doctorsLoading: boolean;
 }) {
+  const actionAccess = useActionAccess();
   const [patientId, setPatientId] = useState('');
   const [patient, setPatient] = useState<PatientEligibility | null>(
     null
@@ -321,7 +324,7 @@ function CreateAppointmentModal({
       title="Đặt lịch khám cho bệnh nhân"
       size="lg"
     >
-      <form onSubmit={handleSubmit} className="space-y-5">
+      <form onSubmit={actionAccess.protect("apt.appointment.create", handleSubmit)} className="space-y-5">
 
         {/* BỆNH NHÂN */}
 
@@ -545,13 +548,11 @@ function CreateAppointmentModal({
           <button
             type="submit"
             className="btn-primary"
-            disabled={
-              saving ||
+            disabled={(saving ||
               !patient ||
               !practitionerId ||
               !selectedSlot ||
-              !serviceId
-            }
+              !serviceId) || !actionAccess.can("apt.appointment.create")} data-required-permission={String(("apt.appointment.create"))}
           >
             {saving ? 'Đang đặt lịch...' : 'Xác nhận đặt lịch'}
           </button>
@@ -579,6 +580,7 @@ function AppointmentActionModal({
   onClose: () => void;
   onSaved: (message: string) => void;
 }) {
+  const actionAccess = useActionAccess();
   const [reason, setReason] = useState('');
   const [date, setDate] = useState(todayLocal());
   const [slots, setSlots] = useState<AppointmentSlot[]>([]);
@@ -727,7 +729,7 @@ function AppointmentActionModal({
       }
       size="lg"
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={actionAccess.protect(appointmentActionPermission(action), handleSubmit)} className="space-y-4">
 
         <div className="rounded-lg bg-slate-50 p-4 text-sm space-y-2">
           <InfoPair
@@ -840,15 +842,13 @@ function AppointmentActionModal({
 
           <button
             type="submit"
-            disabled={
-              saving ||
-              (action === 'reschedule' && !newSlotId)
-            }
+            disabled={(saving ||
+              (action === 'reschedule' && !newSlotId)) || !actionAccess.can(appointmentActionPermission(action))}
             className={
               action === 'cancel'
                 ? 'btn-danger'
                 : 'btn-primary'
-            }
+            } data-required-permission={String((appointmentActionPermission(action)) ?? '')}
           >
             {saving
               ? 'Đang xử lý...'
@@ -870,6 +870,7 @@ function AppointmentActionModal({
 // ============================================================
 
 export function AppointmentsPage() {
+  const actionAccess = useActionAccess();
   const { notify } = useStore();
   const [doctors, setDoctors] = useState<Practitioner[]>([]);
   const [doctorsLoading, setDoctorsLoading] = useState(true);
@@ -1091,7 +1092,7 @@ export function AppointmentsPage() {
             <button
               type="button"
               className="btn-primary"
-              onClick={() => setCreateOpen(true)}
+              onClick={actionAccess.protect("apt.appointment.create", () => setCreateOpen(true))} data-required-permission={String(("apt.appointment.create"))} disabled={!actionAccess.can("apt.appointment.create")}
             >
               <Plus size={16} />
               Đặt lịch mới
@@ -1515,9 +1516,8 @@ export function AppointmentsPage() {
 
                 <button
                   className="btn-danger"
-                  onClick={() =>
-                    openAction(selected, 'cancel')
-                  }
+                  onClick={actionAccess.protect("apt.appointment.cancel", () =>
+                    openAction(selected, 'cancel'))} data-required-permission={String(("apt.appointment.cancel"))} disabled={!actionAccess.can("apt.appointment.cancel")}
                 >
                   <XCircle size={16} />
                   Hủy lịch
@@ -1525,9 +1525,8 @@ export function AppointmentsPage() {
 
                 <button
                   className="btn-primary"
-                  onClick={() =>
-                    openAction(selected, 'reschedule')
-                  }
+                  onClick={actionAccess.protect("apt.appointment.reschedule", () =>
+                    openAction(selected, 'reschedule'))} data-required-permission={String(("apt.appointment.reschedule"))} disabled={!actionAccess.can("apt.appointment.reschedule")}
                 >
                   <ArrowRightLeft size={16} />
                   Đổi lịch

@@ -1,3 +1,4 @@
+import { useActionAccess } from '../lib/action-access';
 // [S2-DEPARTMENT: ADDED]
 // Màn hình danh sách khoa - dữ liệu từ Access Service.
 
@@ -112,6 +113,7 @@ function getErrorMessage(error: unknown): string {
 // =====================================================
 
 export function DepartmentsPage() {
+  const actionAccess = useActionAccess();
     // Trang hiện tại
     const [page, setPage] = useState(1);
 
@@ -818,7 +820,7 @@ export function DepartmentsPage() {
                         <button
                             type="button"
                             className="btn-primary"
-                            onClick={handleOpenCreate}
+                            onClick={actionAccess.protect("cfg.department.create", handleOpenCreate)} data-required-permission={String(("cfg.department.create"))} disabled={!actionAccess.can("cfg.department.create")}
                         >
                             <Plus size={16} />
                             Thêm khoa
@@ -1069,9 +1071,9 @@ export function DepartmentsPage() {
                                                                     ? 'rounded-lg bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100'
                                                                     : 'rounded-lg bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-100'
                                                             }
-                                                            onClick={() => {
+                                                            onClick={actionAccess.protect("cfg.department.set-status", () => {
                                                                 handleOpenStatus(department);
-                                                            }}
+                                                            })} data-required-permission={String(("cfg.department.set-status"))} disabled={!actionAccess.can("cfg.department.set-status")}
                                                         >
                                                             {department.status === 'ACTIVE'
                                                                 ? 'Ngừng hoạt động'
@@ -1235,7 +1237,7 @@ export function DepartmentsPage() {
                             <button
                                 type="button"
                                 className="btn-primary"
-                                onClick={handleStartEdit}
+                                onClick={actionAccess.protect("cfg.department.update", handleStartEdit)} data-required-permission={String(("cfg.department.update"))} disabled={!actionAccess.can("cfg.department.update")}
                             >
                                 <Pencil size={16} />
                                 Chỉnh sửa
@@ -1249,7 +1251,7 @@ export function DepartmentsPage() {
 
                 {departmentDetailQuery.data && isEditing && editForm && (
                     <form
-                        onSubmit={handleUpdateDepartment}
+                        onSubmit={actionAccess.protect("cfg.department.update", handleUpdateDepartment)}
                         className="space-y-5"
                     >
                         <fieldset
@@ -1347,7 +1349,7 @@ export function DepartmentsPage() {
                                 <button
                                     type="submit"
                                     className="btn-primary"
-                                    disabled={updateDepartmentMutation.isPending}
+                                    disabled={(updateDepartmentMutation.isPending) || !actionAccess.can("cfg.department.update")} data-required-permission={String(("cfg.department.update"))}
                                 >
                                     <Save size={16} />
 
@@ -1371,7 +1373,7 @@ export function DepartmentsPage() {
                 size="md"
             >
                 <form
-                    onSubmit={handleCreateDepartment}
+                    onSubmit={actionAccess.protect("cfg.department.create", handleCreateDepartment)}
                     className="space-y-5"
                 >
                     <fieldset
@@ -1467,7 +1469,7 @@ export function DepartmentsPage() {
                             <button
                                 type="submit"
                                 className="btn-primary"
-                                disabled={createDepartmentMutation.isPending}
+                                disabled={(createDepartmentMutation.isPending) || !actionAccess.can("cfg.department.create")} data-required-permission={String(("cfg.department.create"))}
                             >
                                 <Plus size={16} />
 
@@ -1495,7 +1497,7 @@ export function DepartmentsPage() {
             >
                 {statusTarget && (
                     <form
-                        onSubmit={handleSubmitStatus}
+                        onSubmit={actionAccess.protect("cfg.department.set-status", handleSubmitStatus)}
                         className="space-y-5"
                     >
                         <fieldset
@@ -1592,7 +1594,7 @@ export function DepartmentsPage() {
                                 <button
                                     type="submit"
                                     className="btn-primary"
-                                    disabled={setDepartmentStatusMutation.isPending}
+                                    disabled={(setDepartmentStatusMutation.isPending) || !actionAccess.can("cfg.department.set-status")} data-required-permission={String(("cfg.department.set-status"))}
                                 >
                                     {setDepartmentStatusMutation.isPending
                                         ? 'Đang xử lý...'

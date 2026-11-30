@@ -1,3 +1,4 @@
+import { useActionAccess } from '../lib/action-access';
 // [S2-SPECIALTY: ADDED]
 // Quản lý chuyên khoa - kết nối Access Service qua API Gateway.
 
@@ -112,6 +113,7 @@ function apiErrorMessage(
 }
 
 export function SpecialtiesPage() {
+  const actionAccess = useActionAccess();
   const queryClient = useQueryClient();
 
   // =====================================================
@@ -536,17 +538,15 @@ export function SpecialtiesPage() {
             <button
               type="button"
               className="btn-primary"
-              disabled={
-                departmentsQuery.isPending ||
+              disabled={(departmentsQuery.isPending ||
                 departmentsQuery.isError ||
-                activeDepartments.length === 0
-              }
-              onClick={() => {
+                activeDepartments.length === 0) || !actionAccess.can("cfg.specialty.create")}
+              onClick={actionAccess.protect("cfg.specialty.create", () => {
                 setCreateForm(emptyCreateForm());
                 setCreateError('');
                 setNotice('');
                 setCreateOpen(true);
-              }}
+              })} data-required-permission={String(("cfg.specialty.create"))}
             >
               <Plus size={16} />
               Thêm chuyên khoa
@@ -785,12 +785,12 @@ export function SpecialtiesPage() {
                             <button
                               type="button"
                               className="btn-ghost"
-                              onClick={() => {
+                              onClick={actionAccess.protect("cfg.specialty.set-status", () => {
                                 setStatusTarget(specialty);
                                 setStatusReason('');
                                 setStatusError('');
                                 setNotice('');
-                              }}
+                              })} data-required-permission={String(("cfg.specialty.set-status"))} disabled={!actionAccess.can("cfg.specialty.set-status")}
                             >
                               {specialty.status === 'ACTIVE'
                                 ? 'Ngừng hoạt động'
@@ -929,7 +929,7 @@ export function SpecialtiesPage() {
               <button
                 type="button"
                 className="btn-primary"
-                onClick={startEdit}
+                onClick={actionAccess.protect("cfg.specialty.update", startEdit)} data-required-permission={String(("cfg.specialty.update"))} disabled={!actionAccess.can("cfg.specialty.update")}
               >
                 <Pencil size={16} />
                 Chỉnh sửa
@@ -939,7 +939,7 @@ export function SpecialtiesPage() {
         )}
 
         {detailQuery.data && isEditing && editForm && (
-          <form onSubmit={submitEdit} className="space-y-4">
+          <form onSubmit={actionAccess.protect("cfg.specialty.update", submitEdit)} className="space-y-4">
             <fieldset
               disabled={updateMutation.isPending}
               className="space-y-4"
@@ -1037,7 +1037,7 @@ export function SpecialtiesPage() {
                 <button
                   type="submit"
                   className="btn-primary"
-                  disabled={updateMutation.isPending}
+                  disabled={(updateMutation.isPending) || !actionAccess.can("cfg.specialty.update")} data-required-permission={String(("cfg.specialty.update"))}
                 >
                   <Save size={16} />
                   {updateMutation.isPending ? 'Đang lưu...' : 'Lưu thay đổi'}
@@ -1063,7 +1063,7 @@ export function SpecialtiesPage() {
         title="Thêm chuyên khoa"
         size="md"
       >
-        <form onSubmit={submitCreate} className="space-y-4">
+        <form onSubmit={actionAccess.protect("cfg.specialty.create", submitCreate)} className="space-y-4">
           <fieldset
             disabled={createMutation.isPending}
             className="space-y-4"
@@ -1163,7 +1163,7 @@ export function SpecialtiesPage() {
               <button
                 type="submit"
                 className="btn-primary"
-                disabled={createMutation.isPending}
+                disabled={(createMutation.isPending) || !actionAccess.can("cfg.specialty.create")} data-required-permission={String(("cfg.specialty.create"))}
               >
                 <Plus size={16} />
                 {createMutation.isPending ? 'Đang tạo...' : 'Tạo chuyên khoa'}
@@ -1193,7 +1193,7 @@ export function SpecialtiesPage() {
         size="md"
       >
         {statusTarget && (
-          <form onSubmit={submitStatus} className="space-y-4">
+          <form onSubmit={actionAccess.protect("cfg.specialty.set-status", submitStatus)} className="space-y-4">
             <fieldset
               disabled={statusMutation.isPending}
               className="space-y-4"
@@ -1251,7 +1251,7 @@ export function SpecialtiesPage() {
                 <button
                   type="submit"
                   className="btn-primary"
-                  disabled={statusMutation.isPending}
+                  disabled={(statusMutation.isPending) || !actionAccess.can("cfg.specialty.set-status")} data-required-permission={String(("cfg.specialty.set-status"))}
                 >
                   {statusMutation.isPending
                     ? 'Đang xử lý...'

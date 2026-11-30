@@ -1,3 +1,5 @@
+import { useActionAccess } from '../lib/action-access';
+import { scheduleActionPermission } from '../lib/action-access-policy';
 // [S2.9: NEW FILE]
 
 import { useState, type FormEvent } from 'react';
@@ -74,6 +76,7 @@ function ScheduleEditor({
     specialtyId: string,
   ) => Promise<void>;
 }) {
+  const actionAccess = useActionAccess();
   const [practitionerId, setPractitionerId] =
     useState(initial?.practitionerId ?? '');
 
@@ -270,7 +273,7 @@ function ScheduleEditor({
   }
 
   return (
-    <form onSubmit={submit} className="space-y-5">
+    <form onSubmit={actionAccess.protect(initial ? "apt.schedule.update" : "apt.schedule.create", submit)} className="space-y-5">
       <div className="grid gap-4 md:grid-cols-2">
         <Field label="Bác sĩ" required>
           <SelectBox
@@ -576,7 +579,7 @@ function ScheduleEditor({
       <button
         type="submit"
         className="btn-primary"
-        disabled={pending}
+        disabled={(pending) || !actionAccess.can(initial ? "apt.schedule.update" : "apt.schedule.create")} data-required-permission={String((initial ? "apt.schedule.update" : "apt.schedule.create"))}
       >
         {pending ? 'Đang lưu...' : 'Lưu lịch làm việc'}
       </button>
@@ -587,6 +590,7 @@ function ScheduleEditor({
 type ScheduleAction = 'publish' | 'suspend' | 'expire';
 
 export function DoctorSchedulesPage() {
+  const actionAccess = useActionAccess();
   const client = useQueryClient();
 
   const [page, setPage] = useState(1);
@@ -759,6 +763,7 @@ export function DoctorSchedulesPage() {
     practitionerId: string,
     specialtyId: string,
   ) {
+    if (!actionAccess.canNow(editor ? (editor.type === "create" ? "apt.schedule.create" : "apt.schedule.update") : null)) return;
     if (!editor) return;
 
     setEditorError(null);
@@ -841,10 +846,10 @@ export function DoctorSchedulesPage() {
             <button
               type="button"
               className="btn-primary"
-              onClick={() => {
+              onClick={actionAccess.protect("apt.schedule.create", () => {
                 setEditor({ type: 'create' });
                 setEditorError(null);
-              }}
+              })} data-required-permission={String(("apt.schedule.create"))} disabled={!actionAccess.can("apt.schedule.create")}
             >
               + Tạo lịch
             </button>
@@ -1067,18 +1072,18 @@ export function DoctorSchedulesPage() {
                 <>
                   <button
                     className="btn-outline"
-                    onClick={() => {
+                    onClick={actionAccess.protect("apt.schedule.update", () => {
                       setEditor({ type: 'edit', item: detail });
                       setSelectedId(null);
                       setEditorError(null);
-                    }}
+                    })} data-required-permission={String(("apt.schedule.update"))} disabled={!actionAccess.can("apt.schedule.update")}
                   >
                     Sửa lịch
                   </button>
 
                   <button
                     className="btn-primary"
-                    onClick={() => openAction(detail, 'publish')}
+                    onClick={actionAccess.protect("apt.schedule.publish", () => openAction(detail, 'publish'))} data-required-permission={String(("apt.schedule.publish"))} disabled={!actionAccess.can("apt.schedule.publish")}
                   >
                     Công bố
                   </button>
@@ -1088,7 +1093,7 @@ export function DoctorSchedulesPage() {
               {detail.status === 'PUBLISHED' && (
                 <button
                   className="btn-outline"
-                  onClick={() => openAction(detail, 'suspend')}
+                  onClick={actionAccess.protect("apt.schedule.suspend", () => openAction(detail, 'suspend'))} data-required-permission={String(("apt.schedule.suspend"))} disabled={!actionAccess.can("apt.schedule.suspend")}
                 >
                   Tạm ngừng
                 </button>
@@ -1097,7 +1102,7 @@ export function DoctorSchedulesPage() {
               {detail.status !== 'EXPIRED' && (
                 <button
                   className="btn-outline"
-                  onClick={() => openAction(detail, 'expire')}
+                  onClick={actionAccess.protect("apt.schedule.expire", () => openAction(detail, 'expire'))} data-required-permission={String(("apt.schedule.expire"))} disabled={!actionAccess.can("apt.schedule.expire")}
                 >
                   Đánh dấu hết hạn
                 </button>
@@ -1202,7 +1207,7 @@ export function DoctorSchedulesPage() {
         {actionTarget && (
           <form
             className="space-y-4"
-            onSubmit={submitAction}
+            onSubmit={actionAccess.protect(scheduleActionPermission(actionTarget?.action), submitAction)}
           >
             <p className="text-sm">
               Hành động: <strong>{actionTarget.action}</strong>
@@ -1229,7 +1234,7 @@ export function DoctorSchedulesPage() {
             <button
               className="btn-primary"
               type="submit"
-              disabled={actionMutation.isPending}
+              disabled={(actionMutation.isPending) || !actionAccess.can(scheduleActionPermission(actionTarget?.action))} data-required-permission={String((scheduleActionPermission(actionTarget?.action)) ?? '')}
             >
               Xác nhận
             </button>

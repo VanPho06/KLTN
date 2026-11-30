@@ -1,3 +1,5 @@
+import { useActionAccess } from '../lib/action-access';
+import { queueActionPermission } from '../lib/action-access-policy';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -79,6 +81,7 @@ function Stat({ title, value, icon }: { title: string; value: number; icon: Reac
 
 /** Trang hàng đợi S2 thực tế. Không dùng mock/Store hay ưu tiên tự đặt. */
 export function QueueRealPage() {
+  const actionAccess = useActionAccess();
   const qc = useQueryClient();
   const [roomId, setRoomId] = useState('');
   const [day, setDay] = useState(() => dateInZone('Asia/Ho_Chi_Minh'));
@@ -176,6 +179,7 @@ export function QueueRealPage() {
   }
 
   async function act(command: Parameters<typeof mutateQueue>[0], label: string) {
+    if (!actionAccess.canNow(queueActionPermission(command.action))) return;
     if (busy || !isToday) return;
     setError(''); setNotice(''); setBusy(true);
     // Serialize the actual request body; a retry has exactly the same fingerprint.
@@ -249,8 +253,8 @@ export function QueueRealPage() {
           <input type="date" className="field !pl-9" value={day} onChange={e => { manualDayRef.current = true; setDay(e.target.value); setSelectedId(''); }} disabled={busy} />
         </span>
       </label>
-      <button type="button" className="btn-primary h-10 disabled:opacity-50 disabled:cursor-not-allowed" disabled={!canCall}
-        onClick={() => void act({ action: 'CALL_NEXT', roomId, serviceDate: day }, 'Đã gọi bệnh nhân')}>
+      <button type="button" className="btn-primary h-10 disabled:opacity-50 disabled:cursor-not-allowed" disabled={(!canCall) || !actionAccess.can("que.entry.call")}
+        onClick={actionAccess.protect("que.entry.call", () => void act({ action: 'CALL_NEXT', roomId, serviceDate: day }, 'Đã gọi bệnh nhân'))} data-required-permission={String(("que.entry.call"))}>
         {busy ? <Loader2 size={16} className="animate-spin" /> : <Megaphone size={16} />} Gọi số tiếp theo
       </button>
     </div>
@@ -313,15 +317,15 @@ export function QueueRealPage() {
               <div className="mt-3"><StatusPill status={selected.status} /></div>
             </div>
             {selected.status === 'CALLED' && <div className="grid grid-cols-1 gap-2">
-              <button type="button" className="btn-soft" disabled={busy || !isToday} onClick={() => void act({ action: 'RECALL', entryId: selected.id, expectedVersion: selected.version }, 'Đã gọi lại')}><RotateCcw size={16} /> Gọi lại bệnh nhân</button>
-              <button type="button" className="btn-primary" disabled={busy || !isToday} onClick={() => void act({ action: 'START_SERVICE', entryId: selected.id, expectedVersion: selected.version }, 'Bắt đầu khám')}><Stethoscope size={16} /> Bắt đầu khám</button>
-              <button type="button" className="btn-soft" disabled={busy || !isToday} onClick={() => openModal('MARK_ABSENT', selected)}><UserRoundX size={16} /> Đánh dấu vắng mặt</button>
+              <button type="button" className="btn-soft" disabled={(busy || !isToday) || !actionAccess.can("que.entry.recall")} onClick={actionAccess.protect("que.entry.recall", () => void act({ action: 'RECALL', entryId: selected.id, expectedVersion: selected.version }, 'Đã gọi lại'))} data-required-permission={String(("que.entry.recall"))}><RotateCcw size={16} /> Gọi lại bệnh nhân</button>
+              <button type="button" className="btn-primary" disabled={(busy || !isToday) || !actionAccess.can("que.entry.start-service")} onClick={actionAccess.protect("que.entry.start-service", () => void act({ action: 'START_SERVICE', entryId: selected.id, expectedVersion: selected.version }, 'Bắt đầu khám'))} data-required-permission={String(("que.entry.start-service"))}><Stethoscope size={16} /> Bắt đầu khám</button>
+              <button type="button" className="btn-soft" disabled={(busy || !isToday) || !actionAccess.can("que.entry.mark-absent")} onClick={actionAccess.protect("que.entry.mark-absent", () => openModal('MARK_ABSENT', selected))} data-required-permission={String(("que.entry.mark-absent"))}><UserRoundX size={16} /> Đánh dấu vắng mặt</button>
             </div>}
             {selected.status === 'IN_SERVICE' && <div className="space-y-2">
               <Link to={`/examinations?visitId=${encodeURIComponent(selected.visitId)}`} className="btn-primary w-full justify-center"><Stethoscope size={16} /> Mở hồ sơ khám S3</Link>
-              <button type="button" className="btn-soft w-full" disabled={busy || !isToday} onClick={() => openModal('COMPLETE_SERVICE', selected)}><CheckCircle2 size={16} /> Kết thúc phục vụ phòng</button>
+              <button type="button" className="btn-soft w-full" disabled={(busy || !isToday) || !actionAccess.can("que.entry.complete-service")} onClick={actionAccess.protect("que.entry.complete-service", () => openModal('COMPLETE_SERVICE', selected))} data-required-permission={String(("que.entry.complete-service"))}><CheckCircle2 size={16} /> Kết thúc phục vụ phòng</button>
             </div>}
-            {selected.status === 'ABSENT' && <button type="button" className="btn-soft w-full" disabled={busy || !isToday} onClick={() => openModal('ENQUEUE', selected)}><RotateCcw size={16} /> Người bệnh quay lại — cấp số mới</button>}
+            {selected.status === 'ABSENT' && <button type="button" className="btn-soft w-full" disabled={(busy || !isToday) || !actionAccess.can("que.entry.enqueue")} onClick={actionAccess.protect("que.entry.enqueue", () => openModal('ENQUEUE', selected))} data-required-permission={String(("que.entry.enqueue"))}><RotateCcw size={16} /> Người bệnh quay lại — cấp số mới</button>}
             {selected.status === 'WAITING' && <p className="text-xs text-slate-600">Phiếu đang chờ. Bấm “Gọi số tiếp theo” ở đầu trang để Backend chọn số nhỏ nhất đang chờ; không gọi tùy ý từ danh sách.</p>}
             {selected.status === 'DONE' && <Link to={`/examinations?visitId=${encodeURIComponent(selected.visitId)}`} className="btn-soft w-full justify-center"><Stethoscope size={16} /> Xem hồ sơ S3</Link>}
 
@@ -383,7 +387,7 @@ export function QueueRealPage() {
             <textarea className="field mt-2 min-h-[100px]" value={reason} maxLength={1000} onChange={e => setReason(e.target.value)} placeholder={modal?.action === 'MARK_ABSENT' ? 'Ví dụ: Gọi nhiều lần không có mặt...' : 'Ví dụ: Bệnh nhân quay lại sau khi vắng...'} />
           </label>}
         <div className="flex justify-end gap-2"><button type="button" className="btn-ghost" disabled={busy} onClick={() => setModal(null)}>Hủy</button>
-          <button type="button" className="btn-primary" disabled={busy || !isToday || (modal?.action !== 'COMPLETE_SERVICE' && !reason.trim())} onClick={() => void confirmAction()}>
+          <button type="button" className="btn-primary" disabled={(busy || !isToday || (modal?.action !== 'COMPLETE_SERVICE' && !reason.trim())) || !actionAccess.can(queueActionPermission(modal?.action))} onClick={actionAccess.protect(queueActionPermission(modal?.action), () => void confirmAction())} data-required-permission={String((queueActionPermission(modal?.action)) ?? '')}>
             {busy && <Loader2 size={15} className="animate-spin" />} Xác nhận
           </button></div>
       </div>

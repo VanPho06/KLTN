@@ -1,3 +1,4 @@
+import { useActionAccess } from '../lib/action-access';
 // [S2.8: NEW] Service Catalog Management Page
 
 import {
@@ -106,6 +107,7 @@ function validDuration(value: number): boolean {
 }
 
 export function ServiceCatalogPage() {
+  const actionAccess = useActionAccess();
   const queryClient = useQueryClient();
 
   // [S2.8: FILTER STATE]
@@ -649,11 +651,11 @@ export function ServiceCatalogPage() {
                 <button
               type="button"
               className="btn-primary"
-              onClick={() => {
+              onClick={actionAccess.protect("cfg.service.create", () => {
                 setCreateForm(emptyCreateForm());
                 setErrorMessage(null);
                 setCreateOpen(true);
-              }}
+              })} data-required-permission={String(("cfg.service.create"))} disabled={!actionAccess.can("cfg.service.create")}
             >
               + Thêm dịch vụ
             </button>
@@ -861,7 +863,7 @@ export function ServiceCatalogPage() {
                                               ? 'rounded-lg bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100'
                                               : 'rounded-lg bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-100'
                                       }
-                                      onClick={() => openStatus(item)}
+                                      onClick={actionAccess.protect("cfg.service.set-status", () => openStatus(item))} data-required-permission={String(("cfg.service.set-status"))} disabled={!actionAccess.can("cfg.service.set-status")}
                                   >
                                       Trạng thái
                                   </button>
@@ -912,7 +914,7 @@ export function ServiceCatalogPage() {
         title="Thêm dịch vụ"
         size="lg"
       >
-        <form onSubmit={submitCreate} className="space-y-4">
+        <form onSubmit={actionAccess.protect("cfg.service.create", submitCreate)} className="space-y-4">
           <Field label="Mã dịch vụ" required>
             <input
               className="field"
@@ -1041,7 +1043,7 @@ export function ServiceCatalogPage() {
             <button
               type="submit"
               className="btn-primary"
-              disabled={createMutation.isPending}
+              disabled={(createMutation.isPending) || !actionAccess.can("cfg.service.create")} data-required-permission={String(("cfg.service.create"))}
             >
               {createMutation.isPending
                 ? 'Đang tạo...'
@@ -1118,7 +1120,7 @@ export function ServiceCatalogPage() {
                 <button
                   type="button"
                   className="btn-outline"
-                  onClick={() => openStatus(selectedService)}
+                  onClick={actionAccess.protect("cfg.service.set-status", () => openStatus(selectedService))} data-required-permission={String(("cfg.service.set-status"))} disabled={!actionAccess.can("cfg.service.set-status")}
                 >
                   Đổi trạng thái
                 </button>
@@ -1126,14 +1128,14 @@ export function ServiceCatalogPage() {
                 <button
                   type="button"
                   className="btn-primary"
-                  onClick={() => beginEdit(selectedService)}
+                  onClick={actionAccess.protect("cfg.service.update", () => beginEdit(selectedService))} data-required-permission={String(("cfg.service.update"))} disabled={!actionAccess.can("cfg.service.update")}
                 >
                   Cập nhật
                 </button>
               </div>
             ) : editForm ? (
               <form
-                onSubmit={submitEdit}
+                onSubmit={actionAccess.protect("cfg.service.update", submitEdit)}
                 className="mt-5 space-y-4"
               >
                 <Field label="Tên dịch vụ" required>
@@ -1212,7 +1214,7 @@ export function ServiceCatalogPage() {
                   <button
                     type="submit"
                     className="btn-primary"
-                    disabled={updateMutation.isPending}
+                    disabled={(updateMutation.isPending) || !actionAccess.can("cfg.service.update")} data-required-permission={String(("cfg.service.update"))}
                   >
                     {updateMutation.isPending
                       ? 'Đang lưu...'
@@ -1235,7 +1237,7 @@ export function ServiceCatalogPage() {
         }}
       >
         {statusTarget && (
-          <form onSubmit={submitStatus} className="space-y-4">
+          <form onSubmit={actionAccess.protect("cfg.service.set-status", submitStatus)} className="space-y-4">
             <p className="text-sm">
               <strong>Dịch vụ:</strong> {statusTarget.name}
             </p>
@@ -1290,7 +1292,7 @@ export function ServiceCatalogPage() {
               <button
                 type="submit"
                 className="btn-primary"
-                disabled={statusMutation.isPending}
+                disabled={(statusMutation.isPending) || !actionAccess.can("cfg.service.set-status")} data-required-permission={String(("cfg.service.set-status"))}
               >
                 {statusMutation.isPending
                   ? 'Đang lưu...'

@@ -1,3 +1,4 @@
+import { useActionAccess } from '../lib/action-access';
 import { useState, type FormEvent } from 'react';
 import {
   useQuery,
@@ -71,6 +72,7 @@ const initialForm: CreateStaffAccountInput = {
 
 
 export function AccountsPage() {
+  const actionAccess = useActionAccess();
 
   const queryClient = useQueryClient();
 
@@ -260,7 +262,7 @@ export function AccountsPage() {
         actions={
           <button
             className="btn-primary"
-            onClick={() => setCreateOpen(true)}
+            onClick={actionAccess.protect("iam.staff.create", () => setCreateOpen(true))} data-required-permission={String(("iam.staff.create"))} disabled={!actionAccess.can("iam.staff.create")}
           >
             <UserRoundPlus size={16} />
             Tạo nhân viên
@@ -540,7 +542,7 @@ export function AccountsPage() {
         size="lg"
       >
         <form
-          onSubmit={handleCreate}
+          onSubmit={actionAccess.protect("iam.staff.create", handleCreate)}
           className="space-y-4"
         >
           <Field label="Mã nhân viên" required>
@@ -649,7 +651,7 @@ export function AccountsPage() {
             <button
               type="submit"
               className="btn-primary"
-              disabled={createMutation.isPending}
+              disabled={(createMutation.isPending) || !actionAccess.can("iam.staff.create")} data-required-permission={String(("iam.staff.create"))}
             >
               {createMutation.isPending
                 ? 'Đang tạo...'

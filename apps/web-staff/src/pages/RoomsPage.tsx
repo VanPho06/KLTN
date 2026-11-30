@@ -1,3 +1,4 @@
+import { useActionAccess } from '../lib/action-access';
 // [S2.7 ROOMS - NEW FILE]
 
 import { useEffect, useMemo, useState } from 'react';
@@ -80,6 +81,7 @@ function statusTone(status: RoomStatus) {
 }
 
 export function RoomsPage() {
+  const actionAccess = useActionAccess();
     const queryClient = useQueryClient();
 
     // [S2.7: FILTERS]
@@ -445,12 +447,12 @@ export function RoomsPage() {
                         <button
                             type="button"
                             className="btn-primary"
-                            onClick={() => {
+                            onClick={actionAccess.protect("cfg.room.create", () => {
                                 setCreateForm(initialCreateForm());
                                 setActionError(null);
                                 setNotice(null);
                                 setCreateOpen(true);
-                            }}
+                            })} data-required-permission={String(("cfg.room.create"))} disabled={!actionAccess.can("cfg.room.create")}
                         >
                             + Thêm phòng
                         </button>
@@ -623,7 +625,7 @@ export function RoomsPage() {
                                                                 ? 'rounded-lg bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100'
                                                                 : 'rounded-lg bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-100'
                                                         }
-                                                        onClick={() => openStatus(room)}
+                                                        onClick={actionAccess.protect("cfg.room.set-status", () => openStatus(room))} data-required-permission={String(("cfg.room.set-status"))} disabled={!actionAccess.can("cfg.room.set-status")}
                                                     >
                                                         Trạng thái
                                                     </button>
@@ -673,7 +675,7 @@ export function RoomsPage() {
                 title="Thêm phòng"
                 onClose={() => setCreateOpen(false)}
             >
-                <form onSubmit={submitCreate} className="space-y-4">
+                <form onSubmit={actionAccess.protect("cfg.room.create", submitCreate)} className="space-y-4">
                     <Field label="Mã phòng" required>
                         <input
                             className="field"
@@ -762,7 +764,7 @@ export function RoomsPage() {
                         <button
                             type="submit"
                             className="btn-primary"
-                            disabled={createMutation.isPending}
+                            disabled={(createMutation.isPending) || !actionAccess.can("cfg.room.create")} data-required-permission={String(("cfg.room.create"))}
                         >
                             {createMutation.isPending
                                 ? 'Đang tạo...'
@@ -823,7 +825,7 @@ export function RoomsPage() {
                                 <button
                                     type="button"
                                     className="btn-outline"
-                                    onClick={() => openStatus(selectedRoom)}
+                                    onClick={actionAccess.protect("cfg.room.set-status", () => openStatus(selectedRoom))} data-required-permission={String(("cfg.room.set-status"))} disabled={!actionAccess.can("cfg.room.set-status")}
                                 >
                                     Đổi trạng thái
                                 </button>
@@ -831,18 +833,18 @@ export function RoomsPage() {
                                 <button
                                     type="button"
                                     className="btn-primary"
-                                    onClick={() => {
+                                    onClick={actionAccess.protect("cfg.room.update", () => {
                                         setEditName(selectedRoom.name);
                                         setIsEditing(true);
                                         setActionError(null);
-                                    }}
+                                    })} data-required-permission={String(("cfg.room.update"))} disabled={!actionAccess.can("cfg.room.update")}
                                 >
                                     Sửa tên
                                 </button>
                             </div>
                         ) : (
                             <form
-                                onSubmit={submitEdit}
+                                onSubmit={actionAccess.protect("cfg.room.update", submitEdit)}
                                 className="mt-5 space-y-4"
                             >
                                 <Field label="Tên phòng mới" required>
@@ -883,7 +885,7 @@ export function RoomsPage() {
                                     <button
                                         type="submit"
                                         className="btn-primary"
-                                        disabled={updateMutation.isPending}
+                                        disabled={(updateMutation.isPending) || !actionAccess.can("cfg.room.update")} data-required-permission={String(("cfg.room.update"))}
                                     >
                                         {updateMutation.isPending
                                             ? 'Đang lưu...'
@@ -906,7 +908,7 @@ export function RoomsPage() {
                 }}
             >
                 {statusTarget && (
-                    <form onSubmit={submitStatus} className="space-y-4">
+                    <form onSubmit={actionAccess.protect("cfg.room.set-status", submitStatus)} className="space-y-4">
                         <div className="rounded-lg bg-slate-50 p-4 text-sm">
                             <p>
                                 <strong>Phòng:</strong> {statusTarget.name}
@@ -973,7 +975,7 @@ export function RoomsPage() {
                             <button
                                 type="submit"
                                 className="btn-primary"
-                                disabled={statusMutation.isPending}
+                                disabled={(statusMutation.isPending) || !actionAccess.can("cfg.room.set-status")} data-required-permission={String(("cfg.room.set-status"))}
                             >
                                 {statusMutation.isPending
                                     ? 'Đang cập nhật...'

@@ -1,3 +1,4 @@
+import { useActionAccess } from '../lib/action-access';
 // [S2-FACILITY: ADDED]
 // Màn hình quản lý thông tin cơ sở y tế bằng dữ liệu thật.
 
@@ -80,6 +81,7 @@ function getErrorMessage(error: unknown): string {
 // =====================================================
 
 export function FacilitySettingsPage() {
+  const actionAccess = useActionAccess();
     const queryClient = useQueryClient();
 
     const [form, setForm] = useState<FacilityForm | null>(null);
@@ -331,7 +333,7 @@ export function FacilitySettingsPage() {
                     title="Thông tin cơ sở"
                     icon={<Building2 size={18} />}
                 >
-                    <form onSubmit={handleSubmit} className="space-y-5">
+                    <form onSubmit={actionAccess.protect("cfg.facility.update", handleSubmit)} className="space-y-5">
                         {/* Thông tin chỉ đọc */}
 
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -361,7 +363,7 @@ export function FacilitySettingsPage() {
                         </div>
 
                         <fieldset
-                            disabled={updateMutation.isPending}
+                            disabled={(updateMutation.isPending) || !actionAccess.can("cfg.facility.update")}
                             className="space-y-5"
                         >
                             {/* Thông tin được phép cập nhật */}
@@ -472,7 +474,7 @@ export function FacilitySettingsPage() {
                                 <button
                                     type="submit"
                                     className="btn-primary"
-                                    disabled={updateMutation.isPending}
+                                    disabled={(updateMutation.isPending) || !actionAccess.can("cfg.facility.update")} data-required-permission={String(("cfg.facility.update"))}
                                 >
                                     <Save size={16} />
 

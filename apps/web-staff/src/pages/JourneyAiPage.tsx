@@ -1,3 +1,4 @@
+import { useActionAccess } from '../lib/action-access';
 /**
  * One-stop physician UI for SHMS multi-specialty AI Journey pilot.
  * Clinical approval is EXPLICIT and physician-authorized in S3.
@@ -31,6 +32,7 @@ function clock(minute: number): string {
   return `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
 }
 export function JourneyAiPage() {
+  const actionAccess = useActionAccess();
   const [params, setParams] = useSearchParams();
   const urlVisitId = params.get('visitId')?.trim().toLowerCase() ?? '';
   const [visitId, setVisitId] = useState(urlVisitId);
@@ -202,6 +204,7 @@ function handleLoadClick() {
 
 
   async function approve() {
+    if (!actionAccess.canNow("cln.record.sign")) return;
     if (!canApprove || !confirm) return;
     setError(''); setInfo(''); setBusy('approve');
     try {
@@ -232,6 +235,7 @@ function handleLoadClick() {
     finally { setBusy(''); }
   }
   async function solve() {
+    if (!actionAccess.canNow(["vis.visit.read","cln.record.read"])) return;
     setError(''); setInfo(''); setBusy('preview'); setPreview(null);
     try {
       const result = await journeyAiApi.prepare(clean);
@@ -243,6 +247,7 @@ function handleLoadClick() {
     finally { setBusy(''); }
   }
   async function apply() {
+    if (!actionAccess.canNow(["vis.visit.read","apt.appointment.create"])) return;
     if (!proposal || proposal.status !== 'PROPOSED') return;
     if (!window.confirm('Xác nhận đặt TẤT CẢ lịch khám bổ sung vào S2? Nếu dữ liệu thay đổi hệ thống sẽ từ chối toàn bộ.')) return;
     setError(''); setInfo(''); setBusy('apply');
@@ -303,7 +308,7 @@ function handleLoadClick() {
           </div>)}
           <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={confirm} onChange={e => setConfirm(e.target.checked)} />
             Tôi là bác sĩ phụ trách, đã kiểm tra chỉ định khám bổ sung và xác nhận chuyên môn. Các bước độc lập, chưa có ràng buộc thứ tự bổ sung.</label>
-          <button className="btn-primary rounded-lg px-4 py-2 disabled:opacity-50" disabled={!canApprove || !confirm || !!busy} onClick={() => void approve()}>
+          <button className="btn-primary rounded-lg px-4 py-2 disabled:opacity-50" disabled={(!canApprove || !confirm || !!busy) || !actionAccess.can("cln.record.sign")} onClick={actionAccess.protect("cln.record.sign", () => void approve())} data-required-permission={String(("cln.record.sign"))}>
             Phê duyệt kế hoạch trong S3</button>
           {snapshot.primaryVisit.status !== 'IN_EXAMINATION' && <p className="text-sm text-amber-700">Chỉ phê duyệt khi Visit đang IN_EXAMINATION. Nếu đã ký mà chưa có kế hoạch, phải tạo ca demo mới theo đúng quy trình.</p>}
         </div>}
@@ -318,7 +323,7 @@ function handleLoadClick() {
     </section>}
     {snapshot && <section className={P}><h2 className="font-semibold text-slate-800">4. Chạy AI tối ưu lịch khám bổ sung</h2>
       <p className="mt-1 text-sm text-slate-500">Chỉ sử dụng slot tương lai còn chỗ, cùng bác sĩ/phòng hợp lệ. Không làm thay đổi lịch hẹn đã xác nhận.</p>
-      <button className="btn-primary mt-3 rounded-lg px-5 py-2 disabled:opacity-50" onClick={() => void solve()} disabled={!!busy || !hasToday || plan?.status !== 'APPROVED'}>
+      <button className="btn-primary mt-3 rounded-lg px-5 py-2 disabled:opacity-50" onClick={actionAccess.protect(["vis.visit.read","cln.record.read"], () => void solve())} disabled={(!!busy || !hasToday || plan?.status !== 'APPROVED') || !actionAccess.can(["vis.visit.read","cln.record.read"])} data-required-permission={String((["vis.visit.read","cln.record.read"]))}>
         {busy === 'preview' ? 'Đang tính toán...' : 'Chạy CP-SAT và lưu đề xuất'}</button>
       {preview && <div className="mt-4 space-y-3">
         <div className="text-sm"><strong>Solver:</strong> {preview.status} · <strong>Ngày:</strong> {preview.serviceDate} · <strong>Booking:</strong> Chưa áp dụng</div>
@@ -338,8 +343,8 @@ function handleLoadClick() {
         <p>Proposal: <strong className="font-mono">{proposal.id}</strong></p>
         <p>Trạng thái: <strong>{proposal.status}</strong> · Hết hạn: <strong>{new Date(proposal.expiresAt).toLocaleTimeString('vi-VN')}</strong></p>
         {proposal.steps.map(s => <div key={s.stepId} className="text-slate-600">{s.stepId} · {new Date(s.startAt).toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit' })} · Slot {s.slotId}</div>)}
-        <button className="btn-primary rounded-lg px-4 py-2 disabled:opacity-50" disabled={!!busy || proposal.status !== 'PROPOSED' || Date.parse(proposal.expiresAt) <= Date.now()}
-          onClick={() => void apply()}>{busy === 'apply' ? 'Đang đặt lịch...' : 'Xác nhận Apply vào S2'}</button>
+        <button className="btn-primary rounded-lg px-4 py-2 disabled:opacity-50" disabled={(!!busy || proposal.status !== 'PROPOSED' || Date.parse(proposal.expiresAt) <= Date.now()) || !actionAccess.can(["vis.visit.read","apt.appointment.create"])}
+          onClick={actionAccess.protect(["vis.visit.read","apt.appointment.create"], () => void apply())} data-required-permission={String((["vis.visit.read","apt.appointment.create"]))}>{busy === 'apply' ? 'Đang đặt lịch...' : 'Xác nhận Apply vào S2'}</button>
         {proposal.status === 'EXPIRED' && <p className="text-amber-700">Proposal đã hết hạn. Bác sĩ cần chạy CP-SAT lại trước khi Apply.</p>}
       </div>}
       {!proposal && <p className="mt-3 text-sm text-slate-500">Chưa có proposal. Bác sĩ hãy chạy CP-SAT trước; sau đó nhân viên điều phối tải lại Visit để Apply.</p>}

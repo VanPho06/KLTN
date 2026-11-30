@@ -1,3 +1,4 @@
+import { useActionAccess } from '../lib/action-access';
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -45,15 +46,16 @@ function ErrorLine({ error }: { error: unknown }) {
 function EmptyLine({ children }: { children: React.ReactNode }) {
   return <div className="py-10 text-center text-sm text-slate-500">{children}</div>;
 }
-function BusyButton({ onClick, disabled, busy, children, secondary = false }: {
-  onClick: () => void; disabled?: boolean; busy?: boolean; children: React.ReactNode; secondary?: boolean;
+function BusyButton({ onClick, disabled, busy, children, secondary = false, requiredPermission }: {
+  onClick: () => void; disabled?: boolean; busy?: boolean; children: React.ReactNode; secondary?: boolean; requiredPermission?: string;
 }) {
-  return <button type="button" onClick={onClick} disabled={busy || disabled} className={`${secondary ? 'btn-soft' : 'btn-primary'} disabled:opacity-50 disabled:cursor-not-allowed`}>
+  return <button type="button" onClick={onClick} data-required-permission={requiredPermission} disabled={busy || disabled} className={`${secondary ? 'btn-soft' : 'btn-primary'} disabled:opacity-50 disabled:cursor-not-allowed`}>
     {busy ? <Loader2 size={15} className="animate-spin" /> : null}{children}
   </button>;
 }
 /** S3 is doctor-assigned: permissions are always verified by S3, never by this UI. */
 export function ClinicalWorkspacePage({ startTab = 'record' }: { startTab?: Tab }) {
+  const actionAccess = useActionAccess();
   const [date, setDate] = useState(vietnamToday);
   const [search, setSearch] = useState('');
   const [visitInput, setVisitInput] = useState('');
@@ -134,7 +136,7 @@ export function ClinicalWorkspacePage({ startTab = 'record' }: { startTab?: Tab 
           {record.error && <ErrorLine error={record.error} />}
           {!record.isLoading && !record.error && record.data === null && <Panel title="Mở phiếu khám">
             <div className="text-sm text-slate-600 mb-4">Lượt khám chưa có phiếu. S3 chỉ cho mở phiếu khi trạng thái lượt khám là <b>IN_EXAMINATION</b>.</div>
-            <BusyButton busy={busy} disabled={current.status !== 'IN_EXAMINATION'} onClick={() => void perform(() => clinicalApi.open(visitId, current.version), 'Mở phiếu khám thành công.')}><Plus size={16} />Mở phiếu khám S3</BusyButton>
+            <BusyButton busy={busy} disabled={(current.status !== 'IN_EXAMINATION') || !actionAccess.can("cln.record.open")} onClick={actionAccess.protect("cln.record.open", () => void perform(() => clinicalApi.open(visitId, current.version), 'Mở phiếu khám thành công.'))} requiredPermission={String(("cln.record.open"))}><Plus size={16} />Mở phiếu khám S3</BusyButton>
           </Panel>}
           {!!recordValue && <>
             <div className="flex gap-1.5 overflow-x-auto pb-2" role="tablist" aria-label="Các phân hệ lâm sàng">
@@ -161,6 +163,7 @@ type Perform = (work: () => Promise<unknown>, message: string) => Promise<boolea
 function RecordPanel({ visitId, visitVersion, record, canEdit, busy, perform }: {
   visitId: string; visitVersion: number; record: ClinicalRecord; canEdit: boolean; busy: boolean; perform: Perform;
 }) {
+  const actionAccess = useActionAccess();
   const [content, setContent] = useState<DraftContent>(EMPTY_DRAFT);
   const [readinessOpen, setReadinessOpen] = useState(false);
   const [checked, setChecked] = useState(false);
@@ -186,13 +189,13 @@ function RecordPanel({ visitId, visitVersion, record, canEdit, busy, perform }: 
     <Panel title="Bệnh án ngoại trú" icon={<FilePenLine size={18} />} action={<Badge>{canEdit ? 'Có thể chỉnh sửa' : 'Chỉ đọc'}</Badge>}>
       <div className="grid md:grid-cols-2 gap-4">
         {(Object.keys(labels) as (keyof DraftContent)[]).map(k => <Field key={k} label={labels[k]} required={k !== 'followUp'}>
-          <textarea className="textarea min-h-[110px]" maxLength={4000} disabled={!canEdit} value={content[k]} onChange={e => setContent(p => ({ ...p, [k]: e.target.value }))} placeholder={`Nhập ${labels[k].toLowerCase()}...`} />
+          <textarea className="textarea min-h-[110px]" maxLength={4000} disabled={(!canEdit) || !actionAccess.can("cln.record.update-draft")} value={content[k]} onChange={e => setContent(p => ({ ...p, [k]: e.target.value }))} placeholder={`Nhập ${labels[k].toLowerCase()}...`} />
         </Field>)}
       </div>
       <div className="flex justify-between gap-3 items-center flex-wrap border-t mt-5 pt-4">
         <span className="text-xs text-slate-500">{missing.length ? `Còn ${missing.length} trường trống (chỉ 5 trường đầu bắt buộc khi ký).` : 'Đã nhập đủ các trường.'}</span>
-        <div className="flex gap-2 flex-wrap"><BusyButton secondary disabled={!canEdit} busy={busy} onClick={save}>Lưu nháp</BusyButton>
-          <BusyButton disabled={!canEdit} busy={busy} onClick={() => { setChecked(false); setReadinessOpen(true); }}><LockKeyhole size={15} />Kiểm tra & ký phiếu</BusyButton></div>
+        <div className="flex gap-2 flex-wrap"><BusyButton secondary disabled={(!canEdit) || !actionAccess.can("cln.record.update-draft")} busy={busy} onClick={actionAccess.protect("cln.record.update-draft", save)} requiredPermission={String(("cln.record.update-draft"))}>Lưu nháp</BusyButton>
+          <BusyButton disabled={(!canEdit) || !actionAccess.can("cln.record.sign")} busy={busy} onClick={actionAccess.protect("cln.record.sign", () => { setChecked(false); setReadinessOpen(true); })} requiredPermission={String(("cln.record.sign"))}><LockKeyhole size={15} />Kiểm tra & ký phiếu</BusyButton></div>
       </div>
     </Panel>
     <Modal open={readinessOpen} title="Kiểm tra điều kiện ký phiếu S3" onClose={() => setReadinessOpen(false)} size="lg">
@@ -210,13 +213,14 @@ function RecordPanel({ visitId, visitVersion, record, canEdit, busy, perform }: 
         <label className="flex gap-2 items-start text-sm cursor-pointer"><input type="checkbox" checked={checked} onChange={e => setChecked(e.target.checked)} className="mt-1" />
           Tôi đã xem hồ sơ, chẩn đoán, toa thuốc, chỉ định và toàn bộ cảnh báo. Tôi xác nhận ký phiếu khám.</label>
         <div className="flex justify-end gap-2"><BusyButton secondary onClick={() => setReadinessOpen(false)}>Đóng</BusyButton>
-          <BusyButton busy={busy} disabled={!readiness.data.canSign || !checked} onClick={() => void sign()}><FileCheck2 size={15} />Ký phiếu</BusyButton></div>
+          <BusyButton busy={busy} disabled={(!readiness.data.canSign || !checked) || !actionAccess.can("cln.record.sign")} onClick={actionAccess.protect("cln.record.sign", () => void sign())} requiredPermission={String(("cln.record.sign"))}><FileCheck2 size={15} />Ký phiếu</BusyButton></div>
       </div>}
     </Modal>
   </>;
 }
 
 function DiagnosesPanel({ visitId, visitVersion, busy, perform }: { visitId: string; visitVersion: number; busy: boolean; perform: Perform }) {
+  const actionAccess = useActionAccess();
   const query = useQuery({ queryKey: ['s3', visitId, 'diagnoses'], queryFn: () => clinicalApi.diagnoses(visitId) });
   const [items, setItems] = useState<Diagnosis[]>([]);
   const [reason, setReason] = useState('Cập nhật chẩn đoán');
@@ -226,15 +230,15 @@ function DiagnosesPanel({ visitId, visitVersion, busy, perform }: { visitId: str
   return <Panel title="Chẩn đoán của lượt khám" icon={<ClipboardList size={18} />}>
     {query.isLoading && <EmptyLine>Đang tải chẩn đoán...</EmptyLine>}{query.error && <ErrorLine error={query.error} />}
     {query.data && <><div className="space-y-3">{items.map((d, idx) => <div className="grid md:grid-cols-[110px_120px_1fr_auto] gap-2 p-3 border rounded-xl" key={d.itemId}>
-      <select className="field" disabled={!query.data.canEdit} value={d.type} onChange={e => setItems(p => p.map(x => ({ ...x, type: x.itemId === d.itemId ? e.target.value as Diagnosis['type'] : e.target.value === 'PRIMARY' && x.type === 'PRIMARY' ? 'SECONDARY' : x.type })))}><option value="PRIMARY">Chính</option><option value="SECONDARY">Phụ</option></select>
-      <input className="field" disabled={!query.data.canEdit} value={d.code ?? ''} onChange={e => edit(d.itemId, { code: e.target.value || null })} placeholder="Mã ICD (nếu có)" aria-label={`Mã chẩn đoán ${idx + 1}`} />
-      <input className="field" maxLength={500} disabled={!query.data.canEdit} value={d.text} onChange={e => edit(d.itemId, { text: e.target.value })} placeholder="Nội dung chẩn đoán" aria-label={`Chẩn đoán ${idx + 1}`} />
-      <button title="Xóa chẩn đoán" disabled={!query.data.canEdit} onClick={() => setItems(p => p.filter(x => x.itemId !== d.itemId))} className="btn-ghost disabled:opacity-40"><Trash2 size={16} /></button>
+      <select className="field" disabled={(!query.data.canEdit) || !actionAccess.can("cln.diagnosis.write")} value={d.type} onChange={e => setItems(p => p.map(x => ({ ...x, type: x.itemId === d.itemId ? e.target.value as Diagnosis['type'] : e.target.value === 'PRIMARY' && x.type === 'PRIMARY' ? 'SECONDARY' : x.type })))}><option value="PRIMARY">Chính</option><option value="SECONDARY">Phụ</option></select>
+      <input className="field" disabled={(!query.data.canEdit) || !actionAccess.can("cln.diagnosis.write")} value={d.code ?? ''} onChange={e => edit(d.itemId, { code: e.target.value || null })} placeholder="Mã ICD (nếu có)" aria-label={`Mã chẩn đoán ${idx + 1}`} />
+      <input className="field" maxLength={500} disabled={(!query.data.canEdit) || !actionAccess.can("cln.diagnosis.write")} value={d.text} onChange={e => edit(d.itemId, { text: e.target.value })} placeholder="Nội dung chẩn đoán" aria-label={`Chẩn đoán ${idx + 1}`} />
+      <button title="Xóa chẩn đoán" disabled={(!query.data.canEdit) || !actionAccess.can("cln.diagnosis.write")} onClick={actionAccess.protect("cln.diagnosis.write", () => setItems(p => p.filter(x => x.itemId !== d.itemId)))} className="btn-ghost disabled:opacity-40" data-required-permission={String(("cln.diagnosis.write"))}><Trash2 size={16} /></button>
     </div>)}</div>
-      <div className="flex flex-wrap justify-between mt-4 gap-3"><BusyButton secondary disabled={!query.data.canEdit || items.length >= 50} onClick={add}><Plus size={15} />Thêm chẩn đoán</BusyButton>
+      <div className="flex flex-wrap justify-between mt-4 gap-3"><BusyButton secondary disabled={(!query.data.canEdit || items.length >= 50) || !actionAccess.can("cln.diagnosis.write")} onClick={actionAccess.protect("cln.diagnosis.write", add)} requiredPermission={String(("cln.diagnosis.write"))}><Plus size={15} />Thêm chẩn đoán</BusyButton>
         <Field label="Lý do cập nhật"><input className="field" maxLength={500} value={reason} onChange={e => setReason(e.target.value)} /></Field></div>
-      <div className="flex justify-end mt-4"><BusyButton busy={busy} disabled={!query.data.canEdit || !reason.trim() || items.some(x => !x.text.trim()) || (items.length > 0 && items.filter(x => x.type === 'PRIMARY').length !== 1)}
-        onClick={() => void perform(() => clinicalApi.saveDiagnoses(visitId, { expectedVersion: query.data!.recordVersion, expectedVisitVersion: visitVersion, diagnoses: items, reason }, newId()), 'Đã lưu chẩn đoán.')}>
+      <div className="flex justify-end mt-4"><BusyButton busy={busy} disabled={(!query.data.canEdit || !reason.trim() || items.some(x => !x.text.trim()) || (items.length > 0 && items.filter(x => x.type === 'PRIMARY').length !== 1)) || !actionAccess.can("cln.diagnosis.write")}
+        onClick={actionAccess.protect("cln.diagnosis.write", () => void perform(() => clinicalApi.saveDiagnoses(visitId, { expectedVersion: query.data!.recordVersion, expectedVisitVersion: visitVersion, diagnoses: items, reason }, newId()), 'Đã lưu chẩn đoán.'))} requiredPermission={String(("cln.diagnosis.write"))}>
         Lưu chẩn đoán</BusyButton></div>
     </>}
   </Panel>;
@@ -246,6 +250,7 @@ const measures: { type: ObservationType; label: string; unit: string }[] = [
   { type: 'RESPIRATORY_RATE', label: 'Nhịp thở', unit: '/min' }, { type: 'HEIGHT', label: 'Chiều cao', unit: 'cm' }, { type: 'WEIGHT', label: 'Cân nặng', unit: 'kg' },
 ];
 function ObservationsPanel({ visitId, busy, enabled, perform }: { visitId: string; visitVersion: number; busy: boolean; enabled: boolean; perform: Perform }) {
+  const actionAccess = useActionAccess();
   const [view, setView] = useState<'current' | 'history'>('current');
   const query = useQuery({ queryKey: ['s3', visitId, 'observations', view], queryFn: () => clinicalApi.observations(visitId, view) });
   const [selectedObs, setSelectedObs] = useState<Observation | null>(null);
@@ -291,7 +296,7 @@ function ObservationsPanel({ visitId, busy, enabled, perform }: { visitId: strin
           {measures.map(x => <option key={x.type} value={x.type}>{x.label} ({x.unit})</option>)}</select></Field>
         <Field label={type === 'BLOOD_PRESSURE' ? 'Tâm thu' : `Giá trị (${unit})`}><input type="number" step="any" className="field" value={a} onChange={e => setA(e.target.value)} /></Field>
         {type === 'BLOOD_PRESSURE' ? <Field label="Tâm trương"><input type="number" step="1" className="field" value={b} onChange={e => setB(e.target.value)} /></Field> : <div className="text-xs text-slate-500 pb-3">Thời gian đo: hiện tại (UTC)</div>}
-        <BusyButton busy={busy} disabled={!enabled || !query.data || !Number.isFinite(Number(a)) || !a.trim() || type === 'BLOOD_PRESSURE' && !b.trim()} onClick={() => void save()}><Plus size={15} />Ghi nhận</BusyButton>
+        <BusyButton busy={busy} disabled={(!enabled || !query.data || !Number.isFinite(Number(a)) || !a.trim() || type === 'BLOOD_PRESSURE' && !b.trim()) || !actionAccess.can("cln.observation.record")} onClick={actionAccess.protect("cln.observation.record", () => void save())} requiredPermission={String(("cln.observation.record"))}><Plus size={15} />Ghi nhận</BusyButton>
       </div><p className="text-xs text-slate-500 mt-3">Chỉ ghi sinh hiệu cho lượt đang khám. S3 kiểm tra đơn vị, giới hạn kỹ thuật và thời điểm đo.</p>
     </Panel>
     <Panel title={view === 'current' ? 'Sinh hiệu hiện tại' : 'Lịch sử sinh hiệu'} icon={<Activity size={18} />}
@@ -301,8 +306,8 @@ function ObservationsPanel({ visitId, busy, enabled, perform }: { visitId: strin
         <div className="text-xs text-slate-500">{measures.find(x => x.type === o.observationType)?.label ?? o.observationType}</div>
         <div className="text-lg font-bold mt-2">{'number' in o.value ? o.value.number : `${o.value.systolic}/${o.value.diastolic}`} <span className="text-xs font-normal">{o.value.unit}</span></div>
         <div className="text-[11px] text-slate-500 mt-2">{when(o.measuredAt)} · {o.status}</div>
-        {enabled && o.isCurrent && <div className="flex gap-2 mt-3"><button className="text-xs text-blue-600 underline" onClick={() => selectCorrection(o, 'corrections')}>Đính chính</button>
-          <button className="text-xs text-rose-600 underline" onClick={() => selectCorrection(o, 'void')}>Nhập nhầm</button></div>}
+        {enabled && o.isCurrent && <div className="flex gap-2 mt-3"><button className="text-xs text-blue-600 underline" onClick={actionAccess.protect("cln.observation.correct", () => selectCorrection(o, 'corrections'))} data-required-permission={String(("cln.observation.correct"))} disabled={!actionAccess.can("cln.observation.correct")}>Đính chính</button>
+          <button className="text-xs text-rose-600 underline" onClick={actionAccess.protect("cln.observation.void", () => selectCorrection(o, 'void'))} data-required-permission={String(("cln.observation.void"))} disabled={!actionAccess.can("cln.observation.void")}>Nhập nhầm</button></div>}
       </div>)}</div> : <EmptyLine>Chưa ghi nhận sinh hiệu cho lượt khám này.</EmptyLine>)}
     </Panel>
     <Modal open={!!selectedObs} title={obsAction === 'void' ? 'Đánh dấu sinh hiệu nhập nhầm' : 'Đính chính sinh hiệu'} onClose={() => setSelectedObs(null)}>
@@ -312,13 +317,14 @@ function ObservationsPanel({ visitId, busy, enabled, perform }: { visitId: strin
       </div>}
       <Field label="Lý do (tối thiểu 5 ký tự)" required><textarea className="textarea" maxLength={2000} value={correctionReason} onChange={e => setCorrectionReason(e.target.value)} /></Field>
       <div className="flex justify-end gap-2 mt-4"><BusyButton secondary onClick={() => setSelectedObs(null)}>Hủy</BusyButton>
-        <BusyButton busy={busy} disabled={correctionReason.trim().length < 5 || (obsAction === 'corrections' && (!correctionA.trim() || selectedObs?.observationType === 'BLOOD_PRESSURE' && !correctionB.trim()))}
-          onClick={() => void submitCorrection()}>Xác nhận</BusyButton></div>
+        <BusyButton busy={busy} disabled={(correctionReason.trim().length < 5 || (obsAction === 'corrections' && (!correctionA.trim() || selectedObs?.observationType === 'BLOOD_PRESSURE' && !correctionB.trim()))) || !actionAccess.can(obsAction === "corrections" ? "cln.observation.correct" : "cln.observation.void")}
+          onClick={actionAccess.protect(obsAction === "corrections" ? "cln.observation.correct" : "cln.observation.void", () => void submitCorrection())} requiredPermission={String((obsAction === "corrections" ? "cln.observation.correct" : "cln.observation.void"))}>Xác nhận</BusyButton></div>
     </Modal>
   </div>;
 }
 
 function AlertsPanel({ visitId, visitVersion, recordVersion, enabled, busy, perform }: { visitId: string; visitVersion: number; recordVersion: number; enabled: boolean; busy: boolean; perform: Perform }) {
+  const actionAccess = useActionAccess();
   const query = useQuery({ queryKey: ['s3', visitId, 'alerts'], queryFn: () => clinicalApi.alerts(visitId) });
   const [description, setDescription] = useState('');
   const [severity, setSeverity] = useState<'LOW' | 'MODERATE' | 'HIGH' | 'CRITICAL'>('MODERATE');
@@ -349,12 +355,12 @@ function AlertsPanel({ visitId, visitVersion, recordVersion, enabled, busy, perf
       {query.error && <ErrorLine error={query.error} />}{query.isLoading && <EmptyLine>Đang tải cảnh báo...</EmptyLine>}
       {query.data && (query.data.items.length ? <div className="space-y-3">{query.data.items.map(a => <div className="rounded-xl bg-rose-50 border border-rose-100 p-4 flex flex-wrap justify-between gap-3" key={a.id}>
         <div><div className="font-bold text-sm text-rose-700">{a.alertType} · {a.severity}</div><div className="text-sm mt-1">{a.description}</div><div className="text-xs text-slate-500 mt-2">Trạng thái: {a.status}</div></div>
-        <div className="flex gap-2 items-center">{(['verify', 'resolve'] as const).map(action => <BusyButton key={action} secondary busy={busy} disabled={!enabled || (action === 'verify' && a.status !== 'ACTIVE')}
-          onClick={() => { if (!window.confirm(action === 'resolve' ? 'Xác nhận đã giải quyết cảnh báo?' : 'Xác nhận đã kiểm tra cảnh báo?')) return;
-            void perform(() => clinicalApi.changeAlert(visitId, a.id, action, { expectedVersion: recordVersion, expectedVisitVersion: visitVersion, expectedAlertVersion: a.version, reason }, newId()), 'Đã cập nhật cảnh báo.'); }}>
+        <div className="flex gap-2 items-center">{(['verify', 'resolve'] as const).map(action => <BusyButton key={action} secondary busy={busy} disabled={(!enabled || (action === 'verify' && a.status !== 'ACTIVE')) || !actionAccess.can(action === "verify" ? "cln.alert.verify" : "cln.alert.resolve")}
+          onClick={actionAccess.protect(action === "verify" ? "cln.alert.verify" : "cln.alert.resolve", () => { if (!window.confirm(action === 'resolve' ? 'Xác nhận đã giải quyết cảnh báo?' : 'Xác nhận đã kiểm tra cảnh báo?')) return;
+            void perform(() => clinicalApi.changeAlert(visitId, a.id, action, { expectedVersion: recordVersion, expectedVisitVersion: visitVersion, expectedAlertVersion: a.version, reason }, newId()), 'Đã cập nhật cảnh báo.'); })} requiredPermission={String((action === "verify" ? "cln.alert.verify" : "cln.alert.resolve"))}>
           {action === 'verify' ? 'Xác minh' : 'Đã giải quyết'}</BusyButton>)}
-          <BusyButton secondary disabled={!enabled || busy} onClick={() => beginEdit(a, 'update')}>Sửa</BusyButton>
-          <BusyButton secondary disabled={!enabled || busy} onClick={() => beginEdit(a, 'void')}>Nhập nhầm</BusyButton></div>
+          <BusyButton secondary disabled={(!enabled || busy) || !actionAccess.can("cln.alert.update")} onClick={actionAccess.protect("cln.alert.update", () => beginEdit(a, 'update'))} requiredPermission={String(("cln.alert.update"))}>Sửa</BusyButton>
+          <BusyButton secondary disabled={(!enabled || busy) || !actionAccess.can("cln.alert.void")} onClick={actionAccess.protect("cln.alert.void", () => beginEdit(a, 'void'))} requiredPermission={String(("cln.alert.void"))}>Nhập nhầm</BusyButton></div>
       </div>)}</div> : <EmptyLine>Không có cảnh báo đang hoạt động.</EmptyLine>)}
     </Panel>
     <Panel title="Thêm cảnh báo" icon={<ShieldAlert size={18} />}>
@@ -364,9 +370,9 @@ function AlertsPanel({ visitId, visitVersion, recordVersion, enabled, busy, perf
           {(['LOW', 'MODERATE', 'HIGH', 'CRITICAL'] as const).map(x => <option key={x}>{x}</option>)}</select></Field></div>
       <Field label="Nội dung cảnh báo"><textarea className="textarea" maxLength={2000} value={description} onChange={e => setDescription(e.target.value)} /></Field>
       <div className="flex justify-between items-end flex-wrap gap-3 mt-3"><Field label="Lý do xác minh / giải quyết (5–2000 ký tự)"><input className="field" value={reason} maxLength={2000} onChange={e => setReason(e.target.value)} /></Field>
-      <BusyButton busy={busy} disabled={!enabled || !description.trim() || !query.data} onClick={() => void (async () => { const ok = await perform(() => clinicalApi.addAlert(visitId, {
+      <BusyButton busy={busy} disabled={(!enabled || !description.trim() || !query.data) || !actionAccess.can("cln.alert.create")} onClick={actionAccess.protect("cln.alert.create", () => void (async () => { const ok = await perform(() => clinicalApi.addAlert(visitId, {
         expectedVersion: recordVersion, expectedVisitVersion: visitVersion, alertType: type, code: null, description, severity,
-      }, newId()), 'Đã tạo cảnh báo.'); if (ok) setDescription(''); })()}><Plus size={15} />Lưu cảnh báo</BusyButton></div>
+      }, newId()), 'Đã tạo cảnh báo.'); if (ok) setDescription(''); })())} requiredPermission={String(("cln.alert.create"))}><Plus size={15} />Lưu cảnh báo</BusyButton></div>
     </Panel>
     <Modal open={!!editAlert} title={alertAction === 'update' ? 'Chỉnh sửa cảnh báo' : 'Đánh dấu cảnh báo nhập nhầm'} onClose={() => setEditAlert(null)}>
       {alertAction === 'update' && <div className="space-y-3 mb-3">
@@ -378,8 +384,8 @@ function AlertsPanel({ visitId, visitVersion, recordVersion, enabled, busy, perf
       </div>}
       <Field label="Lý do (tối thiểu 5 ký tự)" required><textarea className="textarea" maxLength={2000} value={editReason} onChange={e => setEditReason(e.target.value)} /></Field>
       <div className="flex justify-end gap-2 mt-4"><BusyButton secondary onClick={() => setEditAlert(null)}>Hủy</BusyButton>
-        <BusyButton busy={busy} disabled={!enabled || editReason.trim().length < 5 || (alertAction === 'update' && !editDescription.trim())}
-          onClick={() => void submitEdit()}>Lưu thay đổi</BusyButton></div>
+        <BusyButton busy={busy} disabled={(!enabled || editReason.trim().length < 5 || (alertAction === 'update' && !editDescription.trim())) || !actionAccess.can(alertAction === "update" ? "cln.alert.update" : "cln.alert.void")}
+          onClick={actionAccess.protect(alertAction === "update" ? "cln.alert.update" : "cln.alert.void", () => void submitEdit())} requiredPermission={String((alertAction === "update" ? "cln.alert.update" : "cln.alert.void"))}>Lưu thay đổi</BusyButton></div>
     </Modal>
   </div>;
 }
@@ -389,6 +395,7 @@ const emptyPrescription = (drugId: string): PrescriptionItem => ({
   prescribedQuantity: '5', instruction: 'Dùng theo hướng dẫn bác sĩ',
 });
 function PrescriptionsPanel({ visitId, busy, perform }: { visitId: string; busy: boolean; perform: Perform }) {
+  const actionAccess = useActionAccess();
   const draft = useQuery({ queryKey: ['s3', visitId, 'prescriptionDraft'], queryFn: () => clinicalApi.prescriptionDraft(visitId) });
   const list = useQuery({ queryKey: ['s3', visitId, 'prescriptions'], queryFn: () => clinicalApi.prescriptions(visitId) });
   const [term, setTerm] = useState('');
@@ -437,8 +444,8 @@ function PrescriptionsPanel({ visitId, busy, perform }: { visitId: string; busy:
           <Field label="Lý do tạo/cập nhật toa"><input className="field" value={reason} maxLength={1000} onChange={e => setReason(e.target.value)} /></Field></div>
         <div className="mb-4 max-h-40 overflow-y-auto space-y-1 rounded-xl border border-slate-200 p-2" aria-label="Kết quả tìm thuốc">
           {drugs.isLoading && <div className="text-xs p-2">Đang tìm thuốc...</div>}{drugs.error && <ErrorLine error={drugs.error} />}
-          {drugs.data?.items.map(drug => <button key={drug.id} type="button" disabled={!draft.data.canEdit || items.some(x => x.drugId === drug.id)}
-            onClick={() => append(drug)} className="w-full text-left p-2 rounded-lg hover:bg-blue-50 disabled:opacity-40 flex gap-3 justify-between items-center text-xs">
+          {drugs.data?.items.map(drug => <button key={drug.id} type="button" disabled={(!draft.data.canEdit || items.some(x => x.drugId === drug.id)) || !actionAccess.can("cln.prescription.write-draft")}
+            onClick={actionAccess.protect("cln.prescription.write-draft", () => append(drug))} className="w-full text-left p-2 rounded-lg hover:bg-blue-50 disabled:opacity-40 flex gap-3 justify-between items-center text-xs" data-required-permission={String(("cln.prescription.write-draft"))}>
             <span><b>{drug.displayName}</b> – {drug.strength} ({drug.drugCode})</span><Plus size={14} /></button>)}
           {drugs.data?.items.length === 0 && <div className="text-xs text-slate-500 p-2">Không tìm thấy thuốc phù hợp.</div>}
         </div>
@@ -447,20 +454,20 @@ function PrescriptionsPanel({ visitId, busy, perform }: { visitId: string; busy:
           const drug = drugs.data?.items.find(x => x.id === it.drugId) ?? draft.data?.prescription?.items.find(x => x.drugId === it.drugId)?.drugSnapshot;
           return <div className="rounded-xl border border-blue-100 p-4 bg-blue-50/30" key={it.itemId}>
             <div className="flex justify-between gap-3 items-center mb-3"><div className="font-bold text-sm">{i + 1}. {drug?.displayName ?? `Mã thuốc: ${it.drugId}`}</div>
-              <button className="btn-ghost" disabled={!draft.data.canEdit} onClick={() => setItems(p => p.filter(x => x.itemId !== it.itemId))} aria-label="Loại thuốc"><Trash2 size={16} /></button></div>
+              <button className="btn-ghost" disabled={(!draft.data.canEdit) || !actionAccess.can("cln.prescription.write-draft")} onClick={actionAccess.protect("cln.prescription.write-draft", () => setItems(p => p.filter(x => x.itemId !== it.itemId)))} aria-label="Loại thuốc" data-required-permission={String(("cln.prescription.write-draft"))}><Trash2 size={16} /></button></div>
             <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              <Field label="Liều"><input className="field" disabled={!draft.data.canEdit} value={it.dose} onChange={e => edit(it.itemId, { dose: e.target.value })} placeholder="1" /></Field>
-              <Field label="Tần suất"><input className="field" disabled={!draft.data.canEdit} value={it.frequency} onChange={e => edit(it.itemId, { frequency: e.target.value })} placeholder="Mỗi ngày" /></Field>
-              <Field label="Số ngày"><input type="number" min={1} max={365} className="field" disabled={!draft.data.canEdit} value={it.durationDays} onChange={e => edit(it.itemId, { durationDays: Number(e.target.value) })} /></Field>
-              <Field label="Tổng số lượng"><input className="field" disabled={!draft.data.canEdit} value={it.prescribedQuantity} onChange={e => edit(it.itemId, { prescribedQuantity: e.target.value })} /></Field>
-              <div className="sm:col-span-2"><Field label="Giờ uống (HH:mm, cách nhau dấu phẩy)"><input className="field" disabled={!draft.data.canEdit} value={it.timesOfDay.join(', ')}
+              <Field label="Liều"><input className="field" disabled={(!draft.data.canEdit) || !actionAccess.can("cln.prescription.write-draft")} value={it.dose} onChange={e => edit(it.itemId, { dose: e.target.value })} placeholder="1" /></Field>
+              <Field label="Tần suất"><input className="field" disabled={(!draft.data.canEdit) || !actionAccess.can("cln.prescription.write-draft")} value={it.frequency} onChange={e => edit(it.itemId, { frequency: e.target.value })} placeholder="Mỗi ngày" /></Field>
+              <Field label="Số ngày"><input type="number" min={1} max={365} className="field" disabled={(!draft.data.canEdit) || !actionAccess.can("cln.prescription.write-draft")} value={it.durationDays} onChange={e => edit(it.itemId, { durationDays: Number(e.target.value) })} /></Field>
+              <Field label="Tổng số lượng"><input className="field" disabled={(!draft.data.canEdit) || !actionAccess.can("cln.prescription.write-draft")} value={it.prescribedQuantity} onChange={e => edit(it.itemId, { prescribedQuantity: e.target.value })} /></Field>
+              <div className="sm:col-span-2"><Field label="Giờ uống (HH:mm, cách nhau dấu phẩy)"><input className="field" disabled={(!draft.data.canEdit) || !actionAccess.can("cln.prescription.write-draft")} value={it.timesOfDay.join(', ')}
                 onChange={e => edit(it.itemId, { timesOfDay: e.target.value.split(',').map(x => x.trim()).filter(Boolean) })} placeholder="08:00, 20:00" /></Field></div>
-              <div className="sm:col-span-2"><Field label="Hướng dẫn sử dụng"><input className="field" disabled={!draft.data.canEdit} value={it.instruction} onChange={e => edit(it.itemId, { instruction: e.target.value })} /></Field></div>
+              <div className="sm:col-span-2"><Field label="Hướng dẫn sử dụng"><input className="field" disabled={(!draft.data.canEdit) || !actionAccess.can("cln.prescription.write-draft")} value={it.instruction} onChange={e => edit(it.itemId, { instruction: e.target.value })} /></Field></div>
             </div>
           </div>;
         })}</div>
         <div className="flex flex-wrap justify-between items-center gap-3 mt-4"><span className="text-xs text-slate-500">{items.length} thuốc · {draft.data.prescription ? `Phiên bản toa ${draft.data.prescription.version}` : 'Toa mới'}</span>
-          <BusyButton busy={busy} disabled={!draft.data.canEdit || !reason.trim() || (items.length === 0 && !draft.data.prescription)} onClick={() => void save()}>Lưu toa nháp</BusyButton></div>
+          <BusyButton busy={busy} disabled={(!draft.data.canEdit || !reason.trim() || (items.length === 0 && !draft.data.prescription)) || !actionAccess.can("cln.prescription.write-draft")} onClick={actionAccess.protect("cln.prescription.write-draft", () => void save())} requiredPermission={String(("cln.prescription.write-draft"))}>Lưu toa nháp</BusyButton></div>
       </>}
     </Panel>
     <Panel title="Danh sách toa thuốc đã lập" icon={<FileCheck2 size={18} />}>
@@ -468,13 +475,13 @@ function PrescriptionsPanel({ visitId, busy, perform }: { visitId: string; busy:
       {list.data && (list.data.prescriptions.length ? <div className="space-y-2">{list.data.prescriptions.map(rx => <div className="flex flex-wrap items-center justify-between gap-3 border rounded-xl p-3" key={rx.id}>
         <div><b className="text-sm">{rx.prescriptionNo}</b><div className="text-xs text-slate-500 mt-1">{rx.items.length} thuốc · phiên bản {rx.version}</div></div>
         <div className="flex flex-wrap gap-2 items-center"><Badge>{rx.status}</Badge>{rx.demoOnly && <Badge tone="orange">DEMO</Badge>}
-          {rx.status === 'DRAFT' && <BusyButton secondary disabled={busy} onClick={() => { setConfirmed(false); setSignRxId(rx.id); }}>Kiểm tra & ký toa</BusyButton>}
-          {rx.status === 'SIGNED' && <BusyButton secondary onClick={() => { setRevokeReason(''); setRevokeConfirmed(false); setRevokeId(rx.id); }}>Thu hồi toa</BusyButton>}
-          {rx.status === 'REVOKED' && <BusyButton secondary onClick={() => {
+          {rx.status === 'DRAFT' && <BusyButton secondary disabled={(busy) || !actionAccess.can("cln.prescription.sign")} onClick={actionAccess.protect("cln.prescription.sign", () => { setConfirmed(false); setSignRxId(rx.id); })} requiredPermission={String(("cln.prescription.sign"))}>Kiểm tra & ký toa</BusyButton>}
+          {rx.status === 'SIGNED' && <BusyButton secondary onClick={actionAccess.protect("cln.prescription.revoke", () => { setRevokeReason(''); setRevokeConfirmed(false); setRevokeId(rx.id); })} requiredPermission={String(("cln.prescription.revoke"))} disabled={!actionAccess.can("cln.prescription.revoke")}>Thu hồi toa</BusyButton>}
+          {rx.status === 'REVOKED' && <BusyButton secondary onClick={actionAccess.protect("cln.prescription.replace", () => {
             setReplaceReason('Thay thế toa đã thu hồi'); setReplaceConfirmed(false); setReplaceId(rx.id);
             setReplaceItems(rx.items.map(it => ({ itemId: newId(), drugId: it.drugId, dose: it.dose, frequency: it.frequency,
               timesOfDay: [...it.timesOfDay], durationDays: it.durationDays, prescribedQuantity: it.prescribedQuantity, instruction: it.instruction })));
-          }}>Lập toa thay thế</BusyButton>}
+          })} requiredPermission={String(("cln.prescription.replace"))} disabled={!actionAccess.can("cln.prescription.replace")}>Lập toa thay thế</BusyButton>}
           {rx.status === 'SIGNED' && <BusyButton secondary onClick={() => void (async () => {
             try { await clinicalApi.downloadPrescription(visitId, rx.id); } catch (e) { alert(clinicalError(e)); }
           })()}><Printer size={15} />Tải bản in</BusyButton>}
@@ -489,14 +496,14 @@ function PrescriptionsPanel({ visitId, busy, perform }: { visitId: string; busy:
         <Field label="Lý do thu hồi" required><textarea className="textarea" maxLength={1000} value={revokeReason} onChange={e => setRevokeReason(e.target.value)} /></Field>
         <label className="flex gap-2 items-center text-sm"><input type="checkbox" checked={revokeConfirmed} onChange={e => setRevokeConfirmed(e.target.checked)} />Tôi xác nhận thu hồi toa thuốc.</label>
         <div className="flex justify-end gap-2"><BusyButton secondary onClick={() => setRevokeId('')}>Hủy</BusyButton>
-          <BusyButton busy={busy} disabled={!revokeReady.data.canRevoke || !revokeReason.trim() || !revokeConfirmed} onClick={() => void (async () => {
+          <BusyButton busy={busy} disabled={(!revokeReady.data.canRevoke || !revokeReason.trim() || !revokeConfirmed) || !actionAccess.can("cln.prescription.revoke")} onClick={actionAccess.protect("cln.prescription.revoke", () => void (async () => {
             const ready = revokeReady.data;
             if (!ready) return;
             if (await perform(() => clinicalApi.revokePrescription(visitId, revokeId, {
               expectedRecordVersion: ready.recordVersion, expectedVisitVersion: ready.visitVersion,
               expectedPrescriptionVersion: ready.prescriptionVersion, reason: revokeReason, confirmed: true,
             }, newId()), 'Đã thu hồi toa thuốc.')) setRevokeId('');
-          })()}>Xác nhận thu hồi</BusyButton></div>
+          })())} requiredPermission={String(("cln.prescription.revoke"))}>Xác nhận thu hồi</BusyButton></div>
       </div>}
     </Modal>
     <Modal open={!!replaceId} title="Lập toa thuốc thay thế" onClose={() => setReplaceId('')} size="xl">
@@ -518,8 +525,8 @@ function PrescriptionsPanel({ visitId, busy, perform }: { visitId: string; busy:
         <Field label="Lý do thay thế" required><textarea className="textarea" value={replaceReason} onChange={e => setReplaceReason(e.target.value)} maxLength={1000} /></Field>
         <label className="flex gap-2 items-center text-sm"><input type="checkbox" checked={replaceConfirmed} onChange={e => setReplaceConfirmed(e.target.checked)} />Đã kiểm tra nội dung toa thay thế.</label>
         <div className="flex justify-end gap-2"><BusyButton secondary onClick={() => setReplaceId('')}>Hủy</BusyButton>
-          <BusyButton busy={busy} disabled={!replaceReady.data.canReplace || replaceItems.length === 0 || !replaceReason.trim() || !replaceConfirmed}
-            onClick={() => void (async () => {
+          <BusyButton busy={busy} disabled={(!replaceReady.data.canReplace || replaceItems.length === 0 || !replaceReason.trim() || !replaceConfirmed) || !actionAccess.can("cln.prescription.replace")}
+            onClick={actionAccess.protect("cln.prescription.replace", () => void (async () => {
               const ready = replaceReady.data;
               if (!ready) return;
               if (await perform(() => clinicalApi.replacePrescription(visitId, replaceId, {
@@ -527,7 +534,7 @@ function PrescriptionsPanel({ visitId, busy, perform }: { visitId: string; busy:
                 expectedPrescriptionVersion: ready.sourcePrescriptionVersion,
                 items: replaceItems, reason: replaceReason, confirmed: true,
               }, newId()), 'Đã tạo toa thay thế ở trạng thái nháp.')) setReplaceId('');
-            })()}>Tạo toa thay thế</BusyButton></div>
+            })())} requiredPermission={String(("cln.prescription.replace"))}>Tạo toa thay thế</BusyButton></div>
       </div>}
     </Modal>
     <Modal open={!!signRxId} title="Xác nhận ký toa thuốc" onClose={() => setSignRxId('')} size="lg">
@@ -542,20 +549,21 @@ function PrescriptionsPanel({ visitId, busy, perform }: { visitId: string; busy:
         {readiness.data.alertReview.activeAlerts.map(a => <div className="p-2 bg-rose-50 text-rose-700 text-xs rounded" key={a.id}>{a.description} – {a.severity}</div>)}
         <label className="flex gap-2 text-sm"><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />Tôi đã kiểm tra toa, liều lượng và cảnh báo. Đồng ý ký.</label>
         <div className="flex justify-end gap-2"><BusyButton secondary onClick={() => setSignRxId('')}>Hủy</BusyButton>
-          <BusyButton disabled={!confirmed || !readiness.data.canSign} busy={busy} onClick={() => void (async () => {
+          <BusyButton disabled={(!confirmed || !readiness.data.canSign) || !actionAccess.can("cln.prescription.sign")} busy={busy} onClick={actionAccess.protect("cln.prescription.sign", () => void (async () => {
             const ready = readiness.data;
             if (await perform(() => clinicalApi.signPrescription(visitId, signRxId, {
               expectedRecordVersion: ready.recordVersion, expectedVisitVersion: ready.visitVersion,
               expectedPrescriptionVersion: ready.prescriptionVersion,
               expectedAlertRevision: ready.alertReview.revision, confirmed: true,
             }, newId()), 'Đã ký toa thuốc.')) setSignRxId('');
-          })()}><CheckCircle2 size={15} />Ký toa thuốc</BusyButton></div>
+          })())} requiredPermission={String(("cln.prescription.sign"))}><CheckCircle2 size={15} />Ký toa thuốc</BusyButton></div>
       </div>}
     </Modal>
   </div>;
 }
 
 function DiagnosticsPanel({ visitId, busy, perform }: { visitId: string; busy: boolean; perform: Perform }) {
+  const actionAccess = useActionAccess();
   const draft = useQuery({ queryKey: ['s3', visitId, 'diagnosticDraft'], queryFn: () => clinicalApi.diagnosticDraft(visitId) });
   const orders = useQuery({ queryKey: ['s3', visitId, 'diagnosticOrders'], queryFn: () => clinicalApi.diagnosticOrders(visitId) });
   const [term, setTerm] = useState('');
@@ -600,8 +608,8 @@ function DiagnosticsPanel({ visitId, busy, perform }: { visitId: string; busy: b
           <Field label="Lý do chỉ định"><input className="field" maxLength={1000} value={reason} onChange={e => setReason(e.target.value)} /></Field></div>
         <div className="max-h-44 overflow-y-auto rounded-xl border p-2 mb-4 space-y-1">
           {services.error && <ErrorLine error={services.error} />}{services.isLoading && <div className="text-xs p-2">Đang tìm dịch vụ...</div>}
-          {services.data?.items.map(service => <button key={service.id} type="button" disabled={!draft.data.canEdit || items.some(x => x.serviceId === service.id)}
-            onClick={() => add(service)} className="text-xs p-2 w-full hover:bg-blue-50 rounded-lg flex justify-between gap-2 text-left disabled:opacity-40">
+          {services.data?.items.map(service => <button key={service.id} type="button" disabled={(!draft.data.canEdit || items.some(x => x.serviceId === service.id)) || !actionAccess.can("cln.diagnostic.write-draft")}
+            onClick={actionAccess.protect("cln.diagnostic.write-draft", () => add(service))} className="text-xs p-2 w-full hover:bg-blue-50 rounded-lg flex justify-between gap-2 text-left disabled:opacity-40" data-required-permission={String(("cln.diagnostic.write-draft"))}>
             <span><b>{service.name}</b> · {service.serviceType} · {service.serviceCode}</span><Plus size={14} /></button>)}
           {services.data?.items.length === 0 && <div className="text-xs text-slate-500 p-2">Không có dịch vụ CLS phù hợp.</div>}
         </div>
@@ -610,18 +618,18 @@ function DiagnosticsPanel({ visitId, busy, perform }: { visitId: string; busy: b
           const service = services.data?.items.find(x => x.id === it.serviceId) ?? draft.data?.draft?.items.find(x => x.serviceId === it.serviceId)?.serviceSnapshot;
           return <div className="p-4 border rounded-xl" key={it.itemId}>
             <div className="flex justify-between items-center gap-2 mb-3"><b className="text-sm">{i + 1}. {service?.name ?? it.serviceId}</b>
-              <button className="btn-ghost" disabled={!draft.data.canEdit} onClick={() => setItems(p => p.filter(x => x.itemId !== it.itemId))}><Trash2 size={16} /></button></div>
-            <div className="grid sm:grid-cols-[150px_1fr] gap-3"><Field label="Mức độ ưu tiên"><select className="field" disabled={!draft.data.canEdit} value={it.priority}
+              <button className="btn-ghost" disabled={(!draft.data.canEdit) || !actionAccess.can("cln.diagnostic.write-draft")} onClick={actionAccess.protect("cln.diagnostic.write-draft", () => setItems(p => p.filter(x => x.itemId !== it.itemId)))} data-required-permission={String(("cln.diagnostic.write-draft"))}><Trash2 size={16} /></button></div>
+            <div className="grid sm:grid-cols-[150px_1fr] gap-3"><Field label="Mức độ ưu tiên"><select className="field" disabled={(!draft.data.canEdit) || !actionAccess.can("cln.diagnostic.write-draft")} value={it.priority}
               onChange={e => setItems(p => p.map(x => x.itemId === it.itemId ? { ...x, priority: e.target.value as DiagnosticItem['priority'] } : x))}>
               <option value="ROUTINE">Thường</option><option value="URGENT">Khẩn</option></select></Field>
-              <Field label="Lý do lâm sàng"><input className="field" maxLength={1000} disabled={!draft.data.canEdit} value={it.clinicalIndication}
+              <Field label="Lý do lâm sàng"><input className="field" maxLength={1000} disabled={(!draft.data.canEdit) || !actionAccess.can("cln.diagnostic.write-draft")} value={it.clinicalIndication}
                 onChange={e => setItems(p => p.map(x => x.itemId === it.itemId ? { ...x, clinicalIndication: e.target.value } : x))} /></Field></div>
           </div>;
         })}</div>
         <div className="flex justify-between flex-wrap gap-3 mt-4 items-center"><span className="text-xs text-slate-500">{items.length} dịch vụ · Phải lưu nháp trước khi phát hành</span>
-          <div className="flex gap-2"><BusyButton secondary disabled={!draft.data.canEdit || !reason.trim() || (items.length === 0 && !draft.data.draft)} busy={busy} onClick={save}>Lưu chỉ định nháp</BusyButton>
-            <BusyButton busy={busy} disabled={!draft.data.canEdit || !draft.data.draft || draft.data.draft.items.length === 0}
-              onClick={() => setConfirmIssue(true)}>Phát hành chỉ định <ArrowRight size={15} /></BusyButton></div></div>
+          <div className="flex gap-2"><BusyButton secondary disabled={(!draft.data.canEdit || !reason.trim() || (items.length === 0 && !draft.data.draft)) || !actionAccess.can("cln.diagnostic.write-draft")} busy={busy} onClick={actionAccess.protect("cln.diagnostic.write-draft", save)} requiredPermission={String(("cln.diagnostic.write-draft"))}>Lưu chỉ định nháp</BusyButton>
+            <BusyButton busy={busy} disabled={(!draft.data.canEdit || !draft.data.draft || draft.data.draft.items.length === 0) || !actionAccess.can("cln.diagnostic.issue")}
+              onClick={actionAccess.protect("cln.diagnostic.issue", () => setConfirmIssue(true))} requiredPermission={String(("cln.diagnostic.issue"))}>Phát hành chỉ định <ArrowRight size={15} /></BusyButton></div></div>
       </>}
     </Panel>
     <Panel title="Các chỉ định đã phát hành" icon={<CheckCircle2 size={18} />}>
@@ -635,12 +643,13 @@ function DiagnosticsPanel({ visitId, busy, perform }: { visitId: string; busy: b
       <div className="space-y-4"><div className="bg-amber-50 text-amber-800 p-3 rounded-xl text-sm">Sau khi phát hành, S3 tạo chỉ định và sự kiện Outbox. Hãy chắc chắn đã lưu nội dung nháp mới nhất.</div>
         <p className="text-sm">Số dịch vụ trong nháp đã lưu: <b>{draft.data?.draft?.items.length ?? 0}</b></p>
         <div className="flex justify-end gap-2"><BusyButton secondary onClick={() => setConfirmIssue(false)}>Hủy</BusyButton>
-          <BusyButton busy={busy} onClick={() => void issue()}>Xác nhận phát hành</BusyButton></div></div>
+          <BusyButton busy={busy} onClick={actionAccess.protect("cln.diagnostic.issue", () => void issue())} requiredPermission={String(("cln.diagnostic.issue"))} disabled={!actionAccess.can("cln.diagnostic.issue")}>Xác nhận phát hành</BusyButton></div></div>
     </Modal>
   </div>;
 }
 
 function HistoryPanel({ visitId, busy, perform }: { visitId: string; busy: boolean; perform: Perform }) {
+  const actionAccess = useActionAccess();
   const query = useQuery({ queryKey: ['s3', visitId, 'history'], queryFn: () => clinicalApi.history(visitId) });
   const signed = useQuery({ queryKey: ['s3', visitId, 'signed'], queryFn: () => clinicalApi.signed(visitId), retry: false });
   const versions = useQuery({ queryKey: ['s3', visitId, 'versions'], queryFn: () => clinicalApi.versions(visitId), retry: false });
@@ -678,7 +687,7 @@ function HistoryPanel({ visitId, busy, perform }: { visitId: string; busy: boole
       </>}
     </Panel>
     {versions.data && <Panel title="Các phiên bản đã ký và đính chính" icon={<FileCheck2 size={18} />}
-      action={<BusyButton secondary onClick={() => { setConfirmAmend(false); setAmendOpen(true); }}>Tạo bản đính chính</BusyButton>}>
+      action={<BusyButton secondary onClick={actionAccess.protect("cln.record.amend", () => { setConfirmAmend(false); setAmendOpen(true); })} requiredPermission={String(("cln.record.amend"))} disabled={!actionAccess.can("cln.record.amend")}>Tạo bản đính chính</BusyButton>}>
       <div className="space-y-2">{versions.data.items.map(x => <div key={x.signedVersionId} className="border rounded-xl p-3 text-sm flex justify-between items-center gap-3">
         <div><b>Phiên bản {x.versionNumber}</b><div className="text-xs text-slate-500 mt-1">{when(x.signedAt)} {x.amendmentReason ? `· ${x.amendmentReason}` : ''}</div></div>
         {x.signedVersionId === versions.data?.latestSignedVersionId && <Badge tone="green">Hiện tại</Badge>}
@@ -693,14 +702,14 @@ function HistoryPanel({ visitId, busy, perform }: { visitId: string; busy: boole
         <select className="field" value={d.type} onChange={e => setAmendedDiagnoses(p => p.map(x => ({ ...x, type: x.itemId === d.itemId ? e.target.value as Diagnosis['type'] : (e.target.value === 'PRIMARY' && x.type === 'PRIMARY' ? 'SECONDARY' : x.type) })))}><option value="PRIMARY">Chính</option><option value="SECONDARY">Phụ</option></select>
         <input aria-label="Mã chẩn đoán" className="field" value={d.code ?? ''} onChange={e => setAmendedDiagnoses(p => p.map(x => x.itemId === d.itemId ? { ...x, code: e.target.value || null } : x))} />
         <input aria-label="Nội dung chẩn đoán" className="field" maxLength={500} value={d.text} onChange={e => setAmendedDiagnoses(p => p.map(x => x.itemId === d.itemId ? { ...x, text: e.target.value } : x))} />
-        <button className="btn-ghost" onClick={() => setAmendedDiagnoses(p => p.filter(x => x.itemId !== d.itemId))}><Trash2 size={15} /></button>
+        <button className="btn-ghost" onClick={actionAccess.protect("cln.record.amend", () => setAmendedDiagnoses(p => p.filter(x => x.itemId !== d.itemId)))} data-required-permission={String(("cln.record.amend"))} disabled={!actionAccess.can("cln.record.amend")}><Trash2 size={15} /></button>
       </div>)}
-      <button className="btn-soft mt-1" onClick={() => setAmendedDiagnoses(p => [...p, { itemId: newId(), code: null, text: '', type: p.some(x => x.type === 'PRIMARY') ? 'SECONDARY' : 'PRIMARY' }])}>
+      <button className="btn-soft mt-1" onClick={actionAccess.protect("cln.record.amend", () => setAmendedDiagnoses(p => [...p, { itemId: newId(), code: null, text: '', type: p.some(x => x.type === 'PRIMARY') ? 'SECONDARY' : 'PRIMARY' }]))} data-required-permission={String(("cln.record.amend"))} disabled={!actionAccess.can("cln.record.amend")}>
         <Plus size={15} />Thêm chẩn đoán</button>
       <div className="mt-4"><Field label="Lý do đính chính (tối thiểu 3 ký tự)" required><textarea className="textarea" maxLength={2000} value={amendReason} onChange={e => setAmendReason(e.target.value)} /></Field></div>
       <label className="flex gap-2 text-sm mt-4"><input type="checkbox" checked={confirmAmend} onChange={e => setConfirmAmend(e.target.checked)} />Tôi đã kiểm tra và xác nhận ký bản đính chính.</label>
       <div className="flex justify-end gap-2 mt-4"><BusyButton secondary onClick={() => setAmendOpen(false)}>Hủy</BusyButton>
-        <BusyButton busy={busy} disabled={!versions.data || !amendmentValid || !confirmAmend} onClick={() => void saveAmendment()}>Ký bản đính chính</BusyButton></div>
+        <BusyButton busy={busy} disabled={(!versions.data || !amendmentValid || !confirmAmend) || !actionAccess.can("cln.record.amend")} onClick={actionAccess.protect("cln.record.amend", () => void saveAmendment())} requiredPermission={String(("cln.record.amend"))}>Ký bản đính chính</BusyButton></div>
     </Modal>
     <Panel title="Lịch sử phiếu khám của bệnh nhân" icon={<BookOpen size={18} />}>
       {query.isLoading && <EmptyLine>Đang tải lịch sử bệnh án...</EmptyLine>}{query.error && <ErrorLine error={query.error} />}

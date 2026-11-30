@@ -1,3 +1,4 @@
+import { useActionAccess } from '../lib/action-access';
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Activity, CheckCircle2, ClipboardList, HeartPulse, RefreshCw, Search, ShieldAlert } from 'lucide-react';
@@ -8,6 +9,7 @@ const oid=/^[0-9a-f]{24}$/i;
 function todayVN(){const date=new Date();return new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Ho_Chi_Minh',year:'numeric',month:'2-digit',day:'2-digit'}).format(date);}
 const readable=(s:string|null|undefined)=>s?new Date(s).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}):'—';
 export function NursingPage(){
+  const actionAccess = useActionAccess();
   const qc=useQueryClient();
   const [date,setDate]=useState(todayVN);
   const [search,setSearch]=useState('');
@@ -27,9 +29,9 @@ export function NursingPage(){
   const patch=(part:Partial<NursingContent>)=>{setContent(prev=>({...prev,...part}));setDirty(true);};
   const vital=(key:VitalKey,raw:string)=>{const v=raw.trim()===''?null:Number(raw);patch({vitals:{...content.vitals,[key]:v},measuredAt:v===null&&Object.entries(content.vitals).every(([k,n])=>k===key||n===null)?null:new Date().toISOString()});};
   const completed=intake.data?.intake?.status==='COMPLETED';
-  const canWrite=!!intake.data&&!completed&&intake.data.visit.status==='WAITING';
+  const canWrite=actionAccess.can("cln.nursing.write")&&!!intake.data&&!completed&&intake.data.visit.status==='WAITING';
   const save=async(state:'IN_PROGRESS'|'COMPLETED')=>{
-    if(!canWrite||busy)return;
+    if(!actionAccess.canNow("cln.nursing.write")||!canWrite||busy)return;
     setError('');setMessage('');setBusy(true);
     try{await nursingApi.save(visitId,intake.data?.intake?.version??0,state,content,crypto.randomUUID());await qc.invalidateQueries({queryKey:['nursing',visitId,'intake']});
       setMessage(state==='COMPLETED'?'Đã hoàn tất tiếp nhận điều dưỡng. Bác sĩ có thể xem kết quả.':'Đã lưu thông tin tiếp nhận điều dưỡng.');}
@@ -75,8 +77,8 @@ export function NursingPage(){
           {error&&<div role="alert" className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-sm text-rose-700">{error}</div>}
           {message&&<div role="status" className="rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-sm text-emerald-700">{message}</div>}
           <div className="flex justify-end gap-2 flex-wrap">
-            <button type="button" className="btn-soft" disabled={!canWrite||!dirty||busy} onClick={()=>void save('IN_PROGRESS')}>{busy?'Đang lưu...':'Lưu bản nháp'}</button>
-            <button type="button" className="btn-primary" disabled={!canWrite||busy} onClick={()=>{if(window.confirm('Xác nhận hoàn tất? Phiếu sẽ bị khóa sau thao tác này.'))void save('COMPLETED');}}><CheckCircle2 size={16}/>Hoàn tất tiếp nhận</button>
+            <button type="button" className="btn-soft" disabled={(!canWrite||!dirty||busy) || !actionAccess.can("cln.nursing.write")} onClick={actionAccess.protect("cln.nursing.write", ()=>void save('IN_PROGRESS'))} data-required-permission={String(("cln.nursing.write"))}>{busy?'Đang lưu...':'Lưu bản nháp'}</button>
+            <button type="button" className="btn-primary" disabled={(!canWrite||busy) || !actionAccess.can("cln.nursing.write")} onClick={actionAccess.protect("cln.nursing.write", ()=>{if(window.confirm('Xác nhận hoàn tất? Phiếu sẽ bị khóa sau thao tác này.'))void save('COMPLETED');})} data-required-permission={String(("cln.nursing.write"))}><CheckCircle2 size={16}/>Hoàn tất tiếp nhận</button>
           </div>
         </>}
       </div>
