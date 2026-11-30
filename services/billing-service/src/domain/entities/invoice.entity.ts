@@ -17,11 +17,12 @@ export interface Invoice extends RecordBase {
     status: 'DRAFT' | 'ISSUED' | 'PARTIALLY_PAID' | 'PAID' | 'CANCELLED';
     issuedAt: string | null;
     issuedBy: string | null;
+    drugCancellationRequested?: boolean;
 }
 export class InvoiceEntity {
     static recalculate(i: Invoice): Invoice {
         check(i.items.length > 0 && i.items.length <= 500 && new Set(i.items.map(x => x.chargeId)).size === i.items.length, 'INVALID_INVOICE_ITEMS');
-        if(i.items.some(x=>x.sourceType==='DRUG'))check(i.items.every(x=>x.sourceType==='DRUG'&&x.sourceId===i.items[0]!.sourceId)&&i.discountTotal===0&&i.adjustmentTotal===0&&i.refundedAmount===0,'DRUG_INVOICE_LOCKED','Hóa đơn thuốc riêng; chưa hỗ trợ giảm giá, điều chỉnh, hoàn tiền');
+        if(i.items.some(x=>x.sourceType==='DRUG'))check(i.items.every(x=>x.sourceType==='DRUG'&&x.sourceId===i.items[0]!.sourceId)&&i.discountTotal===0&&i.adjustmentTotal===0&&(i.refundedAmount===0||i.drugCancellationRequested===true),'DRUG_INVOICE_LOCKED','Hóa đơn thuốc riêng; chưa hỗ trợ giảm giá, điều chỉnh, hoàn tiền');
         const grossTotal = Money.sum(i.items.map(x => x.amount)).value;
         const netTotal = Money.sum([grossTotal, -Money.of(i.discountTotal).value, Money.of(i.adjustmentTotal, true).value], true).value;
         check(netTotal >= 0 && i.refundedAmount >= 0 && i.collectedAmount >= i.refundedAmount, 'INVALID_INVOICE_TOTAL');
@@ -34,9 +35,9 @@ export class InvoiceEntity {
         return { ...i, grossTotal, netTotal, balanceDue, status };
     }
     static assertVersion(i: Invoice, version: number): void { check(i.version === version, 'VERSION_CONFLICT', 'Hóa đơn đã thay đổi, tải lại'); }
-    static assertCollectible(i: Invoice, amount: number): void { check(['ISSUED', 'PARTIALLY_PAID'].includes(i.status) && Money.of(amount).value > 0 && amount <= i.balanceDue, 'PAYMENT_EXCEEDS_BALANCE', 'Không thể thu vượt số còn phải thu'); }
+    static assertCollectible(i: Invoice, amount: number): void { check(i.drugCancellationRequested!==true && ['ISSUED', 'PARTIALLY_PAID'].includes(i.status) && Money.of(amount).value > 0 && amount <= i.balanceDue, 'PAYMENT_EXCEEDS_BALANCE', 'Không thể thu vượt số còn phải thu'); }
     static pay(i: Invoice, amount: number): Invoice { this.assertCollectible(i, amount); return this.recalculate({ ...i, collectedAmount: Money.sum([i.collectedAmount, amount]).value }); }
     static assertAdjustable(i: Invoice): void { check(!i.items.some(x=>x.sourceType==='DRUG'),'DRUG_INVOICE_LOCKED','Chưa hỗ trợ giảm giá/điều chỉnh thuốc'); check(['DRAFT', 'ISSUED', 'PARTIALLY_PAID'].includes(i.status), 'INVOICE_NOT_ADJUSTABLE'); }
-    static assertRefundable(i: Invoice): void { check(!i.items.some(x=>x.sourceType==='DRUG'),'DRUG_REFUND_UNSUPPORTED','Chưa có giao thức bù trừ thuốc'); check(['ISSUED', 'PARTIALLY_PAID', 'PAID'].includes(i.status), 'INVOICE_NOT_REFUNDABLE'); check(!i.items.some(x => x.sourceType === 'DIAGNOSTIC') || i.status !== 'PAID', 'DIAGNOSTIC_SETTLEMENT_LOCKED', 'Chưa có giao thức thu hồi quyền CLS; không hoàn hóa đơn CLS đã tất toán'); }
+    static assertRefundable(i: Invoice): void { check(!i.items.some(x=>x.sourceType==='DRUG')||i.drugCancellationRequested===true,'DRUG_REFUND_UNSUPPORTED','Chưa có giao thức bù trừ thuốc'); check(['ISSUED', 'PARTIALLY_PAID', 'PAID'].includes(i.status), 'INVOICE_NOT_REFUNDABLE'); check(!i.items.some(x => x.sourceType === 'DIAGNOSTIC') || i.status !== 'PAID', 'DIAGNOSTIC_SETTLEMENT_LOCKED', 'Chưa có giao thức thu hồi quyền CLS; không hoàn hóa đơn CLS đã tất toán'); }
     static refund(i: Invoice, amount: number): Invoice { this.assertRefundable(i); check(Money.of(amount).value > 0, 'INVALID_REFUND'); return this.recalculate({ ...i, refundedAmount: Money.sum([i.refundedAmount, amount]).value }); }
 }

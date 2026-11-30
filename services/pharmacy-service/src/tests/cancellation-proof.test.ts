@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {cancellationProof} from '../domain/cancellation-proof.js';
+import {saleLine,type BillingQuote} from '../domain/sale-quote.js';
+const id='0123456789abcdef01234567',invoice='aaaaaaaaaaaaaaaaaaaaaaaa';
+const q:BillingQuote={facilityId:id,reservationId:id,patientId:id,visitId:id,actorAccountId:id,items:[saleLine(id,'Fixture','unit','1.250',2000)]};
+const proof={contractVersion:1,facilityId:id,reservationId:id,invoiceId:invoice,amount:2500,netCollected:0,state:'CANCELLED'};
+test('PHA-U41 cancellation proof requires zero collected',()=>{assert.deepEqual(cancellationProof(proof,q,invoice),{state:'CANCELLED',netCollected:0,invoiceId:invoice});assert.throws(()=>cancellationProof({...proof,netCollected:1},q,invoice));});
+test('PHA-U42 pending refund is not cancellation',()=>assert.equal(cancellationProof({...proof,state:'WAITING_REFUND',netCollected:2500},q,invoice).state,'WAITING_REFUND'));
+test('PHA-U43 invalid binding rejected',()=>{for(const patch of [{facilityId:invoice},{reservationId:invoice},{invoiceId:id},{amount:2501},{contractVersion:2}])assert.throws(()=>cancellationProof({...proof,...patch},q,invoice));});
+test('PHA-U45 cancellation proof binds previously unknown invoice to quote',()=>{assert.equal(cancellationProof(proof,q).invoiceId,invoice);assert.throws(()=>cancellationProof({...proof,invoiceId:'bad'},q));});
+test('PHA-U44 invalid net or state rejected',()=>{for(const patch of [{netCollected:-1},{netCollected:2501},{netCollected:1.1},{state:'PAID'},{paid:true}])assert.throws(()=>cancellationProof({...proof,...patch},q,invoice));});
