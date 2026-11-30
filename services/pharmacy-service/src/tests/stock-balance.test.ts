@@ -1,0 +1,16 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {changeStock,reconcileStock,MAX_STOCK} from '../domain/stock-balance.js';
+const initial={onHand:10000n,reserved:3000n};
+test('PHA-BAL-01 issue only unreserved stock',()=>assert.deepEqual(changeStock(initial,'ISSUE',7000n),{ok:true,balance:{onHand:3000n,reserved:3000n}}));
+test('PHA-BAL-02 issue cannot consume reserved',()=>assert.deepEqual(changeStock(initial,'ISSUE',7001n),{ok:false,code:'INSUFFICIENT_AVAILABLE_STOCK'}));
+test('PHA-BAL-03 reserve does not change physical stock',()=>assert.deepEqual(changeStock(initial,'RESERVE',2000n),{ok:true,balance:{onHand:10000n,reserved:5000n}}));
+test('PHA-BAL-04 reserve fails if available insufficient',()=>assert.equal(changeStock(initial,'RESERVE',7001n).ok,false));
+test('PHA-BAL-05 release does not change physical stock',()=>assert.deepEqual(changeStock(initial,'RELEASE',3000n),{ok:true,balance:{onHand:10000n,reserved:0n}}));
+test('PHA-BAL-06 release cannot exceed reserved',()=>assert.equal(changeStock(initial,'RELEASE',3001n).ok,false));
+test('PHA-BAL-07 dispense consumes physical and reserved equally',()=>assert.deepEqual(changeStock(initial,'DISPENSE',2000n),{ok:true,balance:{onHand:8000n,reserved:1000n}}));
+test('PHA-BAL-08 dispense cannot exceed reserved',()=>assert.equal(changeStock(initial,'DISPENSE',3001n).ok,false));
+test('PHA-BAL-09 inconsistent stock fails closed',()=>{for(const b of [{onHand:1n,reserved:2n},{onHand:-1n,reserved:0n},{onHand:MAX_STOCK+1n,reserved:0n}])assert.equal(changeStock(b,'ISSUE',1n).ok,false);});
+test('PHA-BAL-10 reject invalid amounts',()=>{for(const amount of [0n,-1n,MAX_STOCK+1n])assert.equal(changeStock(initial,'ISSUE',amount).ok,false);});
+test('PHA-BAL-11 reconcile matches physical stock, not available stock',()=>{assert.deepEqual(reconcileStock(initial,10000n),{consistent:true,difference:0n});assert.deepEqual(reconcileStock(initial,7000n),{consistent:false,difference:3000n});});
+test('PHA-BAL-12 exact lifecycle and no stock created on release',()=>{let b={onHand:1000n,reserved:0n};for(const [op,q] of [['RESERVE',333n],['DISPENSE',111n],['RELEASE',222n]] as const){const r=changeStock(b,op,q);assert.equal(r.ok,true);if(r.ok)b=r.balance;}assert.deepEqual(b,{onHand:889n,reserved:0n});});
