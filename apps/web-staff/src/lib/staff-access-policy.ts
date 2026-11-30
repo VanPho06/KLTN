@@ -24,6 +24,7 @@ const requirements: Readonly<Record<string, readonly string[]>> = {
 };
 export const settingsPaths = ['/settings','/settings/departments','/settings/specialties','/settings/rooms','/settings/services'];
 export function canOpenStaffPath(path: string, permissions: readonly string[]): boolean {
+  if (path === '/payments') return ['bil.invoice.read','bil.charge.read','bil.price.read'].some(code => permissions.includes(code));
   const required = Object.hasOwn(requirements, path) ? requirements[path] : undefined;
   return required !== undefined && required.every(code => permissions.includes(code));
 }
