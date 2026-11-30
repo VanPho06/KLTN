@@ -27,7 +27,7 @@ import {
 import {
   MongoDiagnosticStaffDirectory
 } from '../infrastructure/database/mongoose/repositories/mongo-diagnostic-staff-directory.js';
-import { S4_PERMISSIONS } from '../domain/authorization/permission-registry.js';
+import { S4_PERMISSIONS, S5_PERMISSION_CODES } from '../domain/authorization/permission-registry.js';
 export async function registerAuthRoutes(app: Express): Promise<void> {
   // Hàm này cũng nạp cấu hình .env qua auth-config.
   const container = createIdentityContainer();
@@ -43,6 +43,12 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
   };
 
   const s4Key = process.env.IAM_S4_SHARED_KEY ?? '';
+  // Optional during legacy regression; enabled only by explicit S5 key.
+  const s5Key = process.env.IAM_S5_SHARED_KEY?.trim();
+  if (s5Key) {
+    if ([process.env.IAM_S2_SHARED_KEY,process.env.IAM_S3_SHARED_KEY,s4Key,process.env.IAM_S6_SHARED_KEY].some(k=>k?.toLowerCase()===s5Key.toLowerCase())) throw new Error('IAM_S5_SHARED_KEY must be distinct');
+    app.use('/internal/s5/pharmacy', createS2CatalogAuthorizationRouter(s4Dependencies,s5Key,S5_PERMISSION_CODES));
+  }
 
   app.use(
     '/internal/s4/catalog',

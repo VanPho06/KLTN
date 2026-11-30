@@ -55,6 +55,8 @@ export const env = {
     'DIAGNOSTICS_SERVICE_URL'
   ),
 
+  pharmacyServiceUrl: process.env.PHARMACY_SERVICE_URL?.trim() ? readHttpOrigin('PHARMACY_SERVICE_URL') : null,
+
   billingServiceUrl: readHttpOrigin(
     'BILLING_SERVICE_URL'
   ),

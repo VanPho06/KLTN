@@ -1,3 +1,4 @@
+import {HttpS5PrescribingDrugCatalog} from '../infrastructure/catalog/http-s5-prescribing-drug-catalog.js';
 import { DiagnosticIssueUseCases } from '../application/usecases/diagnostic-issue.use-cases.js';
 import { MongoDiagnosticIssueRepository } from '../infrastructure/database/mongoose/mongo-diagnostic-issue.repository.js';
 import { DiagnosticDraftUseCases } from '../application/usecases/diagnostic-draft.use-cases.js';
@@ -43,6 +44,8 @@ export function createClinicalContainer(config: ClinicalConfig) {
   const records = new MongoClinicalRecordRepository(mongoose.connection);
   const signing = new MongoClinicalSigningRepository(mongoose.connection);
   const prescriptionReader = new MongoPrescriptionSigningRepository(mongoose.connection);
+  if (config.drugCatalogMode==='s5' && !config.s5DrugCatalog) throw new Error('S5 catalog config missing');
+  const drugCatalog = config.drugCatalogMode==='s5' ? new HttpS5PrescribingDrugCatalog(config.s5DrugCatalog!) : config.drugCatalogMode==='demo' ? new DemoPrescribingDrugCatalog() : new DisabledPrescribingDrugCatalog();
   return {
      journeyPlan: new JourneyClinicalPlanUseCases(
       contexts,
@@ -66,9 +69,7 @@ export function createClinicalContainer(config: ClinicalConfig) {
     prescriptionReplacement: new PrescriptionReplacementUseCases(
       contexts,
       new MongoPrescriptionReplacementRepository(mongoose.connection),
-      config.drugCatalogMode === 'demo'
-        ? new DemoPrescribingDrugCatalog()
-        : new DisabledPrescribingDrugCatalog(),
+      drugCatalog,
     ),
     prescriptionRevocation: new PrescriptionRevocationUseCases(
       contexts,
@@ -77,16 +78,12 @@ export function createClinicalContainer(config: ClinicalConfig) {
     prescriptionSigning: new PrescriptionSigningUseCases(
       contexts,
       prescriptionReader,
-      config.drugCatalogMode === 'demo'
-        ? new DemoPrescribingDrugCatalog()
-        : new DisabledPrescribingDrugCatalog(),
+      drugCatalog,
     ),
     prescriptions: new PrescriptionDraftUseCases(
       contexts,
       new MongoPrescriptionDraftRepository(mongoose.connection),
-      config.drugCatalogMode === 'demo'
-        ? new DemoPrescribingDrugCatalog()
-        : new DisabledPrescribingDrugCatalog(),
+      drugCatalog,
     ),
     amendments: new ClinicalAmendmentUseCases(
       contexts,

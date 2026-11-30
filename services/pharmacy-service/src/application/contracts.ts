@@ -1,0 +1,4 @@
+export const permissions=['pha.catalog.read','pha.catalog.manage','pha.inventory.read','pha.inventory.manage','pha.receipt.manage','pha.receipt.post','pha.cost.read'] as const;
+export type Permission=typeof permissions[number];
+export type Actor={facilityId:string;accountId:string;staffId:string};
+export interface Authorization {authorize(token:string,permission:Permission):Promise<Actor>}

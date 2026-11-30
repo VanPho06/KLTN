@@ -251,6 +251,7 @@ export function createApp() {
 
   app.use(diagnosticsProxy);
   app.use(billingProxy);
+  if (env.pharmacyServiceUrl) app.use(createServiceProxy(env.pharmacyServiceUrl,'/pharmacy','PHARMACY')); 
   app.use((_req, res) => {
     res.status(404).json({
       error: {

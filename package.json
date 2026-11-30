@@ -7,7 +7,7 @@
     "test": "echo \"Error: no test specified\" && exit 1",
     "infra:up": "docker compose up -d --wait --wait-timeout 90 mongo rabbitmq",
     "build:packages": "pnpm --filter \"./packages/*\" run build",
-    "dev:apps": "pnpm -r --parallel --filter @shms/api-gateway --filter @shms/identity-patient-service --filter @shms/access-service --filter @shms/clinical-service --filter @shms/diagnostics-service --filter @shms/billing-service run dev",
+    "dev:apps": "pnpm -r --parallel --filter @shms/api-gateway --filter @shms/identity-patient-service --filter @shms/access-service --filter @shms/clinical-service --filter @shms/diagnostics-service --filter @shms/billing-service --filter @shms/pharmacy-service run dev",
     "dev:frontend": "pnpm --filter @shms/web-staff run dev",
     "workers:s2": "concurrently -k -n CLINICAL-INBOX,JOURNEY-INBOX \"pnpm --filter @shms/access-service run worker:clinical-inbox\" \"pnpm --filter @shms/access-service run worker:journey-inbox\"",
     "workers:s3": "concurrently -k -n CLINICAL-OUTBOX,DIAGNOSTIC-OUTBOX,RESULT-INBOX,JOURNEY-OUTBOX \"pnpm --filter @shms/clinical-service run outbox:worker\" \"pnpm --filter @shms/clinical-service run worker:diagnostic-outbox\" \"pnpm --filter @shms/clinical-service run worker:diagnostic-result-inbox\" \"pnpm --filter @shms/clinical-service run worker:journey-outbox\"",
@@ -16,6 +16,7 @@
     "dev:workers": "concurrently -k -n S2,S3,S4,S6 \"pnpm run workers:s2\" \"pnpm run workers:s3\" \"pnpm run workers:s4\" \"pnpm run workers:s6\"",
     "dev:all": "concurrently -k -n FRONTEND,BACKEND,WORKERS \"pnpm run dev:frontend\" \"pnpm run dev:apps\" \"pnpm run dev:workers\"",
     "dev": "pnpm run infra:up && pnpm run build:packages && pnpm run dev:all"
+    
   },
   "keywords": [],
   "author": "",
