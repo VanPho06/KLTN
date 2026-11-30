@@ -1,3 +1,4 @@
+import { DoctorResultsPanel } from '../components/DiagnosticComponents';
 import { useActionAccess } from '../lib/action-access';
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -151,7 +152,7 @@ export function ClinicalWorkspacePage({ startTab = 'record' }: { startTab?: Tab 
             {tab === 'vitals' && <ObservationsPanel visitId={visitId} visitVersion={current.version} busy={busy} enabled={current.status === 'IN_EXAMINATION'} perform={perform} />}
             {tab === 'alerts' && <AlertsPanel visitId={visitId} visitVersion={current.version} recordVersion={recordValue.version} enabled={current.status === 'IN_EXAMINATION'} busy={busy} perform={perform} />}
             {tab === 'prescriptions' && <PrescriptionsPanel visitId={visitId} busy={busy} perform={perform} />}
-            {tab === 'diagnostics' && <DiagnosticsPanel visitId={visitId} busy={busy} perform={perform} />}
+            {tab === 'diagnostics' && <><DiagnosticsPanel visitId={visitId} busy={busy} perform={perform} /><DoctorResultsPanel key={visitId} visitId={visitId} /></>}
             {tab === 'history' && <HistoryPanel visitId={visitId} busy={busy} perform={perform} />}
           </>}
         </>}

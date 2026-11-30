@@ -35,7 +35,7 @@ export function useStaffAccess() {
   });
   const ready = accountId !== null && query.isSuccess && query.data.accountId === accountId;
   const permissions = ready && query.data ? query.data.permissions : [];
-  return { ready, loading: accountId !== null && query.isPending, failed: query.isError,
+  return { ready, staffId: ready ? query.data?.staffId ?? null : null, loading: accountId !== null && query.isPending, failed: query.isError,
     permissions, can: (permission: string) => ready && permissions.includes(permission),
     canOpen: (path: string) => ready && canOpenStaffPath(path, permissions),
     reload: () => query.refetch() };

@@ -120,7 +120,7 @@ export async function doctorRead(a: Actor, visitId: string) {
         return []; const rows = await col('diagnostic_results').find({ ...scope(a), orderId: { $in: orderIds }, status: { $in: ['RELEASED', 'AMENDED'] } }).toArray(); const output: unknown[] = []; for (const r of rows) {
             const v = await col('result_versions').findOne({ _id: r.latestVersionId, facilityId: N(a.facilityId) });
             if (v)
-                output.push({ resultId: hex(r._id), taskId: hex(r.taskId), orderId: hex(r.orderId), status: r.status, criticalFlag: r.criticalFlag, doctorAcknowledgedAt: r.doctorAcknowledgedAt, versionNumber: v.versionNumber, resultVersion: r.version, content: v.content, releasedAt: v.releasedAt });
+                output.push({ resultId: hex(r._id), taskId: hex(r.taskId), orderId: hex(r.orderId), status: r.status, criticalFlag: r.criticalFlag, doctorAcknowledgedAt: r.doctorAcknowledgedAt, versionNumber: v.versionNumber, resultVersion: r.version, content: v.content, attachmentIds: (v.attachmentIds ?? []).map(hex), releasedAt: v.releasedAt });
         } return output;
 }
 export async function acknowledge(a: Actor, id: string, version: number) {
