@@ -13,6 +13,9 @@ export function createApp(auth:Authorization,svc:MongoPharmacy,clinicalKey:strin
  route('post','/receipts','pha.receipt.manage',(a,q)=>svc.createReceipt(a,q.body));route('post','/receipts/:id/update','pha.receipt.manage',(a,q)=>svc.updateReceipt(a,q.params.id,q.body));route('post','/lots/:id/status','pha.inventory.manage',(a,q)=>svc.lotStatus(a,q.params.id,q.body));route('post','/receipts/:id/cancel','pha.receipt.manage',(a,q)=>svc.cancelReceipt(a,q.params.id,q.body));route('post','/receipts/:id/post','pha.receipt.post',(a,q)=>svc.postReceipt(a,q.params.id,q.body)); route('post','/inventory/issues','pha.inventory.manage',(a,q)=>svc.issueStock(a,q.body));
  route('get','/lots/:id/reconciliation','pha.inventory.read',(a,q)=>svc.reconcileLot(a,q.params.id));
  route('post','/inventory/fefo-preview','pha.inventory.read',(a,q)=>svc.preview(a,q.body));
+ route('get','/prescription-queue','pha.reservation.read',(a,q)=>svc.prescriptionQueue(a,q.query,proofReader));
+ route('get','/inventory/low-stock','pha.inventory.read',(a,q)=>svc.lowStock(a,q.query));
+ route('post','/reservations/:id/dispense-part','pha.dispense.manage',(a,q)=>svc.dispensePart(a,q.params.id,q.body,bridge));
  route('get','/reservations','pha.reservation.read',(a,q)=>svc.list(a,'prescription_reservations',q.query));
  route('get','/reservations/:id','pha.reservation.read',(a,q)=>svc.detail(a,'prescription_reservations',q.params.id));
  route('post','/reservations','pha.reservation.manage',(a,q)=>svc.reservePrescription(a,q.body,proofReader));
