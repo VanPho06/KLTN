@@ -1,0 +1,28 @@
+import {json,type Express} from 'express';
+import {timingSafeEqual} from 'node:crypto';
+import mongoose,{Types} from 'mongoose';
+import {hashSignedPrescription} from '../../infrastructure/database/mongoose/prescription-signature-data.js';
+import {PrescriptionModel,type PrescriptionDocument} from '../../infrastructure/database/mongoose/models/prescription.model.js';
+// Separate durable fence; never mutate the signed prescription or its hash.
+export function registerS5DispenseLock(app:Express,secret:string){
+ app.post(['/internal/s5/dispense-lock','/internal/s5/dispense-complete'],json({limit:'4kb',strict:true}),async(q,r)=>{
+  const key=q.get('x-shms-service-key')??'';
+  if(!/^[a-f0-9]{64}$/i.test(key)||!timingSafeEqual(Buffer.from(key,'hex'),Buffer.from(secret,'hex'))){r.status(401).json({error:{code:'INTERNAL_CALLER_UNAUTHORIZED'}});return;}
+  const b=q.body;if(!q.is('application/json')||!b||typeof b!=='object'||Array.isArray(b)||Object.keys(b).length!==4||![b.facilityId,b.prescriptionId,b.reservationId].every(v=>typeof v==='string'&&/^[a-f0-9]{24}$/.test(v))||typeof b.contentHash!=='string'||!/^[a-f0-9]{64}$/.test(b.contentHash)){r.status(400).json({error:{code:'INVALID_BODY'}});return;}
+  const db=mongoose.connection.db;if(!db||db.databaseName!=='shms_clinical'){r.status(503).json({error:{code:'CLINICAL_UNAVAILABLE'}});return;}
+  try{const result=await mongoose.connection.transaction(async session=>{
+   const _id=new Types.ObjectId(b.prescriptionId),facilityId=new Types.ObjectId(b.facilityId),reservationId=new Types.ObjectId(b.reservationId),complete=q.path.endsWith('dispense-complete');
+   const p=await db.collection<PrescriptionDocument>('prescriptions').findOne({_id,facilityId},{session});
+   if(!p||p.status!=='SIGNED'||p.demoOnly!==false||!p.signature||p.signature.contentHash!==b.contentHash||hashSignedPrescription(p)!==b.contentHash||!p.items.length||p.items.some(i=>i.drugSnapshot.catalogSource!=='S5'))return null;
+   await new PrescriptionModel(p).validate();
+   const locks=db.collection('prescription_pharmacy_fences');
+   const guard=await locks.findOneAndUpdate({_id},{$setOnInsert:{facilityId},$inc:{fence:1}},{session,upsert:true,returnDocument:'after'});
+   if(!guard||!guard.facilityId.equals(facilityId)||guard.reservationId&&!guard.reservationId.equals(reservationId)||guard.contentHash&&guard.contentHash!==b.contentHash||complete&&!guard.reservationId)return null;
+   const status=complete||guard.status==='DISPENSED'?'DISPENSED':'LOCKED';
+   await locks.updateOne({_id},{$set:{reservationId,contentHash:b.contentHash,status,updatedAt:new Date()}},{session});
+   return {reservationId:b.reservationId,contentHash:b.contentHash,status};
+  },{readConcern:{level:'snapshot'},writeConcern:{w:'majority'},readPreference:'primary'});
+  if(!result){r.status(409).json({error:{code:'PRESCRIPTION_LOCK_CONFLICT'}});return;}r.json({data:result});
+  }catch{r.status(503).json({error:{code:'PRESCRIPTION_LOCK_UNAVAILABLE'}});}
+ });
+}

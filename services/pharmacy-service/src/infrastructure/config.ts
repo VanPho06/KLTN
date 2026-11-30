@@ -8,5 +8,8 @@ export function loadConfig(env:NodeJS.ProcessEnv=process.env){
  check(Boolean(proofKey)===Boolean(proofUrl),'INCOMPLETE_S3_PROOF_CONFIG');
  let proofOrigin:string|undefined;
  if(proofKey&&proofUrl){check(/^[a-f0-9]{64}$/i.test(proofKey)&&![iamKey,clinicalKey].some(k=>k.toLowerCase()===proofKey.toLowerCase()),'INVALID_S3_PROOF_KEY');const u=new URL(proofUrl);check(!u.username&&!u.password&&u.pathname==='/'&&!u.search&&!u.hash&&(u.protocol==='https:'||u.protocol==='http:'&&env.NODE_ENV!=='production'&&['127.0.0.1','localhost','[::1]'].includes(u.hostname)),'INVALID_S3_PROOF_URL');proofOrigin=u.origin;}
- return{port,uri,iam:iam.origin,iamKey,clinicalKey,proofKey,proofOrigin};
+ const billingKey=env.PHARMACY_S6_SHARED_KEY?.trim(),billingUrl=env.S6_BILLING_BASE_URL?.trim();let billingOrigin:string|undefined;
+ check(Boolean(billingKey)===Boolean(billingUrl),'INCOMPLETE_S6_CONFIG');
+ if(billingKey&&billingUrl){check(env.NODE_ENV!=='production'&&proofKey&&proofOrigin&&/^[a-f0-9]{64}$/i.test(billingKey)&&![iamKey,clinicalKey,proofKey].some(k=>k.toLowerCase()===billingKey.toLowerCase()),'INVALID_S6_PILOT_CONFIG');const u=new URL(billingUrl);check(!u.username&&!u.password&&u.pathname==='/'&&!u.search&&!u.hash&&['https:','http:'].includes(u.protocol)&&(u.protocol==='https:'||['127.0.0.1','localhost','[::1]'].includes(u.hostname)),'INVALID_S6_URL');billingOrigin=u.origin;}
+ return{port,uri,iam:iam.origin,iamKey,clinicalKey,proofKey,proofOrigin,billingKey,billingOrigin};
 }

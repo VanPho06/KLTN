@@ -1,4 +1,6 @@
 import express, { type Request, type ErrorRequestHandler } from 'express';
+import {registerS5DrugInvoice} from './s5-drug-invoice.routes.js';
+import type {BillingStore,ClockIds} from '../../application/ports/store.port.js';
 import type { Actor, Permission } from '../../application/dto/contracts.js';
 import type { AuthorizationPort } from '../../application/ports/directory.port.js';
 import type { PricingUseCases } from '../../application/usecases/pricing.use-cases.js';
@@ -20,6 +22,7 @@ export interface Dependencies {
     refunds: RefundUseCases;
     read: ReadUseCases;
     integration: IntegrationUseCase;
+    drugBilling?: {store:BillingStore;clock:ClockIds;key:string};
 }
 export function createApp(c: Dependencies) {
     const app = express();
@@ -63,6 +66,7 @@ export function createApp(c: Dependencies) {
     route('post', '/integration/inbox/:id/retry', 'bil.integration.manage', (a, t, q) => c.charges.retry(a, q.params.id));
     route('get', '/integration/outbox', 'bil.integration.manage', (a, t, q) => c.read.list(a, 'outbox_events', q.query));
     route('post', '/integration/outbox/:id/retry', 'bil.integration.manage', (a, t, q) => c.integration.retryOutbox(a, q.params.id));
+    if(c.drugBilling)registerS5DrugInvoice(app,c.drugBilling.store,c.drugBilling.clock,c.drugBilling.key);
     app.use((_q, r) => r.status(404).json({ error: { code: 'ROUTE_NOT_FOUND' } }));
     const errors: ErrorRequestHandler = (e: unknown, _q, r, _next) => { if (e instanceof BillingError) {
         r.status(e.status).json({ error: { code: e.code, message: e.message } });

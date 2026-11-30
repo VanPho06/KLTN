@@ -1,0 +1,10 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {saleLine,quoteTotal,invoiceProof} from '../domain/sale-quote.js';
+const id='0123456789abcdef01234567',other='1123456789abcdef01234567';
+const l=saleLine(id,'Fixture','unit','1.250',1001),q={facilityId:id,reservationId:id,patientId:id,visitId:id,actorAccountId:id,items:[l]};
+const proof={contractVersion:1,facilityId:id,reservationId:id,patientId:id,visitId:id,invoiceId:other,status:'PAID',amount:1251,balanceDue:0};
+test('exact half-up VND fractional base units',()=>{assert.equal(l.amount,1251);assert.equal(quoteTotal([l]),1251);});
+test('invalid and zero price rejected',()=>{for(const p of [0,-1,1.5,'1'])assert.throws(()=>saleLine(id,'Fixture','unit','1',p));});
+test('duplicate drug line rejected',()=>assert.throws(()=>quoteTotal([l,l])));
+test('paid proof exact scope and amount',()=>assert.equal(invoiceProof(proof,q,true).invoiceId,other));
+test('partial payment does not authorize dispensing',()=>assert.throws(()=>invoiceProof({...proof,status:'PARTIALLY_PAID',balanceDue:1},q,true),{code:'PAYMENT_REQUIRED'}));
+test('wrong scope, amount, state and caller flags rejected',()=>{for(const p of [{facilityId:other},{reservationId:other},{patientId:other},{visitId:other},{amount:1},{balanceDue:1},{status:'CANCELLED'},{paid:true}])assert.throws(()=>invoiceProof({...proof,...p},q,true));});

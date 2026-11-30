@@ -1,4 +1,5 @@
 import {json, type Express} from 'express';
+import {registerS5DispenseLock} from './s5-dispense-lock.routes.js';
 import {timingSafeEqual} from 'node:crypto';
 import mongoose,{Types} from 'mongoose';
 import {PrescriptionModel,type PrescriptionDocument} from '../../infrastructure/database/mongoose/models/prescription.model.js';
@@ -8,6 +9,7 @@ export function registerS5PrescriptionProof(app:Express){
  const secret=process.env.PHARMACY_S3_PROOF_KEY?.trim();
  if(!secret)return;
  if(!/^[a-f0-9]{64}$/i.test(secret)||[process.env.CLINICAL_S5_SHARED_KEY,process.env.IAM_S3_SHARED_KEY].some(k=>k?.toLowerCase()===secret.toLowerCase()))throw Error('INVALID_PHARMACY_S3_PROOF_KEY');
+ if(process.env.NODE_ENV!=='production')registerS5DispenseLock(app,secret);
  app.post('/internal/s5/prescription-proof',json({limit:'4kb',strict:true}),async(q,r)=>{
   const key=q.get('x-shms-service-key')??'';
   if(!/^[a-f0-9]{64}$/i.test(key)||!timingSafeEqual(Buffer.from(key,'hex'),Buffer.from(secret,'hex'))){r.status(401).json({error:{code:'INTERNAL_CALLER_UNAUTHORIZED'}});return;}

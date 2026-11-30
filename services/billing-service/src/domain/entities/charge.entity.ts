@@ -18,7 +18,7 @@ export interface Charge extends RecordBase {
     invoiceId: string | null;
     status: 'ACTIVE' | 'INVOICED' | 'VOIDED';
     createdBy: string;
-    priceListId: string;
+    priceListId: string | null;
     pricedAt: string;
 }
 export class ChargeEntity {

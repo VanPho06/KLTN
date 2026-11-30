@@ -122,6 +122,8 @@ export class MongoPrescriptionRevocationRepository implements PrescriptionRevoca
       const r = await this.record(c, session),
         p = await this.prescription(c, id, r._id.toHexString(), session);
       const blockers = this.blockers(r, p, c);
+      const pharmacyGuard=await this.db().collection('prescription_pharmacy_fences').findOne({_id:p._id},{session});
+      if(pharmacyGuard?.reservationId)blockers.push('PRESCRIPTION_PHARMACY_LOCKED');
       return {
         policyVersion: 'prescription-revoke-v1',
         canRevoke: blockers.length === 0,
@@ -292,6 +294,9 @@ export class MongoPrescriptionRevocationRepository implements PrescriptionRevoca
           };
         revoked.revocation!.contentHash = hashPrescriptionRevocation(revoked);
         await revokedPrescriptionView(revoked, c, r._id.toHexString());
+        // Serialize revocation against S5's independent pharmacy fence. Do not alter signed content.
+        const pharmacyGuard=await d.collection('prescription_pharmacy_fences').findOneAndUpdate({_id:p._id},{$setOnInsert:{facilityId:p.facilityId},$inc:{fence:1}},{session,upsert:true,returnDocument:'after'});
+        if(!pharmacyGuard||pharmacyGuard.reservationId)throw new ClinicalError('PRESCRIPTION_REVOCATION_NOT_ALLOWED','Đơn đã khóa bởi nhà thuốc; cần đối soát trước khi hủy');
         // A shared record version fences this operation against edits, signing and amendments.
         // Only version/updatedAt change; clinical signature and snapshots remain untouched.
         const recordWrite = await d
