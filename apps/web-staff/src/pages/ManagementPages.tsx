@@ -10,26 +10,12 @@ import {
   Settings,
   ShieldCheck,
   Eye,
-  BarChart3,
   Download,
-  Coins,
-  ClipboardList,
-  Activity,
   Save,
   RotateCcw,
 } from 'lucide-react';
 
-import {
-  AreaChart,
-  Area,
-  BarChart,
-  Bar,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
+
 
 import {
   PageHead,
@@ -47,10 +33,6 @@ import { useStore } from '../mock/Store';
 
 import {
   jobLabels,
-  money,
-  invoiceStatus,
-  invoiceTotal,
-  patientOf,
   type Staff,
 } from '../mock/data';
 
@@ -364,155 +346,7 @@ export function AccountsPage() {
   );
 }
 
-const series = [
-  { time: 'T2', visits: 45, revenue: 12 },
-  { time: 'T3', visits: 52, revenue: 16 },
-  { time: 'T4', visits: 48, revenue: 15 },
-  { time: 'T5', visits: 65, revenue: 21 },
-  { time: 'T6', visits: 57, revenue: 19 },
-  { time: 'T7', visits: 73, revenue: 25 },
-  { time: 'CN', visits: 62, revenue: 23 },
-];
-
-export function ReportsPage() {
-  const { state } = useStore();
-  const [period, setPeriod] = useState('7 ngày qua');
-  const totalRevenue = state.invoices.reduce((sum, i) => sum + i.paid, 0);
-  return (
-    <>
-      <PageHead
-        title="Báo cáo & thống kê"
-        desc="Doanh thu, lượt khám, lịch hẹn và công nợ theo kỳ."
-        actions={<>
-          <SelectBox
-            value={period}
-            onChange={setPeriod}
-            label="Khoảng thời gian"
-            options={['Hôm nay', '7 ngày qua', '30 ngày qua'].map(x => ({ value: x, label: x }))}
-          />
-          <button
-            className="btn-soft"
-            onClick={() => downloadCsv('bao-cao-doanh-thu.csv', ['Mã hóa đơn', 'Bệnh nhân', 'Tổng tiền', 'Đã thu', 'Còn phải thu'], state.invoices.map(i => [i.id, patientOf(state, i.patientId)?.name ?? '', invoiceTotal(i), i.paid, Math.max(0, invoiceTotal(i) - i.paid)]))}
-          ><Download size={16} />Xuất báo cáo</button>
-        </>}
-      />
-
-      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 mb-4">
-        <Metric
-          title="Tổng đã thu"
-          value={money(totalRevenue)}
-          note="Doanh thu thu được trong dữ liệu demo"
-          icon={<Coins />}
-          tone="green"
-        />
-        <Metric
-          title="Còn phải thu"
-          value={money(state.invoices.reduce((n, i) => n + Math.max(0, invoiceTotal(i) - i.paid), 0))}
-          note="Công nợ chưa thu"
-          icon={<Activity />}
-          tone="orange"
-        />
-        <Metric
-          title="Tổng lịch hẹn"
-          value={state.appointments.length}
-          note="Trong dữ liệu hiện tại"
-          icon={<ClipboardList />}
-          tone="blue"
-        />
-        <Metric
-          title="Lượt trong hàng chờ"
-          value={state.queue.length}
-          note="Tổng lượt tiếp nhận demo"
-          icon={<Users />}
-          tone="purple"
-        />
-      </div>
-
-      <div className="grid xl:grid-cols-2 gap-4 mb-4">
-        <Panel title="Xu hướng doanh thu (dữ liệu minh họa)" icon={<BarChart3 size={18} />}>
-          <div className="h-64">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={series}>
-                <defs>
-                  <linearGradient id="rpt" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0" stopColor="#12b981" stopOpacity={.3} />
-                    <stop offset="1" stopColor="#12b981" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid stroke="#eff2f8" strokeDasharray="3 3" vertical={false} />
-                <XAxis dataKey="time" fontSize={11} />
-                <YAxis fontSize={11} />
-                <Tooltip formatter={v => `${v} triệu`} />
-                <Area
-                  type="monotone"
-                  stroke="#11b880"
-                  strokeWidth={3}
-                  fill="url(#rpt)"
-                  dataKey="revenue"
-                  name="Doanh thu mẫu"
-                />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
-        </Panel>
-        <Panel title="Lượt khám theo ngày (dữ liệu minh họa)" icon={<Activity size={18} />}>
-          <div className="h-64">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={series}>
-                <CartesianGrid stroke="#eff2f8" vertical={false} strokeDasharray="3 3" />
-                <XAxis dataKey="time" fontSize={11} />
-                <YAxis fontSize={11} />
-                <Tooltip />
-                <Bar dataKey="visits" name="Lượt khám mẫu" fill="#2785ef" radius={[5, 5, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </Panel>
-      </div>
-
-      <Panel title="Chi tiết công nợ" icon={<Coins size={18} />} noPad>
-        <div className="table-shell">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Hóa đơn</th>
-                <th>Bệnh nhân</th>
-                <th>Tổng thanh toán</th>
-                <th>Đã thu</th>
-                <th>Còn phải thu</th>
-                <th>Trạng thái</th>
-              </tr>
-            </thead>
-            <tbody>
-              {state.invoices.map(i => <tr key={i.id}>
-                <td className="font-bold text-primary-600">
-                  {i.id}
-                </td>
-                <td>
-                  {patientOf(state, i.patientId)?.name}
-                </td>
-                <td>
-                  {money(invoiceTotal(i))}
-                </td>
-                <td>
-                  {money(i.paid)}
-                </td>
-                <td className="font-bold text-rose-600">
-                  {money(Math.max(0, invoiceTotal(i) - i.paid))}
-                </td>
-                <td>
-                  <Badge>
-                    {invoiceStatus(i)}
-                  </Badge>
-                </td>
-              </tr>)}
-            </tbody>
-          </table>
-        </div>
-      </Panel>
-    </>
-  );
-}
+export { FinancialReportsPage as ReportsPage } from './FinancialReportsPage';
 
 export function SettingsPage() {
   const { state, saveSettings, reset } = useStore();
