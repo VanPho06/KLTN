@@ -1,3 +1,4 @@
+import { GetMyPermissionsUseCase } from '../application/usecases/get-my-permissions.use-case.js';
 import {
   VerifyCredentialsUseCase,
 } from '../application/usecases/verify-credentials.use-case.js';
@@ -139,6 +140,7 @@ export function createIdentityContainer(
   const authenticateAccessTokenUseCase = new AuthenticateAccessTokenUseCase(accessTokenVerifier, currentAccountRepository)
   const requireStaffPermissionUseCase = new RequireStaffPermissionUseCase(staffAuthorization)
   const resolveStaffFacilityScopeUseCase = new ResolveStaffFacilityScopeUseCase(staffAuthorization);
+  const getMyPermissionsUseCase = new GetMyPermissionsUseCase(staffAuthorization);
   const listRoleCatalogUseCase = new ListRoleCatalogUseCase(roleCatalog);
   const staffAccountModule = createStaffAccountModule({
     passwordHasher,
@@ -169,6 +171,7 @@ export function createIdentityContainer(
     authenticateAccessTokenUseCase,
     requireStaffPermissionUseCase,
     resolveStaffFacilityScopeUseCase,
+    getMyPermissionsUseCase,
     listRoleCatalogUseCase,
     ...staffAccountModule,
     staffActivationDependencies,

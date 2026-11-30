@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Route, Routes, Navigate, Link, Outlet } from 'react-router-dom';
 import { StoreProvider, useStore } from '../mock/Store';
 import { StaffLayout, RequireModule } from '../components/Layout';
-import { roles, type ModuleKey, type RoleKey } from '../mock/data';
+import type { ModuleKey } from '../mock/data';
 import { DashboardPage } from '../pages/DashboardPage';
 import { AppointmentsPage } from '../pages/AppointmentsPage';
 import { QueueRealPage } from '../pages/QueueRealPage';
@@ -71,7 +71,7 @@ function Toast() {
         {toast}
     </div> : null
 }
-function Forbidden() { const { role } = useStore(); return <div className="min-h-[65vh] grid place-items-center"><div className="panel max-w-lg text-center p-10"><div className="text-5xl mb-4">🔒</div><h1 className="text-2xl font-bold mb-2">Không có quyền truy cập</h1><p className="muted mb-5">Vai trò <strong>{roles[role].label}</strong> không được mở chức năng này trong cấu hình quyền demo. Hãy đổi vai trò ở góc trên bên phải để khám phá các workspace.</p><Link className="btn-primary" to="/dashboard">Về tổng quan</Link></div></div> }
+function Forbidden() { return <div className="min-h-[65vh] grid place-items-center"><div className="panel max-w-lg text-center p-10"><h1 className="text-2xl font-bold mb-2">Không có quyền truy cập</h1><p className="muted mb-5">Tài khoản chưa được cấp quyền phù hợp ở phạm vi cơ sở.</p><Link className="btn-primary" to="/dashboard">Về tổng quan</Link></div></div> }
 function RequireAuth() {
     const { session } = useAuth();
 
@@ -102,12 +102,7 @@ function RoutesInner() {
             <Route element={<RequireAuth />}>
                 <Route element={<StaffLayout />}>
                     <Route index element={<Navigate to="/dashboard" replace />} />
-                    {pages.map(p =>
-                        (p.module === 'nursing' || p.module === 'examinations' ||p.module === 'journeys')
-                        ? <Route key={p.path} path={p.path} element={p.node} />
-                        : <Route key={p.path} element={<RequireModule module={p.module} />}>
-                            <Route path={p.path} element={p.node} />
-                        </Route>)}
+                    {pages.map(p => <Route key={p.path} element={<RequireModule path={`/${p.path}`} />}><Route path={p.path} element={p.node} /></Route>)}
                     <Route path="403" element={<Forbidden />} />
                     <Route path="*" element={<Navigate to="/dashboard" replace />} />
                 </Route>

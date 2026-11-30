@@ -17,10 +17,10 @@ function initialState():State { try { const raw=window.localStorage.getItem(KEY)
 const randId=(prefix:string)=>prefix+Date.now().toString().slice(-8)+Math.random().toString(36).slice(-3).toUpperCase();
 export function StoreProvider({children}:{children:ReactNode}){
   const [state,setState]=useState<State>(initialState);
-  const [role,setRoleState]=useState<RoleKey>(()=> (sessionStorage.getItem('shms_demo_role') as RoleKey)||'ADMIN');
+  const [role,setRoleState]=useState<RoleKey>('RECEPTIONIST');
   const [toast,setToast]=useState('');
   useEffect(()=>{try{localStorage.setItem(KEY,JSON.stringify(state));}catch{}},[state]);
-  useEffect(()=>{sessionStorage.setItem('shms_demo_role',role);},[role]);
+  useEffect(()=>{sessionStorage.removeItem('shms_demo_role');},[]);
   useEffect(()=>{if(!toast)return;const t=window.setTimeout(()=>setToast(''),3800);return()=>window.clearTimeout(t);},[toast]);
   const api=useMemo<StoreApi>(()=>({
     state,role,setRole:setRoleState,toast,notify:setToast,reset:()=>{setState(seed);setToast('Đã khôi phục dữ liệu demo.');},

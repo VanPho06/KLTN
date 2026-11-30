@@ -28,7 +28,6 @@ import {
   ChevronDown,
   BarChart3,
   Video,
-  RotateCcw,
   LogOut,
   Hospital,
   ClipboardList,
@@ -39,15 +38,14 @@ import {
 import { useStore } from '../mock/Store';
 
 import {
-  hasModule,
-  roles,
-  type RoleKey,
   type ModuleKey,
 } from '../mock/data';
 
 import { cn } from '../lib/utils';
 
 import { useAuth } from '../lib/AuthContext';
+import { useStaffAccess } from '../lib/staff-access';
+import { settingsPaths } from '../lib/staff-access-policy';
 
 
 // ============================================================
@@ -194,20 +192,12 @@ const schedulingMenuItems = [
 // Giữ nguyên RequireModule
 // ============================================================
 
-export function RequireModule({
-  module,
-}: {
-  module: ModuleKey;
-}) {
-  const { role } = useStore();
-
-  if (!hasModule(role, module)) {
-    return <Navigate to="/403" replace />;
-  }
-
-  return <Outlet />;
+export function RequireModule({ path }: { path: string }) {
+  const access = useStaffAccess();
+  if (access.loading) return <p role="status">Đang tải quyền IAM...</p>;
+  if (!access.ready) return <div role="alert"><p>Không thể xác minh quyền IAM. Vui lòng thử lại.</p><button className="btn-soft" onClick={() => void access.reload()}>Thử lại</button></div>;
+  return access.canOpen(path) ? <Outlet /> : <Navigate to="/403" replace />;
 }
-
 
 // ============================================================
 // STAFF LAYOUT
@@ -215,9 +205,6 @@ export function RequireModule({
 
 export function StaffLayout() {
   const {
-    role,
-    setRole,
-    reset,
     notify,
   } = useStore();
 
@@ -228,6 +215,7 @@ export function StaffLayout() {
   const location = useLocation();
 
   const { signOut } = useAuth();
+  const access = useStaffAccess();
 
 
   // ==========================================================
@@ -271,16 +259,15 @@ export function StaffLayout() {
   // Sau này sẽ thay bằng phân quyền IAM thực tế.
   // ==========================================================
 
-  const available = menuItems.filter((item) => {
-    if (item.id === 'schedules') {
-      return hasModule(role, 'settings');
-    }
-
-    // IAM quyền S3 do Backend kiểm tra; vai trò mock không được chặn/hide hai trang thực.
-    if (item.id === 'nursing' || item.id === 'examinations'|| item.id === 'journeys') return true;
-    return hasModule(role, item.id);
+  const allowedScheduling = schedulingMenuItems.filter(item => access.canOpen(item.path));
+  const settingsEntry = settingsPaths.find(path => access.canOpen(path));
+  const available = menuItems.flatMap(item => {
+    if (item.id === 'schedules') return allowedScheduling.length ? [item] : [];
+    if (item.id === 'settings') return settingsEntry ? [{...item, path: settingsEntry}] : [];
+    return access.canOpen(item.path) ? [item] : [];
   });
-
+  // Do not expose navigation until the server has supplied the initial rights.
+  if (access.loading) return <div role="status" className="p-8">Đang tải quyền IAM...</div>;
 
   return (
     <div className="min-h-screen bg-canvas flex text-ink">
@@ -401,7 +388,7 @@ export function StaffLayout() {
                       className="ml-5 mt-1 pl-3 border-l border-slate-200 space-y-1"
                     >
 
-                      {schedulingMenuItems.map((subItem) => {
+                      {allowedScheduling.map((subItem) => {
 
                         const SubIcon = subItem.icon;
 
@@ -573,6 +560,7 @@ export function StaffLayout() {
 
             <button
               className="flex items-center gap-2 text-left"
+              aria-label="Tài khoản nhân viên"
               onClick={() => setProfile((v) => !v)}
             >
 
@@ -583,11 +571,11 @@ export function StaffLayout() {
               <div className="hidden sm:block">
 
                 <div className="text-[12px] font-bold">
-                  Nhân viên Demo
+                  Tài khoản nhân viên
                 </div>
 
                 <div className="text-[11px] text-slate-500">
-                  {roles[role].label}
+                  {access.ready ? 'Quyền từ IAM' : 'Chưa xác minh quyền'}
                 </div>
 
               </div>
@@ -606,65 +594,7 @@ export function StaffLayout() {
 
               <div className="absolute right-0 top-14 bg-white panel w-64 p-4 shadow-xl z-30">
 
-                <div className="text-xs font-bold mb-2">
-                  Chuyển vai trò để xem prototype
-                </div>
-
-                <select
-                  aria-label="Vai trò demo"
-                  className="field"
-                  value={role}
-                  onChange={(e) => {
-
-                    setRole(
-                      e.target.value as RoleKey
-                    );
-
-                    setProfile(false);
-
-                    nav('/dashboard');
-                  }}
-                >
-
-                  {(
-                    Object.entries(roles) as [
-                      RoleKey,
-                      { label: string }
-                    ][]
-                  ).map(([key, entry]) => (
-
-                    <option
-                      key={key}
-                      value={key}
-                    >
-                      {entry.label}
-                    </option>
-
-                  ))}
-
-                </select>
-
-                <div className="text-[11px] text-slate-500 mt-2">
-                  Chỉ mô phỏng quyền giao diện, không thay thế xác thực Backend.
-                </div>
-
-
-                {/* RESET DEMO DATA */}
-
-                <button
-                  className="btn-ghost mt-3 w-full"
-                  onClick={() => {
-                    reset();
-                    setProfile(false);
-                  }}
-                >
-
-                  <RotateCcw size={15} />
-
-                  Khôi phục dữ liệu mẫu
-
-                </button>
-
+                <p className="text-xs text-slate-500 mb-3">Quyền được quản lý bởi IAM của cơ sở.</p>
 
                 {/* LOGOUT */}
 

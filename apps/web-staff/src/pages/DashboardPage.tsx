@@ -1,18 +1,20 @@
-import { useNavigate } from 'react-router-dom';
-import { CalendarDays, Users, FlaskConical, CreditCard, ArrowUpRight, Clock3, Activity, UserPlus, Printer, FileSearch, LineChart } from 'lucide-react';
-import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, AreaChart, Area } from 'recharts';
-import { Metric, PageHead, Panel, Badge } from '../components/UI';
-import { useStore } from '../mock/Store';
-import { money, patientOf, invoiceStatus, hasModule } from '../mock/data';
+import { Link } from 'react-router-dom';
+import { PageHead, Panel } from '../components/UI';
 import { menuItems } from '../components/Layout';
-const bars=[{time:'7:00',den:12,chua:7},{time:'8:00',den:21,chua:13},{time:'9:00',den:31,chua:13},{time:'10:00',den:27,chua:12},{time:'11:00',den:17,chua:9},{time:'12:00',den:7,chua:5},{time:'13:00',den:10,chua:7},{time:'14:00',den:16,chua:7},{time:'15:00',den:19,chua:8},{time:'16:00',den:12,chua:9}];
-const revenue=[{date:'T2',amount:26},{date:'T3',amount:37},{date:'T4',amount:44},{date:'T5',amount:39},{date:'T6',amount:62},{date:'T7',amount:54},{date:'CN',amount:73}];
-export function DashboardPage(){const {state,role,notify}=useStore();const nav=useNavigate();const pending=state.invoices.filter(i=>invoiceStatus(i)!=='Đã thanh toán');const total=state.invoices.reduce((s,i)=>s+i.paid,0);const quick=menuItems.filter(x=>['appointments','reception','queue','payments','examinations','accounts'].includes(x.id));return <>
- <PageHead title="Tổng quan nhân viên" desc="Theo dõi hoạt động khám ngoại trú và xử lý nhanh công việc trong ngày." actions={<><span className="btn-ghost">📅 Hôm nay</span><span className="btn-ghost">🏥 Bệnh viện Đa khoa Thành phố</span></>}/>
- <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 mb-4"><Metric title="Lịch hẹn hôm nay" value={state.appointments.length} note="Lịch đã tạo trên hệ thống" icon={<CalendarDays size={23}/>} tone="blue"/><Metric title="Đang chờ khám" value={state.queue.filter(x=>x.status==='Đang chờ').length} note="Bệnh nhân chưa được gọi" icon={<Users size={24}/>} tone="green"/><Metric title="CLS chờ xử lý" value={state.labs.filter(x=>x.status==='Chờ thực hiện'||x.status==='Chờ thu phí').length} note="Chưa bắt đầu thực hiện" icon={<FlaskConical size={22}/>} tone="orange"/><Metric title="Hóa đơn chưa thu đủ" value={pending.length} note={`Tổng đã thu ${money(total)}`} icon={<CreditCard size={23}/>} tone="purple"/></div>
- <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 mb-4"><Panel title="Tình trạng hàng chờ khám" icon={<Users size={18}/>} action={<button className="text-primary-600 text-xs font-semibold" onClick={()=>nav('/queue')}>Xem chi tiết →</button>} noPad><div className="table-shell"><table className="data-table"><thead><tr><th>Phòng khám</th><th>Đang chờ</th><th>Đang khám</th><th>Vắng mặt</th></tr></thead><tbody>{Array.from(new Set(state.queue.map(q=>q.room))).map(room=><tr key={room}><td className="font-semibold">{room}</td><td>{state.queue.filter(q=>q.room===room&&q.status==='Đang chờ').length}</td><td className="text-primary-600">{state.queue.filter(q=>q.room===room&&q.status==='Đang khám').length}</td><td className="text-rose-600">{state.queue.filter(q=>q.room===room&&q.status==='Vắng mặt').length}</td></tr>)}</tbody></table></div></Panel>
- <Panel title="Biểu đồ lịch hẹn trong ngày" icon={<Activity size={18}/>} action={<span className="text-[11px] text-slate-500">Đã đến / Chưa đến (dữ liệu minh họa)</span>}><div className="h-64"><ResponsiveContainer width="100%" height="100%"><BarChart data={bars} margin={{top:10,right:8,left:-26,bottom:0}}><CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e7edf6"/><XAxis dataKey="time" tick={{fontSize:10,fill:'#72829a'}} axisLine={false} tickLine={false}/><YAxis tick={{fontSize:10,fill:'#72829a'}} axisLine={false} tickLine={false}/><Tooltip/><Bar dataKey="den" name="Đã đến" stackId="a" fill="#2785ef" radius={[2,2,0,0]}/><Bar dataKey="chua" name="Chưa đến" stackId="a" fill="#c9dcf6" radius={[3,3,0,0]}/></BarChart></ResponsiveContainer></div></Panel></div>
- <div className="grid grid-cols-1 xl:grid-cols-12 gap-4"><Panel className="xl:col-span-5" title="Doanh thu khám ngoại trú" icon={<LineChart size={17}/>} action={<button className="text-primary-600 text-xs" onClick={()=>nav('/reports')}>Xem báo cáo →</button>}><div className="text-2xl font-extrabold mb-3">{money(total)}</div><p className="text-xs text-slate-400 mb-4">Tổng đã thu từ các hóa đơn demo · Biểu đồ xu hướng minh họa</p><div className="h-56"><ResponsiveContainer width="100%" height="100%"><AreaChart data={revenue} margin={{left:-24,right:5,top:8}}><defs><linearGradient id="revenueFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#19b77b" stopOpacity={0.27}/><stop offset="95%" stopColor="#19b77b" stopOpacity={0.01}/></linearGradient></defs><CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#eef1f6"/><XAxis dataKey="date" tick={{fontSize:11}} axisLine={false}/><YAxis tick={{fontSize:10}} axisLine={false}/><Tooltip formatter={(v)=>`${v} triệu`}/><Area type="monotone" dataKey="amount" name="Doanh thu mẫu" stroke="#08b76d" strokeWidth={3} fill="url(#revenueFill)"/></AreaChart></ResponsiveContainer></div></Panel>
- <Panel className="xl:col-span-4" title="Hoạt động gần đây" icon={<Clock3 size={17}/>}><div className="space-y-3">{state.appointments.slice(0,5).map((a,i)=><div key={a.id} className="flex gap-3 items-center py-2 border-b border-slate-100 last:border-0"><div className="bg-primary-50 text-primary-600 w-9 h-9 rounded-full grid place-items-center"><CalendarDays size={16}/></div><div className="min-w-0 flex-1"><div className="text-xs font-semibold truncate">{a.status==='Đã check-in'?'Đã tiếp nhận':'Lịch hẹn'} · {patientOf(state,a.patientId)?.name}</div><div className="text-[11px] text-slate-500">{a.id} · {a.service}</div></div><span className="text-[11px] text-slate-400">{i+2} phút</span></div>)}</div></Panel>
- <Panel className="xl:col-span-3" title="Thao tác nhanh" icon={<ArrowUpRight size={18}/>}><div className="grid grid-cols-2 gap-3">{quick.map((item,i)=><button onClick={()=>{if(!hasModule(role,item.id))notify('Vai trò hiện tại không có quyền xem chức năng này.');else nav(item.path)}} key={item.id} className="flex flex-col items-center justify-center gap-2 p-4 rounded-xl border bg-[#f3f8ff] hover:bg-blue-100 text-primary-700 text-[11px] font-bold min-h-[96px]"><item.icon size={21}/>{item.label}</button>)}</div></Panel></div>
- </>}
+import { useStaffAccess } from '../lib/staff-access';
+
+/** Until real dashboard metrics are integrated, do not display mock clinical/financial figures. */
+export function DashboardPage() {
+  const access = useStaffAccess();
+  const quick = menuItems.filter(item => item.path !== '/dashboard' && item.id !== 'schedules' && access.canOpen(item.path));
+  return <>
+    <PageHead title="Tổng quan nhân viên" desc="Chọn chức năng được cấp quyền từ IAM." />
+    <Panel title="Thao tác nhanh">
+      {quick.length === 0 ? <p>Chưa có chức năng được cấp quyền ở phạm vi cơ sở.</p> :
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+          {quick.map(item => <Link key={item.path} to={item.path} className="btn-soft flex items-center gap-2 p-4"><item.icon size={20} />{item.label}</Link>)}
+        </div>}
+      <p className="muted mt-4">Số liệu tổng quan thực tế sẽ được tích hợp ở giai đoạn báo cáo.</p>
+    </Panel>
+  </>;
+}

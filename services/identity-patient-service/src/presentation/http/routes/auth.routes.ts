@@ -1,3 +1,5 @@
+import type { GetMyPermissionsUseCase } from '../../../application/usecases/get-my-permissions.use-case.js';
+import { PermissionDeniedError } from '../../../application/errors/permission-denied.error.js';
 import { RequestHandler, Router, json } from 'express';
 import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
 
@@ -54,6 +56,7 @@ export interface AuthUseCases extends RoleCatalogRouteUseCases, CreateStaffAccou
   refreshAccessTokenUseCase: RefreshAccessTokenUseCase;
   logoutUseCase: LogoutUseCase;
   authenticateAccessTokenUseCase: AuthenticateAccessTokenUseCase;
+  getMyPermissionsUseCase: GetMyPermissionsUseCase;
 }
 export function createAuthRouter(
   authUseCases: AuthUseCases,
@@ -152,6 +155,16 @@ export function createAuthRouter(
     authUseCases.registerPatientAccountUseCase,
   );
   router.get('/me', authenticateMiddleware, controller.me);
+  router.get('/me/permissions', authenticateMiddleware, async (_req, res, next) => {
+    try {
+      const account = res.locals.authenticatedAccount;
+      if (!account || account.accountType !== 'STAFF' || !account.staffId) {
+        throw new PermissionDeniedError();
+      }
+      const data = await authUseCases.getMyPermissionsUseCase.execute(account.accountId, account.staffId);
+      res.status(200).json({ data });
+    } catch (error) { next(error); }
+  });
 
   router.post('/login',LimiterReq,appjsonReq,json({limit: '8kb',inflate: false,
     }),
