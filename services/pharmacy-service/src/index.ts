@@ -1,7 +1,8 @@
 import 'dotenv/config';
 import {loadConfig} from './infrastructure/config.js';
 import {connect,createIndexes,MongoPharmacy} from './infrastructure/mongo.js';
+import {HttpPrescriptionProof} from './infrastructure/s3-proof.js';
 import {HttpIam} from './infrastructure/iam.js';
 import {createApp} from './presentation/app.js';
-async function main(){const cfg=loadConfig();const {client,db}=await connect(cfg.uri);try{await createIndexes(db);const app=createApp(new HttpIam(cfg.iam,cfg.iamKey),new MongoPharmacy(client,db),cfg.clinicalKey);const server=app.listen(cfg.port,'127.0.0.1',()=>console.log('S5_READY',`http://127.0.0.1:${cfg.port}`));server.on('error',async()=>{await client.close();process.exitCode=1;});let closing=false;const stop=()=>{if(closing)return;closing=true;server.close(()=>{void client.close();});};process.once('SIGINT',stop);process.once('SIGTERM',stop);}catch(e){await client.close();throw e;}}
+async function main(){const cfg=loadConfig();const {client,db}=await connect(cfg.uri);try{await createIndexes(db);const app=createApp(new HttpIam(cfg.iam,cfg.iamKey),new MongoPharmacy(client,db),cfg.clinicalKey,cfg.proofKey&&cfg.proofOrigin?new HttpPrescriptionProof(cfg.proofOrigin,cfg.proofKey):undefined);const server=app.listen(cfg.port,'127.0.0.1',()=>console.log('S5_READY',`http://127.0.0.1:${cfg.port}`));server.on('error',async()=>{await client.close();process.exitCode=1;});let closing=false;const stop=()=>{if(closing)return;closing=true;server.close(()=>{void client.close();});};process.once('SIGINT',stop);process.once('SIGTERM',stop);}catch(e){await client.close();throw e;}}
 main().catch(e=>{console.error('S5_START_FAILED',e instanceof Error?e.message:'Unknown');process.exitCode=1;});

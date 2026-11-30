@@ -1,0 +1,11 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {parseProof} from '../domain/prescription-proof.js';
+const a='0123456789abcdef01234567',b='1123456789abcdef01234567',d='2123456789abcdef01234567';
+const item={itemId:'A',drugId:d,quantity:'1.125',unit:'unit',catalogSource:'S5'};
+const proof={contractVersion:1,facilityId:a,prescriptionId:b,patientId:d,visitId:a,prescriptionNo:'RX-TEST',status:'SIGNED',version:1,contentHash:'a'.repeat(64),demoOnly:false,items:[item]};
+test('proof exact grouping',()=>{assert.deepEqual(parseProof({...proof,items:[item,{...item,itemId:'B',quantity:'2.125'}]},a,b).totals,[{drugId:d,unit:'unit',quantity:'3.250'}]);});
+test('proof scope',()=>{assert.throws(()=>parseProof(proof,b,b));assert.throws(()=>parseProof(proof,a,a));});
+test('proof rejects unsigned revoked and demo',()=>{for(const x of [{status:'DRAFT'},{status:'REVOKED'},{demoOnly:true}])assert.throws(()=>parseProof({...proof,...x},a,b));});
+test('proof rejects source other than S5',()=>assert.throws(()=>parseProof({...proof,items:[{...item,catalogSource:'DEMO'}]},a,b)));
+test('proof rejects malformed quantity',()=>{for(const quantity of ['0','1.0001',1,'-1'])assert.throws(()=>parseProof({...proof,items:[{...item,quantity}]},a,b));});
+test('proof rejects duplicate lines and unit mismatch',()=>{assert.throws(()=>parseProof({...proof,items:[item,item]},a,b));assert.throws(()=>parseProof({...proof,items:[item,{...item,itemId:'B',unit:'box'}]},a,b));});
+test('proof rejects caller-supplied extras',()=>assert.throws(()=>parseProof({...proof,paid:true},a,b)));

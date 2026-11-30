@@ -55,7 +55,7 @@ export const S4_PERMISSIONS = [
   'dia.result.doctor-read',
   'dia.result.acknowledge',
 ] as const;
-export const S5_PERMISSION_CODES = ['pha.catalog.read', 'pha.catalog.manage', 'pha.inventory.read','pha.inventory.manage', 'pha.receipt.manage', 'pha.receipt.post', 'pha.cost.read'] as const;
+export const S5_PERMISSION_CODES = ['pha.catalog.read', 'pha.catalog.manage', 'pha.inventory.read','pha.inventory.manage', 'pha.receipt.manage', 'pha.receipt.post', 'pha.cost.read', 'pha.reservation.read', 'pha.reservation.manage'] as const;
 export const S6_PERMISSION_CODES = [
   'bil.price.read', 'bil.price.manage',
   'bil.charge.read', 'bil.charge.create',

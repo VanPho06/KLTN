@@ -9,6 +9,7 @@ import type { ClinicalDiagnosisUseCases } from '../../application/usecases/clini
 import type { ClinicalHistoryUseCases } from '../../application/usecases/clinical-history.use-cases.js';
 import type { PatientAlertUseCases } from '../../application/usecases/patient-alert.use-cases.js';
 import express, { type Router as ExpressRouter } from 'express';
+import {registerS5PrescriptionProof} from './s5-prescription-proof.routes.js';
 import type { ClinicalAmendmentUseCases } from '../../application/usecases/clinical-amendment.use-cases.js';
 import type { ClinicalObservationUseCases } from '../../application/usecases/clinical-observation.use-cases.js';
 import { randomUUID } from 'node:crypto';
@@ -57,6 +58,7 @@ export function createClinicalApp(
       database: 'shms_clinical',
     });
   });
+  registerS5PrescriptionProof(app);
   app.use(
     '/clinical',
     createClinicalRouter(

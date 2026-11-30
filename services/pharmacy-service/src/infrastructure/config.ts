@@ -4,5 +4,9 @@ export function loadConfig(env:NodeJS.ProcessEnv=process.env){
  const uri=env.MONGODB_URI;check(uri&&/^mongodb(?:\+srv)?:\/\//.test(uri),'MONGODB_URI_REQUIRED');
  const iam=new URL(env.IAM_BASE_URL??'http://127.0.0.1:3001');check(!iam.username&&!iam.password&&iam.pathname==='/'&&!iam.search&&!iam.hash&&['http:','https:'].includes(iam.protocol),'INVALID_IAM_URL');check(iam.protocol==='https:'||env.NODE_ENV!=='production'&&['127.0.0.1','localhost','[::1]'].includes(iam.hostname),'INSECURE_IAM_URL');
  const iamKey=env.IAM_S5_SHARED_KEY??'',clinicalKey=env.CLINICAL_S5_SHARED_KEY??'';check(/^[a-f0-9]{64}$/i.test(iamKey)&&/^[a-f0-9]{64}$/i.test(clinicalKey)&&iamKey.toLowerCase()!==clinicalKey.toLowerCase(),'INVALID_OR_REUSED_SERVICE_KEY');
- return{port,uri,iam:iam.origin,iamKey,clinicalKey};
+ const proofKey=env.PHARMACY_S3_PROOF_KEY?.trim();const proofUrl=env.S3_PROOF_BASE_URL?.trim();
+ check(Boolean(proofKey)===Boolean(proofUrl),'INCOMPLETE_S3_PROOF_CONFIG');
+ let proofOrigin:string|undefined;
+ if(proofKey&&proofUrl){check(/^[a-f0-9]{64}$/i.test(proofKey)&&![iamKey,clinicalKey].some(k=>k.toLowerCase()===proofKey.toLowerCase()),'INVALID_S3_PROOF_KEY');const u=new URL(proofUrl);check(!u.username&&!u.password&&u.pathname==='/'&&!u.search&&!u.hash&&(u.protocol==='https:'||u.protocol==='http:'&&env.NODE_ENV!=='production'&&['127.0.0.1','localhost','[::1]'].includes(u.hostname)),'INVALID_S3_PROOF_URL');proofOrigin=u.origin;}
+ return{port,uri,iam:iam.origin,iamKey,clinicalKey,proofKey,proofOrigin};
 }
