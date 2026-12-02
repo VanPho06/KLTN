@@ -3,7 +3,7 @@ import {
   observationValue,
   ObservationRuleError,
 } from '../../domain/clinical-observation.js';
-import type { ObservationCommand } from '../ports/clinical-observation.repository.js';
+import type { ObservationCommand, ObservationBatchCommand } from '../ports/clinical-observation.repository.js';
 import { ClinicalError } from '../errors/clinical.error.js';
 import { object, id } from './clinical-input.js';
 function bad(message: string): never {
@@ -83,9 +83,18 @@ export function parseObservationCommand(
     throw e;
   }
 }
+export function parseObservationBatch(input:unknown,key:unknown):ObservationBatchCommand {
+  const b=object(input,['expectedVersion','expectedVisitVersion','measuredAt','items']);
+  if(!Array.isArray(b.items)||b.items.length<1||b.items.length>7)bad('Cần 1–7 chỉ số sinh hiệu');
+  const commands=b.items.map(raw=>{const item=object(raw,['observationType','value']);const c=parseObservationCommand('RECORD',{...item,expectedVersion:b.expectedVersion,expectedVisitVersion:b.expectedVisitVersion,measuredAt:b.measuredAt},key);if(c.action!=='RECORD')bad('Thao tác không hợp lệ');return c;});
+  if(new Set(commands.map(x=>x.observationType)).size!==commands.length)bad('Không ghi trùng loại sinh hiệu trong một lần đo');
+  const first=commands[0]!;
+  return {expectedVersion:first.expectedVersion,expectedVisitVersion:first.expectedVisitVersion,idempotencyKey:first.idempotencyKey,items:commands.map(x=>({observationType:x.observationType,value:x.value,measuredAt:x.measuredAt})).sort((a,b)=>a.observationType.localeCompare(b.observationType))};
+}
 export function observationListView(query: unknown): 'current' | 'history' {
   const q = object(query, ['view']);
   if (q.view === undefined) return 'current';
   if (q.view !== 'current' && q.view !== 'history') bad('view phải là current hoặc history');
   return q.view;
 }
+// SHMS Clinical Workspace B patch: 1ef178b997e526948b453e57febb5fc961d5dd8b

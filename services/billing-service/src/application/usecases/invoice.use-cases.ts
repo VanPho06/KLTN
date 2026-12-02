@@ -12,7 +12,8 @@ export async function assertNoPendingRefund(s: BillingSession, invoiceId: string
 export class InvoiceUseCases {
     constructor(private readonly store: BillingStore, private readonly c: ClockIds) { }
     async create(a: Actor, raw: unknown) {
-        const b = obj(raw, ['chargeIds']);
+        const b = obj(raw, ['chargeIds', 'issueNow']);
+        check(b.issueNow === undefined || typeof b.issueNow === 'boolean', 'INVALID_INPUT', 'issueNow phải là boolean', 400);
         const chargeIds = ids(b.chargeIds, 500);
         return this.store.write(a.facilityId, async (s) => {
             const charges: Charge[] = [];
@@ -25,11 +26,17 @@ export class InvoiceUseCases {
             }
             const items = charges.map(ch => ({ itemId: this.c.uuid(), chargeId: ch.id, descriptionSnapshot: ch.descriptionSnapshot, quantity: ch.quantity, unitPrice: ch.unitPrice, amount: ch.amount, sourceType: ch.sourceType, sourceId: ch.sourceId, sourceLineId: ch.sourceLineId, serviceId: ch.serviceId }));
             const baseRow = base(a.facilityId, this.c);
-            const row: Invoice = InvoiceEntity.recalculate({ ...baseRow, invoiceNo: 'INV-' + baseRow.id, patientId: first.patientId, visitId: first.visitId, items, grossTotal: 0, discountTotal: 0, adjustmentTotal: 0, netTotal: 0, collectedAmount: 0, refundedAmount: 0, balanceDue: 0, currency: 'VND', status: 'DRAFT', issuedAt: null, issuedBy: null });
+            const draft: Invoice = InvoiceEntity.recalculate({ ...baseRow, invoiceNo: 'INV-' + baseRow.id, patientId: first.patientId, visitId: first.visitId, items, grossTotal: 0, discountTotal: 0, adjustmentTotal: 0, netTotal: 0, collectedAmount: 0, refundedAmount: 0, balanceDue: 0, currency: 'VND', status: 'DRAFT', issuedAt: null, issuedBy: null });
+            // Atomic issue option; keep legacy draft path and all settlement invariants.
+            const row = b.issueNow === true ? changed(InvoiceEntity.recalculate({ ...draft, status: 'ISSUED', issuedAt: this.c.now(), issuedBy: a.accountId }), this.c) : draft;
             await s.insert('invoices', row);
             for (const ch of charges)
                 await s.replace('charges', changed({ ...ch, invoiceId: row.id, status: 'INVOICED' }, this.c), ch.version);
             await audit(s, a, this.c, 'INVOICE_CREATED', row.id);
+            if (b.issueNow === true) {
+                await settlement(s, this.c, draft, row, null);
+                await audit(s, a, this.c, 'INVOICE_ISSUED', row.id);
+            }
             return row;
         });
     }
@@ -57,3 +64,4 @@ export class InvoiceUseCases {
         });
     }
 }
+// SHMS Cashier Workspace patch: v1

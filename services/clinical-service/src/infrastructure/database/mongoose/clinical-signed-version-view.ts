@@ -1,3 +1,4 @@
+import { validateHistoricalAlertOverlay } from '../../../domain/clinical-amendment-corrections.js';
 import { storedDiagnoses } from '../../../domain/clinical-diagnosis.js';
 import { Types } from 'mongoose';
 import { ClinicalError } from '../../../application/errors/clinical.error.js';
@@ -90,6 +91,10 @@ async function validateAndMapSignedVersion(
         await validateAlert(row, { facilityId: record.facilityId, patientId: record.patientId });
     } else if (version.alertRevision !== undefined || version.alertSnapshot !== undefined)
       throw new Error('Unexpected alerts on legacy snapshot');
+    if(version.historicalAlertOverlay!==undefined){
+      if(version.snapshotSchemaVersion!==4 || !version.amendmentOfVersionId || !Array.isArray(version.alertSnapshot))throw Error('Unexpected historical overlay');
+      validateHistoricalAlertOverlay(version.historicalAlertOverlay,version.alertSnapshot.map(a=>a._id.toHexString()),version.signedAt);
+    }
     await new ClinicalRecordVersionModel(version).validate();
     if (
       !Array.isArray(version.diagnoses) ||
@@ -138,6 +143,7 @@ async function validateAndMapSignedVersion(
       version.snapshotSchemaVersion === 4
         ? version.observationSnapshot!.map(observationView)
         : null,
+    ...(version.historicalAlertOverlay!==undefined?{historicalAlertOverlay:version.historicalAlertOverlay}:{}),
     signedBy: version.signedBy.toHexString(),
     signedAt: version.signedAt.toISOString(),
     createdAt: version.createdAt.toISOString(),
@@ -161,3 +167,4 @@ export function validateAndMapHistoricalSignedVersion(
 ): Promise<SignedClinicalVersionView> {
   return validateAndMapSignedVersion(version, record, false);
 }
+// SHMS Clinical Workspace B patch: 1ef178b997e526948b453e57febb5fc961d5dd8b

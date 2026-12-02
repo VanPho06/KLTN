@@ -29,7 +29,8 @@ export interface DiagnosisView {
 export type ObservationType = 'HEIGHT' | 'WEIGHT' | 'TEMPERATURE' | 'BLOOD_PRESSURE' | 'HEART_RATE' | 'RESPIRATORY_RATE' | 'SPO2';
 export interface Observation {
   id: string; observationType: ObservationType; value: { number?: number; systolic?: number; diastolic?: number; unit: string };
-  measuredAt: string; status: string; version: number; isCurrent: boolean;
+  measuredAt: string; status: string; version: number; isCurrent?: boolean;
+  recordedBy?: string; correctionOfId?: string|null; correctionReason?: string|null; createdAt?:string;
 }
 export interface ObservationList {
   recordVersion: number; visitVersion: number; items: Observation[];
@@ -37,7 +38,7 @@ export interface ObservationList {
 export interface PatientAlert {
   id: string; alertType: 'ALLERGY' | 'DRUG_REACTION' | 'CLINICAL_RISK' | 'OTHER';
   description: string; code: string | null; severity: 'LOW' | 'MODERATE' | 'HIGH' | 'CRITICAL' | 'UNSPECIFIED';
-  status: string; version: number;
+  status: string; version: number; sourceVisitId?:string|null;
 }
 export interface PatientAlertList { alertRevision: number; items: PatientAlert[]; hasMore: boolean; }
 export interface Drug { id: string; drugCode: string; displayName: string; strength: string; dosageForm: string; baseUnit: string; }
@@ -47,7 +48,7 @@ export interface PrescriptionItem {
 }
 export interface Prescription {
   id: string; prescriptionNo: string; version: number; status: 'DRAFT' | 'SIGNED' | 'REVOKED';
-  items: (PrescriptionItem & { drugSnapshot?: { displayName?: string; strength?: string } })[];
+  items: (PrescriptionItem & { drugSnapshot?: { displayName?: string; strength?: string }; dispensedQuantity?: string; unit?: string })[];
   demoOnly?: boolean;
 }
 export interface PrescriptionDraftRead {
@@ -70,6 +71,12 @@ export interface DiagnosticDraft {
 }
 export interface DiagnosticDraftRead { draft: DiagnosticDraft | null; canEdit: boolean; recordVersion: number; visitVersion: number; }
 export interface DiagnosticOrder { orderId: string; orderNo: string; status: string; issuedAt: string; itemCount: number; }
+export interface HistoricalAlertOverlay { targetId:string; action:'CORRECT'|'VOID'; reason:string; correctedBy:string; correctedAt:string; content?:Pick<PatientAlert,'alertType'|'code'|'description'|'severity'>; }
+export interface SignedClinicalVersion { id:string; versionNumber:number; signedAt:string; signedBy:string; visitId:string; contentSnapshot:DraftContent; diagnoses:Diagnosis[]; snapshotSchemaVersion:1|2|3|4; observationSnapshot:Observation[]|null; alertSnapshot:PatientAlert[]|null; historicalAlertOverlay?:HistoricalAlertOverlay[]; amendmentReason:string|null; }
+export interface ClinicalVersionsPage {latestSignedVersionId:string;recordVersion:number;visitVersion:number;items:{signedVersionId:string;versionNumber:number;signedAt:string;amendmentReason:string|null;isCurrent:boolean}[];pagination:{page:number;limit:number;hasMore:boolean};}
+export interface ClinicalHistoryPage {items:ClinicalHistoryEntry[];pagination:{limit:number;hasMore:boolean;nextCursor:string|null};}
+export interface RoomWorkflowState {key:string;actorAccountId:string;action:'PAUSE'|'RESUME';state:'PENDING'|'APPLIED'|'REJECTED';expectedVersion:number;expectedVisitVersion:number;minVisitVersion:number;queueEntryId:string|null;visitStatusAfter:string|null;}
+export interface RoomWorkflowStatus {visitStatus:string;visitVersion:number;recordVersion:number|null;state:RoomWorkflowState|null;pendingResults:number;orderCount:number;canPause:boolean;canResume:boolean;}
 export interface ClinicalHistoryEntry { clinicalRecordId: string; visitId: string; signedAt: string; versionNumber: number; chiefComplaintSummary: string; assessmentSummary: string; }
 
 const path = (visitId: string, suffix = '') => `/clinical/visits/${encodeURIComponent(visitId)}${suffix}`;
@@ -104,6 +111,8 @@ async function write<T>(method: 'post' | 'put', url: string, body: unknown, key?
 export function clinicalError(error: unknown): string {
   if (axios.isAxiosError(error)) {
     const response = error.response?.data as { error?: { code?: string; message?: string } } | undefined;
+    if (response?.error?.code === 'INVALID_VISIT_STATE') return 'Trạng thái lượt khám không cho phép thao tác này.';
+    if (response?.error?.code === 'INVALID_RECORD_STATE') return 'Phiếu đã ký hoặc không ở trạng thái có thể chỉnh sửa.';
     if (response?.error?.code === 'VERSION_CONFLICT') return 'Dữ liệu đã thay đổi. Hãy tải lại trước khi thao tác tiếp.';
     if (error.response?.status === 403) return 'Tài khoản không có quyền S3 hoặc bạn không phải bác sĩ được phân công lượt khám này.';
     if (error.response?.status === 404) return 'Không tìm thấy dữ liệu. Kiểm tra API Gateway, lượt khám và trạng thái phiếu.';
@@ -117,13 +126,16 @@ export function isRecordMissing(error: unknown): boolean {
   return body?.error?.code === 'RECORD_NOT_FOUND';
 }
 export const clinicalApi = {
+  roomWorkflow: (id:string)=>get<RoomWorkflowStatus>(path(id,'/room-workflow')),
+  roomWorkflowAction: (id:string,action:'PAUSE'|'RESUME',body:{expectedVersion:number;expectedVisitVersion:number},key:string)=>authenticatedGateway.post<{data:RoomWorkflowState}>(path(id,'/room-workflow/'+action.toLowerCase()),body,keyHeaders(key)).then(r=>r.data.data),
   context: (id: string) => get<{ visit: ClinicalVisit }>(path(id, '/context')),
   record: (id: string) => get<{ record: ClinicalRecord; visit: ClinicalVisit }>(path(id, '/record')),
   open: (id: string, expectedVisitVersion: number) => write<{ record: ClinicalRecord; visit: ClinicalVisit }>('post', path(id, '/record/open'), { expectedVisitVersion }),
-  saveDraft: (id: string, body: { expectedVersion: number; expectedVisitVersion: number; draftContent: DraftContent }, key: string) => write('put', path(id, '/record/draft'), body, key),
+  saveDraft: (id: string, body: { expectedVersion: number; expectedVisitVersion: number; draftContent: DraftContent }, key: string) => write<{record:ClinicalRecord;visitVersionAtSave:number}>('put', path(id, '/record/draft'), body, key),
   diagnoses: (id: string) => get<DiagnosisView>(path(id, '/record/diagnoses')),
   saveDiagnoses: (id: string, body: { expectedVersion: number; expectedVisitVersion: number; diagnoses: Diagnosis[]; reason: string }, key: string) => write('put', path(id, '/record/diagnoses'), body, key),
   observations: (id: string, view: 'current' | 'history' = 'current') => get<ObservationList>(path(id, '/observations'), { view }),
+  recordObservationBatch: (id:string,body:unknown,key:string) => write<{recordVersion:number;observations:Observation[]}>('post',path(id,'/observations/batch'),body,key),
   recordObservation: (id: string, body: unknown, key: string) => write('post', path(id, '/observations'), body, key),
   changeObservation: (id: string, observationId: string, action: 'corrections' | 'void', body: unknown, key: string) => write('post', path(id, `/observations/${resource(observationId)}/${action}`), body, key),
   alerts: (id: string) => get<PatientAlertList>(path(id, '/patient-alerts'), { view: 'active', page: 1, limit: 50 }),
@@ -131,10 +143,12 @@ export const clinicalApi = {
   changeAlert: (id: string, alertId: string, action: 'update' | 'verify' | 'resolve' | 'void', body: unknown, key: string) => write('post', path(id, `/patient-alerts/${resource(alertId)}/${action}`), body, key),
   signReadiness: (id: string) => get<SignReadiness>(path(id, '/record/sign-readiness')),
   signRecord: (id: string, body: unknown, key: string) => write('post', path(id, '/record/sign'), body, key),
-  signed: (id: string) => get<{ id: string; versionNumber: number; signedAt: string; contentSnapshot: DraftContent; diagnoses: Diagnosis[] }>(path(id, '/record/signed/latest')),
-  versions: (id: string) => get<{ latestSignedVersionId: string; recordVersion: number; visitVersion: number; items: { signedVersionId: string; versionNumber: number; signedAt: string; amendmentReason: string | null }[] }>(path(id, '/record/versions'), { page: 1, limit: 20 }),
+  signed: (id: string) => get<SignedClinicalVersion>(path(id, '/record/signed/latest')),
+  versions: (id: string,page=1) => get<ClinicalVersionsPage>(path(id, '/record/versions'), { page, limit: 20 }),
+  version: (id:string,versionId:string) => get<{signedVersion:SignedClinicalVersion}>(path(id,`/record/versions/${resource(versionId)}`)),
   amendRecord: (id: string, body: unknown, key: string) => write('post', path(id, '/record/amendments'), body, key),
-  history: (id: string) => get<{ items: ClinicalHistoryEntry[]; nextPosition: unknown }>(path(id, '/patient-history'), { limit: 20 }),
+  history: (id: string,cursor?:string|null) => get<ClinicalHistoryPage>(path(id, '/patient-history'), { limit: 20,...(cursor?{cursor}:{}) }),
+  historyDetail: (id:string,recordId:string) => get<{signedVersion:SignedClinicalVersion}>(path(id,`/patient-history/${resource(recordId)}`)),
   drugs: (id: string, q: string) => get<{ items: Drug[] }>(path(id, '/prescribing-drugs'), { q, limit: 30 }),
   prescriptionDraft: (id: string) => get<PrescriptionDraftRead>(path(id, '/prescriptions/draft')),
   prescriptions: (id: string) => get<PrescriptionList>(path(id, '/prescriptions')),
@@ -164,3 +178,5 @@ export const clinicalApi = {
   saveDiagnostic: (id: string, body: unknown, key: string) => write('put', path(id, '/diagnostic-orders/draft'), body, key),
   issueDiagnostic: (id: string, body: unknown, key: string) => write('post', path(id, '/diagnostic-orders/issue'), body, key),
 };
+// SHMS Clinical Workspace B patch: 1ef178b997e526948b453e57febb5fc961d5dd8b
+// SHMS Clinical Pause Resume patch: v1

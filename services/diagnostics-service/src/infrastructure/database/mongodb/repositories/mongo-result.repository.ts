@@ -115,6 +115,14 @@ export async function amend(a: Actor, id: string, expectedVersion: number, reaso
             throw new AppError('RESULT_NOT_RELEASED', 'Chỉ đính chính kết quả đã công bố'); const r = requireRow(await col('diagnostic_results').findOne({ ...scope(a), taskId: t._id }, { session: s })); resultEntity(r as unknown as DiagnosticResultDocument).assertAmendable(expectedVersion); const last = requireRow(await col('result_versions').findOne({ _id: r.latestVersionId }, { session: s })); const at = now(); const next = { _id: new ObjectId(), ...scope(a), resultId: r._id, versionNumber: last.versionNumber + 1, resultType: last.resultType, content, attachmentIds: last.attachmentIds, finalizedBy: N(a.staffId), finalizedAt: at, releasedBy: N(a.staffId), releasedAt: at, amendmentOfVersionId: last._id, amendmentReason: reason, contentHash: hash({ content, attachmentIds: last.attachmentIds.map(hex) }), createdAt: at }; await col('result_versions').insertOne(next, { session: s }); await col('diagnostic_results').updateOne({ _id: r._id, version: r.version }, { $set: { latestVersionId: next._id, status: 'AMENDED', releasedAt: at, releasedBy: N(a.staffId), doctorAcknowledgedAt: null, doctorAcknowledgedBy: null, updatedAt: at }, $inc: { version: 1 } }, { session: s }); await publishReleased(s, a, t, r, next, randomUUID()); await audit(s, a, 'DIAGNOSTIC_RESULT_AMENDED', id, { reason }); return { versionNumber: next.versionNumber, resultVersionId: hex(next._id) };
     });
 }
+export async function doctorProgress(a:Actor,visitId:string){
+    const f={...scope(a),visitId:oid(visitId),doctorId:N(a.staffId)};
+    const orders=await col('diagnostic_orders').find(f).project({_id:1}).limit(501).toArray();
+    if(orders.length>500)throw new AppError('INVALID_INPUT','Quá nhiều chỉ định trong một lượt; cần phân trang',400);
+    const tasks=await col('diagnostic_tasks').find({...f,orderId:{$in:orders.map(o=>o._id)}}).sort({createdAt:1,_id:1}).limit(501).toArray();
+    if(tasks.length>500)throw new AppError('INVALID_INPUT','Quá nhiều tác vụ trong một lượt; cần phân trang',400);
+    return tasks.map(t=>({taskId:hex(t._id),orderId:hex(t.orderId),orderItemId:t.orderItemId,serviceName:t.serviceSnapshot.name,serviceCode:t.serviceSnapshot.serviceCode,status:t.status,requiresPayment:t.requiresPayment,paymentStatus:t.paymentStatus,acceptedAt:t.acceptedAt??null,startedAt:t.startedAt??null,releasedAt:t.releasedAt??null}));
+}
 export async function doctorRead(a: Actor, visitId: string) {
     const orders = await col('diagnostic_orders').find({ ...scope(a), visitId: oid(visitId), doctorId: N(a.staffId) }).toArray(); const orderIds = orders.map(x => x._id); if (!orderIds.length)
         return []; const rows = await col('diagnostic_results').find({ ...scope(a), orderId: { $in: orderIds }, status: { $in: ['RELEASED', 'AMENDED'] } }).toArray(); const output: unknown[] = []; for (const r of rows) {
@@ -143,3 +151,4 @@ export async function acknowledge(a: Actor, id: string, version: number) {
         return { acknowledgedAt: at };
     });
 }
+// SHMS Clinical Workspace B patch: 1ef178b997e526948b453e57febb5fc961d5dd8b

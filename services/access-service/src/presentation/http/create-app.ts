@@ -1,5 +1,5 @@
 import type { QueueUseCases } from '../../application/usecases/queue.use-cases.js';
-import { createQueueRouter } from './queue.routes.js';
+import { createQueueRouter, createClinicalQueueRouter } from './queue.routes.js';
 import type { ReceptionUseCases } from '../../application/usecases/reception.use-cases.js';
 import { createReceptionRouter } from './reception.routes.js';
 import type { RescheduleAppointmentUseCase } from '../../application/usecases/reschedule-appointment.use-case.js';
@@ -38,6 +38,7 @@ export function createApp(readiness: Pick<CheckReadinessUseCase, 'execute'>, cat
   if (clinicalContext) app.use('/internal/s3', clinicalContext);
   if (journeyRequestRouter) app.use('/access/journeys', journeyRequestRouter);
   app.use('/access/ai', aiPreviewRouter);
+  app.use('/internal/s3/queue',createClinicalQueueRouter(queue,process.env.ACCESS_S3_SHARED_KEY??''));
   app.use('/access/queue', createQueueRouter(queue));
   app.use('/access/reception', createReceptionRouter(reception));
   app.use('/access/scheduling', createAppointmentRouter(appointments, reschedule));
@@ -52,3 +53,4 @@ export function createApp(readiness: Pick<CheckReadinessUseCase, 'execute'>, cat
   
   return app;
 }
+// SHMS Clinical Pause Resume patch: v1

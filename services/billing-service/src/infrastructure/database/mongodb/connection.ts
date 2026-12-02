@@ -22,6 +22,7 @@ export async function createIndexes(db: Db) {
     await db.collection('discount_requests').createIndexes([{ key: { facilityId: 1, invoiceId: 1, status: 1 } }, { key: { facilityId: 1, idempotencyKey: 1 }, unique: true }, { key: { facilityId: 1, status: 1, createdAt: 1 } }]);
     await db.collection('invoice_adjustments').createIndexes([{ key: { facilityId: 1, invoiceId: 1, occurredAt: 1 } }, { key: { facilityId: 1, idempotencyKey: 1 }, unique: true }, { key: { facilityId: 1, sourceType: 1, sourceId: 1 }, unique: true, partialFilterExpression: { sourceId: { $type: 'objectId' } } }]);
     await db.collection('inbox_events').createIndexes([{ key: { eventId: 1, consumerName: 1 }, unique: true }, { key: { status: 1, receivedAt: 1 } }, { key: { facilityId: 1, status: 1, createdAt: -1 } }]);
+    await db.collection('inbox_events').createIndex({ facilityId: 1, 'batch.visitId': 1, 'batch.sourceType': 1, createdAt: -1 });
     await db.collection('outbox_events').createIndexes([{ key: { eventId: 1 }, unique: true }, { key: { status: 1, nextAttemptAt: 1, leaseUntil: 1 } }, { key: { facilityId: 1, status: 1, createdAt: -1 } }]);
     await db.collection('audit_events').createIndex({ facilityId: 1, targetId: 1, occurredAt: -1 });
     await db.collection('facility_write_guards').createIndex({ updatedAt: 1 });
@@ -39,3 +40,4 @@ export async function assertBillingIndexes(db: Db) {
         }
     }
 }
+// SHMS Cashier Workspace patch: v1

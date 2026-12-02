@@ -12,6 +12,7 @@ export interface ConfigInput {expectedVersion?:number;roomIds:string[];preparati
 export interface Config extends ConfigInput {id:string;serviceId:string;serviceCode:string;name:string;serviceType:'LAB'|'IMAGING';version:number}
 export interface ShiftInput {roomId:string;staffId:string;role:'DOCTOR'|'TECHNICIAN';startAt:string;endAt:string}
 export interface Shift extends ShiftInput {id:string;version:number}
+export interface DoctorProgress {taskId:string;orderId:string;orderItemId:string;serviceName:string;serviceCode:string;status:TaskStatus;requiresPayment:boolean;paymentStatus:Task['paymentStatus'];acceptedAt:string|null;startedAt:string|null;releasedAt:string|null;}
 export interface DoctorResult {resultId:string;taskId:string;orderId:string;status:string;criticalFlag:boolean;doctorAcknowledgedAt:string|null;versionNumber:number;resultVersion:number;content:ResultContent;releasedAt:string;attachmentIds:string[]}
 export interface Attachment {attachmentId:string;filename:string;mime:string;size:number}
 const base='/diagnostics';
@@ -33,9 +34,11 @@ export const diagnosticsApi={
  finalize:(t:Task)=>post<Task>('/tasks/'+id(t.id)+'/result/finalize',{expectedVersion:t.version}),
  release:(t:Task)=>post<Task>('/tasks/'+id(t.id)+'/result/release',{expectedVersion:t.version}),
  amend:(t:Task,resultVersion:number,reason:string,content:ResultContent)=>post<{versionNumber:number;resultVersionId:string}>('/tasks/'+id(t.id)+'/result/amend',{expectedVersion:resultVersion,reason,content}),
+ doctorProgress:(visitId:string)=>read<DoctorProgress[]>('/visits/'+id(visitId)+'/progress'),
  doctorResults:(visitId:string)=>read<DoctorResult[]>('/visits/'+id(visitId)+'/results'),
  acknowledge:(r:DoctorResult)=>post<{acknowledgedAt:string}>('/results/'+id(r.resultId)+'/acknowledge',{expectedVersion:r.resultVersion}),
  upload:async(taskId:string,file:File)=> (await gateway.post<{data:Attachment}>(base+'/tasks/'+id(taskId)+'/attachments',file,{headers:{'Content-Type':file.type,'X-File-Name':encodeURIComponent(file.name).slice(0,120)}})).data.data,
  download:async(assetId:string)=>{const response=await gateway.get<Blob>(base+'/attachments/'+id(assetId),{responseType:'blob'});const blob=response.data;const ext=({'application/pdf':'.pdf','image/png':'.png','image/jpeg':'.jpg'} as Record<string,string>)[blob.type];if(!ext)throw new Error('Định dạng tệp không hợp lệ');const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='CLS-'+assetId+ext;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);},
 };
 export function diagnosticError(e:unknown){if(axios.isAxiosError(e)){const d=e.response?.data as {error?:{code?:string;message?:string}}|undefined;return e.response?`${d?.error?.code??e.response.status}: ${d?.error?.message??'Yêu cầu thất bại. Hãy tải lại dữ liệu.'}`:'Không nhận được phản hồi. Kiểm tra dữ liệu mới nhất trước khi thực hiện lại.';}return e instanceof Error?e.message:'Không thể hoàn thành yêu cầu';}
+// SHMS Clinical Workspace B patch: 1ef178b997e526948b453e57febb5fc961d5dd8b

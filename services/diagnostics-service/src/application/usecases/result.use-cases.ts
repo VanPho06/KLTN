@@ -27,6 +27,8 @@ export class DiagnosticResultUseCases{
     DiagnosticTask.restore(await this.tasks.getTask(actor,taskId)).assertReleased();
     return this.repo.amend(actor,taskId,version,reason,content);
   }
+  async doctorProgress(actor:Actor,visitId:unknown,query:unknown){const q=object(query);keys(q,[]);if(!this.repo.doctorProgress)throw Error('Progress not available');return this.repo.doctorProgress(actor,identifier(visitId,'visitId'));}
   doctorRead(actor:Actor,visitId:unknown){return this.repo.doctorRead(actor,identifier(visitId,'visitId'));}
   acknowledge(actor:Actor,id:unknown,raw:unknown){const b=object(raw);keys(b,['expectedVersion']);return this.repo.acknowledge(actor,identifier(id,'resultId'),integer(b.expectedVersion,'expectedVersion'));}
 }
+// SHMS Clinical Workspace B patch: 1ef178b997e526948b453e57febb5fc961d5dd8b

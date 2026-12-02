@@ -24,7 +24,9 @@ try {
             while (!stopping && !closed) {
                 const row = await db.collection<BillingDocument<'inbox_events'>>('inbox_events').findOne({ status: 'PENDING' }, { sort: { receivedAt: 1 } });
                 if (row) {
-                    await c.charges.process(row.facilityId.toHexString(), row._id.toHexString());
+                    const result = await c.charges.process(row.facilityId.toHexString(), row._id.toHexString());
+                    if (result.status === 'FAILED') console.warn('S6_CHARGE_FAILED', { inboxId: result.id, code: result.lastError });
+                    else console.log('S6_CHARGE_PROCESSED', { inboxId: result.id });
                 }
                 else
                     await wait(500);
@@ -42,3 +44,4 @@ try {
 finally {
     await client.close();
 }
+// SHMS Cashier Workspace patch: v1

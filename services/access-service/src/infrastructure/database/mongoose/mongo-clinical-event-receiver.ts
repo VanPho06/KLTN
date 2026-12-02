@@ -1,3 +1,4 @@
+import { wasPausedForResults } from './repositories/clinical-pause-evidence.js';
 import { randomUUID } from 'node:crypto';
 import { Types, mongo, type Connection } from 'mongoose';
 import { CONSUMER_NAME, eventHash, type ClinicalRecordSigned } from '@shms/clinical-events';
@@ -58,8 +59,14 @@ export class MongoClinicalEventReceiver implements ClinicalEventReceiver {
         if (visit && !reason) {
           const history = await entries.find({ facilityId, visitId }, { session }).sort({ createdAt: -1, _id: -1 }).limit(101).toArray();
           const relevant = history.filter(e => !['ABSENT','CANCELLED'].includes(e.status) || e.active || e.serving);
-          if (history.length > 100 || relevant.length !== 1) reason = 'QUEUE_DATA_INCONSISTENT';
-          else entry = relevant[0];
+          // Older DONE entries are legitimate only when explicitly paused by S2.
+          if (history.length > 100 || !relevant.length) reason = 'QUEUE_DATA_INCONSISTENT';
+          else {
+            entry = relevant[0];
+            for(const old of relevant.slice(1)){
+              if(!old.patientId.equals(visit.patientId)||!old.doctorId.equals(visit.assignment.doctorId)||!old.roomId.equals(visit.assignment.roomId!)||old.serviceDate!==visit.serviceDate||old.timeZone!==visit.timeZone||!await wasPausedForResults(db,session,old)){reason='QUEUE_DATA_INCONSISTENT';break;}
+            }
+          }
           if (entry) {
             try {
               await new QueueEntryModel(entry).validate();
@@ -130,3 +137,4 @@ export class MongoClinicalEventReceiver implements ClinicalEventReceiver {
     }
   }
 }
+// SHMS Clinical Pause Resume patch: v1

@@ -69,6 +69,7 @@ function requestHash(c: ClinicalContext, cmd: PatientAlertCommand) {
         cmd.action === 'CREATE' ? null : cmd.expectedAlertVersion,
         cmd.action === 'CREATE' ? null : cmd.reason,
         data ? [data.alertType, data.code, data.description, data.severity] : null,
+        ...(cmd.afterCompletion?['after-completion:v1']:[]),
       ]),
     )
     .digest('hex');
@@ -120,7 +121,8 @@ export class MongoPatientAlertRepository implements PatientAlertRepository {
           const receipts = db.collection<Receipt>('patient_alert_requests');
           const previous = await receipts.findOne(key, { session });
           if (previous) return replay(previous, hash, c);
-          if (c.visit.status !== 'IN_EXAMINATION')
+          const after=cmd.afterCompletion===true;
+          if (after ? (!['CLINICALLY_COMPLETED','CLOSED'].includes(c.visit.status)||!['UPDATE','VOID'].includes(cmd.action)) : c.visit.status !== 'IN_EXAMINATION')
             throw new ClinicalError(
               'INVALID_VISIT_STATE',
               'Chỉ thay đổi cảnh báo qua lượt khám đang IN_EXAMINATION',
@@ -147,7 +149,7 @@ export class MongoPatientAlertRepository implements PatientAlertRepository {
               'Phiếu không khớp người bệnh hoặc cấu trúc dữ liệu',
             );
           }
-          if (!canEditDraft(record.status))
+          if (after ? !['SIGNED','AMENDED'].includes(record.status) : !canEditDraft(record.status))
             throw new ClinicalError(
               'INVALID_RECORD_STATE',
               'Phiếu đã ký; dùng một lượt khám đang mở hợp lệ để cập nhật danh sách người bệnh',
@@ -189,6 +191,12 @@ export class MongoPatientAlertRepository implements PatientAlertRepository {
             if (cmd.action === 'CREATE') throw new Error('Unexpected create target');
             if (current.version !== cmd.expectedAlertVersion)
               throw new ClinicalError('VERSION_CONFLICT', 'Cảnh báo đã được người khác cập nhật');
+            if(after){
+              // Explicit current alert maintenance only from its own originating visit.
+              // A newer encounter/revision cannot be overwritten from an older chart.
+              const latest=await db.collection<Revision>('patient_alert_revisions').findOne({...scope,alertId:current._id,version:current.version},{session});
+              if(!current.sourceVisitId?.equals(visitId)||!latest?.performedInVisitId.equals(visitId))throw new ClinicalError('FORBIDDEN','Cảnh báo đã được ghi nhận/cập nhật ở lượt khác; dùng lượt khám đang mở phù hợp');
+            }
             if (current.version >= 2147483647)
               throw new ClinicalError('VERSION_LIMIT_REACHED', 'Cảnh báo đạt giới hạn version');
             if (now < current.updatedAt)
@@ -269,9 +277,9 @@ export class MongoPatientAlertRepository implements PatientAlertRepository {
               visitId,
               status: record.status,
               version: cmd.expectedVersion,
-              latestSignedVersionId: null,
-              signedAt: null,
-              signedBy: null,
+              latestSignedVersionId: after ? record.latestSignedVersionId : null,
+              signedAt: after ? record.signedAt : null,
+              signedBy: after ? record.signedBy : null,
             },
             { $inc: { version: 1 }, $set: { updatedAt: now } },
             { session },
@@ -357,6 +365,7 @@ export class MongoPatientAlertRepository implements PatientAlertRepository {
                   afterVersion: next.version,
                   alertRevision: summary.alertRevision,
                   recordVersion: summary.recordVersion,
+                  afterCompletion: after,
                 },
               },
               { session },
@@ -512,3 +521,4 @@ export class MongoPatientAlertRepository implements PatientAlertRepository {
     );
   }
 }
+// SHMS Clinical Workspace B patch: 1ef178b997e526948b453e57febb5fc961d5dd8b

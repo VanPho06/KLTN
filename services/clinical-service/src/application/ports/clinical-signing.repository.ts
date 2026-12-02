@@ -1,3 +1,4 @@
+import type { HistoricalAlertOverlay } from '../../domain/clinical-amendment-corrections.js';
 import type { ClinicalDiagnosis } from '../../domain/clinical-diagnosis.js';
 import type { AlertReview, PatientAlertView } from './patient-alert.repository.js';
 import type { ObservationView } from './clinical-observation.repository.js';
@@ -43,6 +44,7 @@ export interface SignedClinicalVersionView {
   snapshotSchemaVersion: 1 | 2 | 3 | 4;
   alertRevision: number | null;
   alertSnapshot: PatientAlertView[] | null;
+  historicalAlertOverlay?: HistoricalAlertOverlay[];
   observationSnapshot: ObservationView[] | null;
   signedBy: string;
   signedAt: string;
@@ -69,3 +71,4 @@ export interface ClinicalSigningRepository {
   ): Promise<SignClinicalRecordResult>;
   findLatestSigned(context: ClinicalContext): Promise<SignedClinicalVersionView>;
 }
+// SHMS Clinical Workspace B patch: 1ef178b997e526948b453e57febb5fc961d5dd8b

@@ -1,7 +1,10 @@
 export const billingTabs = [
+  { id: 'overview', label: 'Tổng quan', permission: 'bil.report.read' },
+  { id: 'charges', label: 'Thu ngân', permission: 'bil.charge.read' },
   { id: 'invoices', label: 'Hóa đơn', permission: 'bil.invoice.read' },
-  { id: 'charges', label: 'Khoản phải thu', permission: 'bil.charge.read' },
+  { id: 'transactions', label: 'Giao dịch', permission: 'bil.invoice.read' },
   { id: 'prices', label: 'Bảng giá', permission: 'bil.price.read' },
+  { id: 'integration', label: 'Đối soát & đồng bộ', permission: 'bil.integration.manage' },
 ] as const;
 export type BillingTab = typeof billingTabs[number]['id'];
 export const validId = (s: string) => /^[a-f0-9]{24}$/.test(s);
@@ -25,3 +28,4 @@ export function invoiceChargeIds(rows: readonly {id:string;patientId:string;visi
   if (!rows.length || rows.length>500 || new Set(rows.map(r=>r.id)).size!==rows.length || rows.some(r=>!validId(r.id)||r.status!=='ACTIVE'||r.invoiceId!==null||r.patientId!==rows[0].patientId||r.visitId!==rows[0].visitId)) throw new Error('Chọn 1–500 khoản phải thu ACTIVE, chưa lập hóa đơn, cùng bệnh nhân và lượt khám.');
   return rows.map(r=>r.id);
 }
+// SHMS Billing Workspace B patch: v1

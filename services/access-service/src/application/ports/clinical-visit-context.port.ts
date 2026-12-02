@@ -19,6 +19,7 @@ export type ClinicalIntent =
   | 'OPEN'
   | 'READ'
   | 'SAVE_DRAFT'
+  | 'ROOM_WORKFLOW'
   | 'SIGN'
   | 'OBSERVATION_READ'
   | 'OBSERVATION_RECORD'
@@ -69,3 +70,4 @@ export interface ClinicalAuthorizationPort {
 export interface ClinicalVisitReader {
   findById(facilityId: string, id: string): Promise<VisitView | null>;
 }
+// SHMS Clinical Pause Resume patch: v1

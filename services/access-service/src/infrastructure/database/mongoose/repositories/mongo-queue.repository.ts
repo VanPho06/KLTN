@@ -1,3 +1,4 @@
+import { transitionClinicalQueue } from './clinical-queue-transition.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { Types,mongo,type Connection } from 'mongoose';
 import type { CatalogActor } from '../../../../application/ports/catalog-authorization.port.js';
@@ -42,7 +43,10 @@ export class MongoQueueRepository implements QueueRepository {
         const old=await db.collection<Receipt>('queue_operation_requests').findOne(receiptFilter,{session});if(old)return result(old);
         const operationId=new Types.ObjectId(),entries=db.collection<QueueEntryRecord>('queue_entries');
         let summary:QueueMutationSummary;
-        if(c.action==='ENQUEUE'){
+        if(c.action==='PAUSE_FOR_RESULTS'||c.action==='RESUME_AFTER_RESULTS'){
+          const r=await transitionClinicalQueue(db,session,actor,c,now,correlationId);
+          summary={operationId:operationId.toHexString(),action:c.action,entry:queueEntryView(r.entry),visitStatusAfter:r.visitStatusAfter,visitVersionAfter:r.visitVersionAfter};
+        }else if(c.action==='ENQUEUE'){
           const v=await db.collection<StoredVisit>('visits').findOne({_id:new Types.ObjectId(c.targetId),facilityId},{session});
           if(!v)throw new CatalogError('VISIT_NOT_FOUND','Không tìm thấy lượt khám trong cơ sở');
           assertAssignedDoctor(actor,v.assignment.doctorId.toHexString());
@@ -163,3 +167,4 @@ export class MongoQueueRepository implements QueueRepository {
     return {items:rows.slice(0,q.limit).map(e=>({id:e._id.toHexString(),queueEntryId:e.queueEntryId.toHexString(),eventType:e.eventType,actorId:e.actorId?.toHexString()??null,occurredAt:e.occurredAt.toISOString(),reason:e.reason??null,metadata:e.metadata??{}} as QueueEventView)),hasMore:rows.length>q.limit};
   }
 }
+// SHMS Clinical Pause Resume patch: v1

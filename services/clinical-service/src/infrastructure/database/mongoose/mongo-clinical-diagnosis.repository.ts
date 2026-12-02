@@ -5,6 +5,7 @@ import {
   storedDiagnoses,
   type ClinicalDiagnosis,
 } from '../../../domain/clinical-diagnosis.js';
+import { assertRoomWorkflowWritable } from './clinical-room-workflow-guard.js';
 import { canEditDraft } from '../../../domain/clinical-record.js';
 import type { ClinicalContext } from '../../../application/ports/clinical-context.port.js';
 import type {
@@ -128,7 +129,7 @@ export class MongoClinicalDiagnosisRepository implements ClinicalDiagnosisReposi
         source: signed ? 'SIGNED' : 'DRAFT',
         signedVersionId: r.latestSignedVersionId?.toHexString() ?? null,
         diagnoses,
-        canEdit: !signed && c.visit.status === 'IN_EXAMINATION',
+        canEdit: !signed && ['IN_EXAMINATION','WAITING_RESULTS'].includes(c.visit.status) && r.roomWorkflow?.state!=='PENDING',
       };
     }, tx);
   }
@@ -209,14 +210,15 @@ export class MongoClinicalDiagnosisRepository implements ClinicalDiagnosisReposi
         const receipts = db.collection<DiagnosisReceipt>('clinical_diagnosis_requests');
         const prior = await receipts.findOne(receiptFilter, { session });
         if (prior) return this.replay(prior, hash, c);
-        if (c.visit.status !== 'IN_EXAMINATION')
-          throw new ClinicalError('INVALID_VISIT_STATE', 'Chỉ sửa chẩn đoán khi đang khám');
+        if (!['IN_EXAMINATION','WAITING_RESULTS'].includes(c.visit.status))
+          throw new ClinicalError('INVALID_VISIT_STATE', 'Chỉ sửa chẩn đoán khi đang khám hoặc chờ kết quả');
         if (c.visit.version !== command.expectedVisitVersion)
           throw new ClinicalError(
             'VERSION_CONFLICT',
             'Lượt khám đã thay đổi; tải lại và đối chiếu',
           );
         const current = await this.record(c, session);
+        assertRoomWorkflowWritable(current,c);
         if (!canEditDraft(current.status))
           throw new ClinicalError('INVALID_RECORD_STATE', 'Phiếu đã ký không được sửa chẩn đoán');
         if (current.version !== command.expectedVersion)
@@ -366,3 +368,4 @@ export class MongoClinicalDiagnosisRepository implements ClinicalDiagnosisReposi
     }, tx);
   }
 }
+// SHMS Clinical Pause Resume patch: v1

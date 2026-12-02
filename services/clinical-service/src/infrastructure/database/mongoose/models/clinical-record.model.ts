@@ -1,3 +1,4 @@
+import { validRoomWorkflow,type RoomWorkflowState } from '../../../../domain/clinical-room-workflow.js';
 import type { ClinicalDiagnosis } from '../../../../domain/clinical-diagnosis.js';
 import { clinicalDiagnosisSchema, validDiagnosisDocuments } from './clinical-diagnosis.schema.js';
 import { Schema, model, type Types, type SchemaTypeOptions } from 'mongoose';
@@ -11,6 +12,7 @@ export interface ClinicalRecordDocument {
   facilityId: Types.ObjectId;
   visitId: Types.ObjectId;
   patientId: Types.ObjectId;
+  roomWorkflow?: RoomWorkflowState;
   draftDiagnoses?: ClinicalDiagnosis[];
   draftContent: DraftContent;
   status: RecordStatus;
@@ -49,6 +51,7 @@ const schema = new Schema<ClinicalRecordDocument>(
       default: undefined,
       validate: { validator: validDiagnosisDocuments, message: 'Danh sách chẩn đoán không hợp lệ' },
     },
+    roomWorkflow: {type:Schema.Types.Mixed,default:undefined,validate:{validator:validRoomWorkflow,message:'Trạng thái tạm dừng không hợp lệ'}} as unknown as SchemaTypeOptions<RoomWorkflowState>,
     draftContent: { type: draft, required: true },
     status: { type: String, enum: RECORD_STATUSES, required: true },
     latestSignedVersionId: { type: Schema.Types.ObjectId, default: null },
@@ -84,3 +87,4 @@ schema.index(
   { name: 'clinical_patient_history_order' },
 );
 export const ClinicalRecordModel = model<ClinicalRecordDocument>('ClinicalRecord', schema);
+// SHMS Clinical Pause Resume patch: v1

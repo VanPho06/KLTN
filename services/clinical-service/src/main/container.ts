@@ -1,4 +1,6 @@
+import { MongoClinicalRoomWorkflow } from '../infrastructure/database/mongoose/mongo-clinical-room-workflow.js';
 import {HttpS5PrescribingDrugCatalog} from '../infrastructure/catalog/http-s5-prescribing-drug-catalog.js';
+import { createDiagnosticPriceCheck } from '../infrastructure/http/http-diagnostic-price-check.js';
 import { DiagnosticIssueUseCases } from '../application/usecases/diagnostic-issue.use-cases.js';
 import { MongoDiagnosticIssueRepository } from '../infrastructure/database/mongoose/mongo-diagnostic-issue.repository.js';
 import { DiagnosticDraftUseCases } from '../application/usecases/diagnostic-draft.use-cases.js';
@@ -59,6 +61,7 @@ export function createClinicalContainer(config: ClinicalConfig) {
       contexts,
       new MongoDiagnosticIssueRepository(mongoose.connection),
       new HttpDiagnosticCatalog(config.access),
+      createDiagnosticPriceCheck(),
     ),
     diagnostics: new DiagnosticDraftUseCases(
       contexts,
@@ -105,8 +108,10 @@ export function createClinicalContainer(config: ClinicalConfig) {
       contexts,
       new MongoClinicalObservationRepository(mongoose.connection),
     ),
-    records: new ClinicalRecordUseCases(contexts, records),
+    records: new ClinicalRecordUseCases(contexts, records,new MongoClinicalRoomWorkflow(mongoose.connection,contexts,config.access)),
     signing: new ClinicalSigningUseCases(contexts, records, signing),
     
   };
 }
+// SHMS Clinical Pause Resume patch: v1
+// SHMS Billing Workspace B patch: v1

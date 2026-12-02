@@ -3,7 +3,7 @@ import type { BillingStore, BillingSession, ClockIds, Inbox } from '../ports/sto
 import type { AccessDirectoryPort } from '../ports/directory.port.js';
 import { ChargeEntity, type Charge } from '../../domain/entities/charge.entity.js';
 import { BillingError, check } from '../../domain/errors.js';
-import { id, instant, text } from '../validation/input.js';
+import { id, instant, text, obj } from '../validation/input.js';
 import { base, changed, audit, required } from './common.js';
 import { resolvePrice } from './pricing.use-cases.js';
 export class ChargeUseCases {
@@ -35,6 +35,18 @@ export class ChargeUseCases {
         const b: SourceBatch = { eventId: 'exam:' + visitId, facilityId: a.facilityId, patientId: id(v.patientId), visitId, sourceType: 'EXAM', sourceId: visitId, createdBy: a.accountId, occurredAt: instant(v.checkedInAt), items: [{ sourceLineId: null, serviceId: id(v.serviceId), description: text(v.description), quantity: 1 }] };
         return this.store.write(a.facilityId, async (s) => { const rows = await this.materialize(s, b); await audit(s, a, this.c, 'EXAM_CHARGE_RESOLVED', visitId); return rows; });
     }
+    async diagnosticStatus(a: Actor, token: string, rawId: unknown, query: unknown) {
+        const visitId = id(rawId), b = obj(query, ['page', 'limit']);
+        const page = b.page === undefined ? 1 : Number(b.page), limit = b.limit === undefined ? 25 : Number(b.limit);
+        check(Number.isSafeInteger(page) && page >= 1 && page <= 2000 && Number.isSafeInteger(limit) && limit >= 1 && limit <= 100, 'INVALID_PAGINATION', 'Phân trang không hợp lệ', 400);
+        const visit = await this.directory.visit(token, visitId);
+        check(visit.id === visitId && visit.facilityId === a.facilityId, 'NOT_FOUND', 'Không tìm thấy lượt khám trong cơ sở', 404);
+        return this.store.read(a.facilityId, async s => {
+            const rows = await s.find('inbox_events', {}, { diagnosticVisitId: visitId, offset: (page-1)*limit, limit: limit+1 });
+            for (const row of rows) check(row.facilityId === a.facilityId && row.batch.facilityId === a.facilityId && row.batch.visitId === visitId && row.batch.patientId === visit.patientId && row.batch.sourceType === 'DIAGNOSTIC', 'SOURCE_CONFLICT', 'Nguồn CLS không khớp lượt khám');
+            return { items: rows.slice(0,limit).map(row => ({ id: row.id, orderId: row.batch.sourceId, status: row.status, attempts: row.attempts, lastError: row.lastError, issuedAt: row.batch.occurredAt, receivedAt: row.receivedAt, processedAt: row.processedAt, services: row.batch.items.map(i=>({serviceId:i.serviceId, description:i.description})) })), page, limit, hasMore: rows.length > limit };
+        });
+    }
     // Rabbit adapter already verifies HMAC and exact source contract. Receipt is durable before ACK.
     async receive(b: SourceBatch) { const hash = this.c.hash(b); return this.store.write(b.facilityId, async (s) => { const prior = (await s.find('inbox_events', { eventId: b.eventId }, { limit: 1 }))[0]; if (prior) {
         check(prior.payloadHash === hash, 'EVENT_PAYLOAD_CONFLICT');
@@ -62,3 +74,4 @@ export class ChargeUseCases {
     }
     async retry(a: Actor, rawId: unknown) { return this.process(a.facilityId, id(rawId)); }
 }
+// SHMS Cashier Workspace patch: v1

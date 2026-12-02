@@ -8,11 +8,22 @@ import { required } from './common.js';
 export class ReadUseCases {
     constructor(private readonly store: BillingStore) { }
     list<K extends Table>(a: Actor, table: K, query: unknown) {
-        const b = obj(query, ['page', 'limit', 'visitId', 'patientId', 'invoiceId', 'status', 'invoiceNo']);
+        const b = obj(query, ['page', 'limit', 'visitId', 'patientId', 'invoiceId', 'status', 'invoiceNo', 'from', 'to', 'method']);
         const page = b.page === undefined ? 1 : Number(b.page), limit = b.limit === undefined ? 50 : Number(b.limit);
         check(Number.isInteger(page) && page >= 1 && page <= 2000 && Number.isInteger(limit) && limit >= 1 && limit <= 100, 'INVALID_PAGINATION', 'Phân trang không hợp lệ', 400);
         const allowed: Partial<Record<Table, string[]>> = { charges: ['visitId', 'patientId', 'invoiceId', 'status'], invoices: ['visitId', 'patientId', 'status', 'invoiceNo'], payments: ['invoiceId'], refunds: ['invoiceId', 'status'], discount_requests: ['invoiceId', 'status'], payment_intents: ['invoiceId', 'status'], invoice_adjustments: ['invoiceId'], price_lists: ['status'], inbox_events: ['status'], outbox_events: ['status'] };
         const filter: Record<string, string> = {};
+        let dates: {from:string;to:string;dateField:'createdAt'|'confirmedAt'} | undefined;
+        if (b.from !== undefined || b.to !== undefined) {
+            check(['invoices','payments','refunds'].includes(table),'INVALID_FILTER','Không hỗ trợ lọc ngày',400);
+            const from = instant(b.from), to = instant(b.to);
+            check(from < to && Date.parse(to)-Date.parse(from)<=92*86400000,'INVALID_REPORT_RANGE','Khoảng tối đa 92 ngày',400);
+            dates = {from,to,dateField:table==='payments'?'confirmedAt':'createdAt'};
+        }
+        if (b.method !== undefined) {
+            check(table==='payments' && typeof b.method==='string' && ['CASH','CARD','BANK_TRANSFER'].includes(b.method),'INVALID_FILTER','Phương thức không hợp lệ',400);
+            filter.method = b.method;
+        }
         for (const k of ['visitId', 'patientId', 'invoiceId', 'status', 'invoiceNo'])
             if (b[k] !== undefined) {
                 check(allowed[table]?.includes(k), 'INVALID_FILTER', 'Bộ lọc không hỗ trợ', 400);
@@ -27,7 +38,7 @@ export class ReadUseCases {
                 else
                     filter[k] = id(b[k]);
             }
-        return this.store.read(a.facilityId, async (s) => { const rows = await s.find(table, filter as Partial<Tables[K]>, { limit: limit + 1, offset: (page - 1) * limit }); return { items: rows.slice(0, limit), page, limit, hasMore: rows.length > limit }; });
+        return this.store.read(a.facilityId, async (s) => { const rows = await s.find(table, filter as Partial<Tables[K]>, { limit: limit + 1, offset: (page - 1) * limit, ...dates }); return { items: rows.slice(0, limit), page, limit, hasMore: rows.length > limit }; });
     }
     chargeDetail(a: Actor, rawId: unknown) { const cid = id(rawId); return this.store.read(a.facilityId, async (s) => required(await s.get('charges', cid))); }
     detail(a: Actor, rawId: unknown) { const iid = id(rawId); return this.store.read(a.facilityId, async (s) => required(await s.get('invoices', iid))); }
@@ -61,3 +72,4 @@ export class ReadUseCases {
         }
     } return { grossBilledByService: [...services.values()], from, to, currency: 'VND', collected, refunded, netCash: Money.sum([collected, -refunded], true).value, balanceDueCurrent: balanceDue, paymentCount: payments.length, refundCount: refunds.length, byMethod: ['CASH', 'CARD', 'BANK_TRANSFER'].map(method => ({ method, amount: Money.sum(payments.filter(p => p.method === method).map(p => p.amount)).value })) }; }); }
 }
+// SHMS Billing Workspace B patch: v1

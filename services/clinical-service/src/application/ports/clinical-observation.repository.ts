@@ -40,6 +40,8 @@ export type ObservationCommand =
       reason: string;
     })
   | (Base & { action: 'VOID'; targetId: string; reason: string });
+export interface ObservationBatchCommand extends Base {items:{observationType:ObservationType;value:ObservationValue;measuredAt:string}[];}
+export interface ObservationBatchSummary {operationId:string;recordId:string;recordVersion:number;visitVersionAtWrite:number;observations:ObservationView[];}
 export interface ObservationSummary {
   operationId: string;
   recordId: string;
@@ -60,6 +62,7 @@ export interface ObservationList {
   items: (ObservationView & { isCurrent: boolean })[];
 }
 export interface ClinicalObservationRepository {
+  writeBatch?(context:ClinicalContext,command:ObservationBatchCommand,correlationId:string):Promise<{summary:ObservationBatchSummary;replayed:boolean}>;
   write(
     context: ClinicalContext,
     command: ObservationCommand,
@@ -67,3 +70,4 @@ export interface ClinicalObservationRepository {
   ): Promise<ObservationResult>;
   list(context: ClinicalContext, view: 'current' | 'history'): Promise<ObservationList>;
 }
+// SHMS Clinical Workspace B patch: 1ef178b997e526948b453e57febb5fc961d5dd8b

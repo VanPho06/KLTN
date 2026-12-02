@@ -11,6 +11,8 @@ import type { ClinicalContext } from '../../../application/ports/clinical-contex
 import type {
   ClinicalObservationRepository,
   ObservationCommand,
+  ObservationBatchCommand,
+  ObservationBatchSummary,
   ObservationResult,
   ObservationSummary,
   ObservationList,
@@ -33,6 +35,7 @@ interface Receipt {
   idempotencyKey: string;
   requestHash: string;
   summary: ObservationSummary;
+  batchSummary?:ObservationBatchSummary;
   createdAt: Date;
 }
 function requestHash(c: ClinicalContext, cmd: ObservationCommand) {
@@ -308,6 +311,33 @@ export class MongoClinicalObservationRepository implements ClinicalObservationRe
       throw error;
     }
   }
+  async writeBatch(c:ClinicalContext,cmd:ObservationBatchCommand,correlationId:string):Promise<{summary:ObservationBatchSummary;replayed:boolean}>{
+    if(c.actor.staffId!==c.visit.doctorId||c.actor.facilityId!==c.visit.facilityId)throw new ClinicalError('VISIT_NOT_FOUND','Không tìm thấy lượt khám được phân công');
+    const db=this.db(),scope=this.scope(c),key={facilityId:scope.facilityId,actorAccountId:new Types.ObjectId(c.actor.accountId),idempotencyKey:cmd.idempotencyKey};
+    const hash=createHash('sha256').update(JSON.stringify(['shms:observation-batch:v1',c.visit.id,cmd.expectedVersion,cmd.expectedVisitVersion,cmd.items])).digest('hex');
+    const replayBatch=(r:Receipt)=>{if(r.requestHash!==hash)throw new ClinicalError('IDEMPOTENCY_CONFLICT','Key đã dùng cho thao tác khác');const s=r.batchSummary;if(!s||s.operationId!==r._id.toHexString()||s.observations.length!==cmd.items.length||s.observations.some(o=>o.facilityId!==c.actor.facilityId||o.visitId!==c.visit.id||o.patientId!==c.visit.patientId))throw new ClinicalError('OBSERVATION_DATA_INCONSISTENT','Receipt batch không hợp lệ');return {summary:s,replayed:true};};
+    try{return await this.connection.transaction(async session=>{
+      const receipts=db.collection<Receipt>('clinical_observation_requests');const previous=await receipts.findOne(key,{session});if(previous)return replayBatch(previous);
+      if(c.visit.status!=='IN_EXAMINATION')throw new ClinicalError('INVALID_VISIT_STATE','Chỉ ghi sinh hiệu khi đang khám');
+      if(c.visit.version!==cmd.expectedVisitVersion)throw new ClinicalError('VERSION_CONFLICT','Lượt khám đã thay đổi');
+      const records=db.collection<ClinicalRecordDocument>('clinical_records');const current=await this.record(await records.findOne({facilityId:scope.facilityId,visitId:scope.visitId},{session}),c);
+      if(!canEditDraft(current.status))throw new ClinicalError('INVALID_RECORD_STATE','Phiếu đã ký');
+      if(current.version!==cmd.expectedVersion)throw new ClinicalError('VERSION_CONFLICT','Phiếu đã thay đổi');
+      if(current.version>=2147483647)throw new ClinicalError('VERSION_LIMIT_REACHED','Phiếu đạt giới hạn version');
+      if(cmd.items.length<1||cmd.items.length>7||new Set(cmd.items.map(x=>x.observationType)).size!==cmd.items.length)throw new ClinicalError('INVALID_INPUT','Batch sinh hiệu không hợp lệ');
+      const graph=await loadObservations(db,session,scope);if(graph.rows.length+cmd.items.length>MAX_VISIT_OBSERVATIONS)throw new ClinicalError('OBSERVATION_LIMIT_REACHED','Vượt giới hạn 200 quan sát');
+      const now=this.clock();if(!Number.isFinite(+now)||now<current.updatedAt)throw new ClinicalError('OBSERVATION_DATA_INCONSISTENT','Đồng hồ không nhất quán');
+      const observations:ClinicalObservationDocument[]=[];
+      for(const item of cmd.items){const measuredAt=new Date(item.measuredAt);validateMeasurementTime(measuredAt,now,c.visit.serviceDate,c.visit.timeZone);const row:ClinicalObservationDocument={_id:new Types.ObjectId(),...scope,observationType:item.observationType,value:observationValue(item.observationType,item.value),measuredAt,recordedBy:new Types.ObjectId(c.actor.staffId),status:'FINAL',correctionOfId:null,correctionReason:null,version:0,createdAt:now,updatedAt:now};await validateObservation(row,scope);observations.push(row);}
+      const change=await records.updateOne({_id:current._id,...scope,version:cmd.expectedVersion,status:current.status,latestSignedVersionId:null,signedAt:null,signedBy:null},{$inc:{version:1},$set:{updatedAt:now}},{session});if(change.modifiedCount!==1)throw new ClinicalError('VERSION_CONFLICT','Phiếu vừa được lưu/ký');
+      await db.collection<ClinicalObservationDocument>('clinical_observations').insertMany(observations,{session,ordered:true});
+      const operationId=new Types.ObjectId(),summary:ObservationBatchSummary={operationId:operationId.toHexString(),recordId:current._id.toHexString(),recordVersion:current.version+1,visitVersionAtWrite:c.visit.version,observations:observations.map(observationView)};
+      await db.collection('audit_events').insertOne({_id:new Types.ObjectId(),facilityId:scope.facilityId,actorId:key.actorAccountId,actorRoleSnapshot:'DOCTOR',action:'CLINICAL_OBSERVATIONS_BATCH_RECORDED',targetType:'CLINICAL_RECORD',targetId:summary.recordId,outcome:'SUCCESS',reason:null,correlationId,occurredAt:now,createdAt:now,metadata:{staffId:c.actor.staffId,visitId:c.visit.id,observationIds:summary.observations.map(x=>x.id),beforeVersion:current.version,afterVersion:summary.recordVersion}},{session});
+      const single:ObservationSummary={operationId:summary.operationId,recordId:summary.recordId,recordVersion:summary.recordVersion,visitVersionAtWrite:summary.visitVersionAtWrite,observation:summary.observations[0]!};
+      await receipts.insertOne({_id:operationId,...key,requestHash:hash,summary:single,batchSummary:summary,createdAt:now},{session});return {summary,replayed:false};
+    },{readPreference:'primary',readConcern:{level:'snapshot'},writeConcern:{w:'majority'},maxCommitTimeMS:5000});}
+    catch(e){if(e instanceof ObservationRuleError)throw new ClinicalError('INVALID_INPUT',e.message);if(e instanceof mongo.MongoServerError&&e.code===11000){const prior=await db.collection<Receipt>('clinical_observation_requests').findOne(key,{maxTimeMS:2000});if(prior)return replayBatch(prior);}throw e;}
+  }
   async list(c: ClinicalContext, view: 'current' | 'history'): Promise<ObservationList> {
     const db = this.db(),
       scope = this.scope(c);
@@ -337,3 +367,4 @@ export class MongoClinicalObservationRepository implements ClinicalObservationRe
     );
   }
 }
+// SHMS Clinical Workspace B patch: 1ef178b997e526948b453e57febb5fc961d5dd8b

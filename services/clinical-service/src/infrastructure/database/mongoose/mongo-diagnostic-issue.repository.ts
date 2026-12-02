@@ -1,3 +1,4 @@
+import { assertRoomWorkflowWritable } from './clinical-room-workflow-guard.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { Types, mongo, type Connection, type ClientSession } from 'mongoose';
 import {
@@ -244,6 +245,7 @@ export class MongoDiagnosticIssueRepository implements DiagnosticIssueRepository
         if (prior) return this.replayReceipt(prior, c, x, session);
         const { r, draft } = await this.checkedDraft(c, x, session),
           view = await diagnosticDraftView(draft, c, r._id.toHexString());
+        assertRoomWorkflowWritable(r,c);
         const orders = db.collection<DiagnosticOrderDocument>('diagnostic_orders');
         if ((await orders.countDocuments(filter, { session, maxTimeMS: 2000 })) >= 500)
           throw new ClinicalError(
@@ -572,3 +574,4 @@ export class MongoDiagnosticIssueRepository implements DiagnosticIssueRepository
     }, tx);
   }
 }
+// SHMS Clinical Pause Resume patch: v1

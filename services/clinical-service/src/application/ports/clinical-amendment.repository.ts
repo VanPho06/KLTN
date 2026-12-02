@@ -1,3 +1,4 @@
+import type { ObservationCorrection, HistoricalAlertCorrection } from '../../domain/clinical-amendment-corrections.js';
 import type { DraftContent } from '../../domain/clinical-record.js';
 import type { ClinicalDiagnosis } from '../../domain/clinical-diagnosis.js';
 import type { ClinicalContext } from './clinical-context.port.js';
@@ -9,6 +10,8 @@ export interface AmendClinicalRecordCommand {
   contentSnapshot: DraftContent;
   diagnoses: ClinicalDiagnosis[];
   amendmentReason: string;
+  observationCorrections?: ObservationCorrection[];
+  historicalAlertCorrections?: HistoricalAlertCorrection[];
   confirmed: true;
   idempotencyKey: string;
 }
@@ -77,3 +80,4 @@ export interface ClinicalAmendmentRepository {
     correlationId: string,
   ): Promise<ClinicalVersionDetail>;
 }
+// SHMS Clinical Workspace B patch: 1ef178b997e526948b453e57febb5fc961d5dd8b

@@ -3,13 +3,17 @@ import type { ClinicalRecordRepository } from '../ports/clinical-record.reposito
 import { ClinicalError } from '../errors/clinical.error.js';
 import { parseSaveDraft,parseDraftHistory } from '../validation/clinical-draft-input.js';
 import { id,object,openInput } from '../validation/clinical-input.js';
+import type { ClinicalRoomWorkflow } from '../ports/clinical-room-workflow.port.js';
 import { canOpenDraft } from '../../domain/clinical-record.js';
 export class ClinicalRecordUseCases {
-  constructor(private readonly contexts:ClinicalContextPort,private readonly records:ClinicalRecordRepository) {}
+  constructor(private readonly contexts:ClinicalContextPort,private readonly records:ClinicalRecordRepository,private readonly roomWorkflow?:ClinicalRoomWorkflow) {}
+  private workflow(){if(!this.roomWorkflow)throw new ClinicalError('CLINICAL_UNAVAILABLE','Chưa cấu hình tạm dừng khám');return this.roomWorkflow;}
+  async roomWorkflowStatus(token:string,visitId:unknown,query:unknown){object(query,[]);return this.workflow().status(token,id(visitId));}
+  async roomWorkflowAction(token:string,visitId:unknown,action:'PAUSE'|'RESUME',body:unknown,query:unknown,key:unknown,correlationId:string){object(query,[]);return this.workflow().execute(token,id(visitId),action,body,key,correlationId);}
   async saveDraft(token:string,visitId:unknown,body:unknown,query:unknown,key:unknown,correlationId:string) {
     object(query,[]);const command=parseSaveDraft(body,key);
     const context=await this.contexts.resolve(token,id(visitId),'SAVE_DRAFT');
-    if(!canOpenDraft(context.visit.status))throw new ClinicalError('INVALID_VISIT_STATE','Lượt khám phải IN_EXAMINATION');
+    if(!['IN_EXAMINATION','WAITING_RESULTS'].includes(context.visit.status))throw new ClinicalError('INVALID_VISIT_STATE','Chỉ lưu nháp khi đang khám hoặc chờ kết quả');
     // Repository checks a committed receipt before comparing versions, so a lost response can be replayed.
     return this.records.saveDraft(context,command,correlationId);
   }
@@ -41,3 +45,4 @@ export class ClinicalRecordUseCases {
     return {record,visit:context.visit};
   }
 }
+// SHMS Clinical Pause Resume patch: v1

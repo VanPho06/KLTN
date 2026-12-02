@@ -63,7 +63,7 @@ export class ClinicalVisitContextUseCase {
                                                   ? 'cln.observation.void'
                                                   : intent === 'OPEN'
                                                     ? 'cln.record.open'
-                                                    : intent === 'SAVE_DRAFT'
+                                                    : (intent === 'SAVE_DRAFT' || intent === 'ROOM_WORKFLOW')
                                                       ? 'cln.record.update-draft'
                                                       : intent === 'SIGN'
                                                         ? 'cln.record.sign'
@@ -86,8 +86,10 @@ export class ClinicalVisitContextUseCase {
       intent === 'NURSING_WRITE' ? ['WAITING']
       : intent === 'NURSING_READ' ? ['WAITING', 'IN_EXAMINATION']
       : intent === 'NURSING_DOCTOR_READ' ? ['IN_EXAMINATION', 'WAITING_RESULTS', 'CLINICALLY_COMPLETED', 'CLOSED']
+      : intent === 'ROOM_WORKFLOW' ? ['WAITING','IN_EXAMINATION','WAITING_RESULTS','CLINICALLY_COMPLETED','CLOSED']
+      : intent === 'SAVE_DRAFT' ? ['IN_EXAMINATION','WAITING_RESULTS']
       : intent === 'HISTORY_READ'
-        ? ['IN_EXAMINATION', 'WAITING_RESULTS']
+        ? ['IN_EXAMINATION', 'WAITING_RESULTS', 'CLINICALLY_COMPLETED', 'CLOSED']
         : intent === 'AMEND' ||
             intent === 'READ' ||
             intent.startsWith('PRESCRIPTION_') ||
@@ -104,8 +106,9 @@ export class ClinicalVisitContextUseCase {
         'Lượt khám chưa ở trạng thái cho phép mở/xem phiếu',
       );
     if (
-      (intent === 'HISTORY_READ' ||
+      ((intent === 'HISTORY_READ' && ['IN_EXAMINATION', 'WAITING_RESULTS'].includes(visit.status)) ||
         intent === 'SAVE_DRAFT' ||
+        (intent === 'ROOM_WORKFLOW' && ['WAITING','IN_EXAMINATION','WAITING_RESULTS'].includes(visit.status)) ||
         ((intent.startsWith('PRESCRIPTION_') ||
           intent.startsWith('DIAGNOSTIC_') ||
           intent === 'AMEND' ||
@@ -121,7 +124,7 @@ export class ClinicalVisitContextUseCase {
         'Lượt khám mang mốc hoàn tất/hủy không phù hợp',
       );
     if (
-      (intent === 'AMEND' ||
+      (intent === 'ROOM_WORKFLOW' || intent === 'HISTORY_READ' || intent === 'AMEND' ||
         intent.startsWith('PRESCRIPTION_') ||
         intent.startsWith('DIAGNOSTIC_')) &&
       ['CLINICALLY_COMPLETED', 'CLOSED'].includes(visit.status)
@@ -175,3 +178,5 @@ export class ClinicalVisitContextUseCase {
     };
   }
 }
+// SHMS Clinical Workspace B patch: 1ef178b997e526948b453e57febb5fc961d5dd8b
+// SHMS Clinical Pause Resume patch: v1

@@ -12,7 +12,13 @@ export class QueueUseCases {
   async mutate(token:string,action:QueueAction,id:unknown,body:unknown,key:unknown,correlationId:string){
     const actor=await this.authorization.authorize(token,QUEUE_PERMISSIONS[action]);
     ownDoctorId(actor);
+    if((action==='PAUSE_FOR_RESULTS'||action==='RESUME_AFTER_RESULTS')&&actor.jobType!=='DOCTOR')throw new CatalogError('FORBIDDEN','Chỉ bác sĩ được phân công');
     return this.repository.execute(actor,parseQueueCommand(action,id,body,key),correlationId);
+  }
+  async authorizeClinicalWorkflow(token:string,action:'PAUSE_FOR_RESULTS'|'RESUME_AFTER_RESULTS'){
+    const actor=await this.authorization.authorize(token,QUEUE_PERMISSIONS[action]);
+    if(actor.jobType!=='DOCTOR')throw new CatalogError('FORBIDDEN','Chỉ bác sĩ được phân công');
+    return {staffId:actor.staffId,facilityId:actor.facilityId,accountId:actor.accountId};
   }
   async overview(token:string,query:unknown){
     const actor=await this.authorization.authorize(token,'que.entry.read');
@@ -39,3 +45,4 @@ export class QueueUseCases {
     return {...r,page:q.page,limit:q.limit};
   }
 }
+// SHMS Clinical Pause Resume patch: v1

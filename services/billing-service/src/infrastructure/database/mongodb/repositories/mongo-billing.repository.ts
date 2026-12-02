@@ -8,7 +8,12 @@ class MongoBillingSession implements BillingSession {
     private collection<K extends Table>(table: K) { return this.db.collection<BillingDocument<K>>(table); }
     private scope<K extends Table>(where: Document): Filter<BillingDocument<K>> { return { ...where, facilityId: new ObjectId(this.facilityId) } as unknown as Filter<BillingDocument<K>>; }
     async get<K extends Table>(table: K, id: string): Promise<Tables[K] | null> { const row = await this.collection(table).findOne(this.scope<K>({ _id: new ObjectId(id) }), { session: this.session }); return row ? fromDocument<K>(table, row) : null; }
-    async find<K extends Table>(table: K, where: Partial<Tables[K]>, o: ListOptions): Promise<Tables[K][]> { const filter = toFilter<K>(where); if (o.dateField && (o.from || o.to)) {
+    async find<K extends Table>(table: K, where: Partial<Tables[K]>, o: ListOptions): Promise<Tables[K][]> { const filter = toFilter<K>(where); if (o.diagnosticVisitId !== undefined) {
+        check(table === 'inbox_events' && /^[a-f0-9]{24}$/.test(o.diagnosticVisitId), 'INVALID_FILTER');
+        // batch is stored as transport JSON, not ObjectId. Facility scope is enforced below.
+        filter['batch.visitId'] = o.diagnosticVisitId;
+        filter['batch.sourceType'] = 'DIAGNOSTIC';
+    } if (o.dateField && (o.from || o.to)) {
         filter[o.dateField] = { ...(o.from ? { $gte: new Date(o.from) } : {}), ...(o.to ? { $lt: new Date(o.to) } : {}) };
     } const rows = await this.collection(table).find(this.scope<K>(filter), { session: this.session }).sort({ createdAt: o.ascending ? 1 : -1, _id: o.ascending ? 1 : -1 }).skip(o.offset ?? 0).limit(o.limit).toArray(); return rows.map(d => fromDocument<K>(table, d)); }
     async insert<K extends Table>(table: K, row: Tables[K]): Promise<void> { check(this.writable && row.facilityId === this.facilityId, 'WRITE_SCOPE_VIOLATION'); await this.collection(table).insertOne(toDocument<K>(table, row) as OptionalUnlessRequiredId<BillingDocument<K>>, { session: this.session }); }
@@ -32,3 +37,4 @@ export class MongoBillingStore implements BillingStore {
     read<T>(facilityId: string, fn: (s: BillingSession) => Promise<T>): Promise<T> { return this.run(facilityId, false, fn); }
     write<T>(facilityId: string, fn: (s: BillingSession) => Promise<T>): Promise<T> { return this.run(facilityId, true, fn); }
 }
+// SHMS Cashier Workspace patch: v1

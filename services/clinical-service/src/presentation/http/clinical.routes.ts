@@ -104,6 +104,10 @@ export function createClinicalRouter(
       pagination: { page: r.page, limit: r.limit, hasMore: r.hasMore },
     });
   });
+  router.get('/visits/:id/room-workflow',async(req,res)=>res.json({data:await useCases.roomWorkflowStatus(bearer(req),req.params.id,req.query)}));
+  for(const [suffix,action] of [['pause','PAUSE'],['resume','RESUME']] as const){
+    router.post('/visits/:id/room-workflow/'+suffix,requireJson,json({limit:'2kb',inflate:false,strict:true}),async(req,res)=>res.json({data:await useCases.roomWorkflowAction(bearer(req),req.params.id,action,req.body,req.query,req.get('idempotency-key'),res.locals.correlationId)}));
+  }
   if (signing) registerClinicalSigningRoutes(router, signing);
   if (observations) registerClinicalObservationRoutes(router, observations);
   if (alerts) registerPatientAlertRoutes(router, alerts);
@@ -125,3 +129,4 @@ export function createClinicalRouter(
   router.use(clinicalErrorHandler);
   return router;
 }
+// SHMS Clinical Pause Resume patch: v1

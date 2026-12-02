@@ -1,3 +1,4 @@
+import { ClinicalError } from '../errors/clinical.error.js';
 import type { ClinicalContextPort } from '../ports/clinical-context.port.js';
 import type { PatientAlertRepository, AlertAction } from '../ports/patient-alert.repository.js';
 import {
@@ -45,6 +46,11 @@ export class PatientAlertUseCases {
               ? 'ALERT_RESOLVE'
               : 'ALERT_VOID';
     const c = await this.contexts.resolve(token, id(visitId), intent);
+    if(command.afterCompletion){
+      const amend=await this.contexts.resolve(token,c.visit.id,'AMEND');
+      if(amend.actor.accountId!==c.actor.accountId||amend.actor.staffId!==c.actor.staffId||amend.actor.facilityId!==c.actor.facilityId||amend.visit.id!==c.visit.id||amend.visit.patientId!==c.visit.patientId||amend.visit.version!==c.visit.version||amend.visit.status!==c.visit.status)throw new ClinicalError('VERSION_CONFLICT','Ngữ cảnh lượt khám đã thay đổi');
+    }
     return this.alerts.write(c, command, correlationId);
   }
 }
+// SHMS Clinical Workspace B patch: 1ef178b997e526948b453e57febb5fc961d5dd8b

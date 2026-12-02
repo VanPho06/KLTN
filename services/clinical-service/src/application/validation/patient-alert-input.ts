@@ -24,6 +24,7 @@ export function parsePatientAlert(
     const fields = [
       'expectedVersion',
       'expectedVisitVersion',
+      'afterCompletion',
       ...(action === 'CREATE' || action === 'UPDATE'
         ? ['alertType', 'code', 'description', 'severity']
         : []),
@@ -35,7 +36,9 @@ export function parsePatientAlert(
       !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(key)
     )
       bad('Cần Idempotency-Key UUIDv4');
+    if (b.afterCompletion !== undefined && (b.afterCompletion !== true || !['UPDATE','VOID'].includes(action))) bad('Chỉ hỗ trợ sửa/đánh dấu nhập nhầm cảnh báo hiện tại sau khám');
     const base = {
+      ...(b.afterCompletion === true ? {afterCompletion:true as const} : {}),
       expectedVersion: version(b.expectedVersion, 'expectedVersion'),
       expectedVisitVersion: version(b.expectedVisitVersion, 'expectedVisitVersion', 2147483647),
       idempotencyKey: key.toLowerCase(),
@@ -95,3 +98,4 @@ export function parseAlertHistory(query: unknown) {
   const q = object(query, ['page', 'limit']);
   return { page: positive(q.page, 1, 10000), limit: positive(q.limit, 20, 50) };
 }
+// SHMS Clinical Workspace B patch: 1ef178b997e526948b453e57febb5fc961d5dd8b

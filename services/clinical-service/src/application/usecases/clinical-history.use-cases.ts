@@ -61,10 +61,10 @@ export class ClinicalHistoryUseCases {
       context.actor.staffId !== context.visit.doctorId
     )
       throw new ClinicalError('VISIT_NOT_FOUND', 'Không tìm thấy lượt khám được phân công');
-    if (!['IN_EXAMINATION', 'WAITING_RESULTS'].includes(context.visit.status))
+    if (!['IN_EXAMINATION', 'WAITING_RESULTS', 'CLINICALLY_COMPLETED', 'CLOSED'].includes(context.visit.status))
       throw new ClinicalError(
         'INVALID_VISIT_STATE',
-        'Chỉ xem lịch sử khi đang khám hoặc chờ kết quả',
+        'Lượt khám chưa ở trạng thái cho phép xem bệnh sử',
       );
     return context;
   }
@@ -104,3 +104,4 @@ export class ClinicalHistoryUseCases {
     };
   }
 }
+// SHMS Clinical Workspace B patch: 1ef178b997e526948b453e57febb5fc961d5dd8b

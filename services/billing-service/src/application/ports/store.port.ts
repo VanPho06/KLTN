@@ -51,6 +51,8 @@ export interface Tables {
 }
 export type Table = keyof Tables;
 export interface ListOptions {
+    /** Internal, typed query option only for diagnostic inbox rows; batch is transport JSON. */
+    diagnosticVisitId?: string;
     limit: number;
     offset?: number;
     from?: string;
@@ -82,3 +84,4 @@ export interface OutboxQueue {
     claim(now: string, leaseUntil: string, leaseToken: string): Promise<Outbox | null>;
     finish(row: Outbox, ok: boolean, now: string, next: string): Promise<void>;
 }
+// SHMS Cashier Workspace patch: v1

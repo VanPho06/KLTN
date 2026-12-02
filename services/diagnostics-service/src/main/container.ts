@@ -28,7 +28,7 @@ export function createContainer(){
  const taskRepo:DiagnosticTaskRepository={listTasks:tasks.listTasks,taskDetail:tasks.taskDetail,getTask:tasks.getTask,
   accept:tasks.accept,start:tasks.startTask};
  const resultRepo:DiagnosticResultRepository={saveDraft:results.saveDraft,finalize:results.finalize,release:results.release,
-  amend:results.amend,doctorRead:results.doctorRead,acknowledge:results.acknowledge};
+  amend:results.amend,doctorRead:results.doctorRead,doctorProgress:results.doctorProgress,acknowledge:results.acknowledge};
  return {
   auth:new HttpIamAuthorizationAdapter(base,key),
   configs:new ConfigurationUseCases(configRepo,new HttpCatalogAdapter(process.env.ACCESS_BASE_URL??'http://127.0.0.1:3002'),new HttpStaffDirectoryAdapter(base,key)),
@@ -42,3 +42,4 @@ export function createContainer(){
  };
 }
 export type Container=ReturnType<typeof createContainer>;
+// SHMS Clinical Workspace B patch: 1ef178b997e526948b453e57febb5fc961d5dd8b

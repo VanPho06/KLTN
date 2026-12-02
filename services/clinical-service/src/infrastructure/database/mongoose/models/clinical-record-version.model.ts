@@ -1,3 +1,4 @@
+import { validateHistoricalAlertOverlay, type HistoricalAlertOverlay } from '../../../../domain/clinical-amendment-corrections.js';
 import type { ClinicalDiagnosis } from '../../../../domain/clinical-diagnosis.js';
 import { clinicalDiagnosisSchema, validDiagnosisDocuments } from './clinical-diagnosis.schema.js';
 import { patientAlertSchema, type PatientAlertDocument } from './patient-alert.model.js';
@@ -24,6 +25,7 @@ export interface ClinicalRecordVersionDocument {
   snapshotSchemaVersion?: 2 | 3 | 4;
   alertRevision?: number;
   alertSnapshot?: PatientAlertDocument[];
+  historicalAlertOverlay?: HistoricalAlertOverlay[];
   observationSnapshot?: ClinicalObservationDocument[];
   signedBy: Types.ObjectId;
   signedAt: Date;
@@ -77,6 +79,7 @@ const schema = new Schema<ClinicalRecordVersionDocument>(
     observationSnapshot: { type: [snapshotObservation], default: undefined },
     alertRevision: { type: Number, default: undefined },
     alertSnapshot: { type: [snapshotAlert], default: undefined },
+    historicalAlertOverlay: { type: Schema.Types.Mixed, default: undefined },
     signedBy: { type: Schema.Types.ObjectId, required: true },
     signedAt: { type: Date, required: true },
     amendmentOfVersionId: { type: Schema.Types.ObjectId, default: null },
@@ -162,6 +165,12 @@ schema.pre('validate', async function () {
     }
   } else if (this.alertRevision !== undefined || this.alertSnapshot !== undefined)
     this.invalidate('alertSnapshot', 'Snapshot cũ không có cảnh báo');
+  if (this.historicalAlertOverlay !== undefined) {
+    try {
+      if (this.snapshotSchemaVersion !== 4 || !this.amendmentOfVersionId || !Array.isArray(this.alertSnapshot)) throw Error('Overlay chỉ thuộc bản đính chính v4');
+      validateHistoricalAlertOverlay(this.historicalAlertOverlay,this.alertSnapshot.map(a=>a._id.toHexString()),this.signedAt);
+    } catch { this.invalidate('historicalAlertOverlay','Đính chính cảnh báo lịch sử không hợp lệ'); }
+  }
   if (this.amendmentOfVersionId && !this.amendmentReason?.trim())
     this.invalidate('amendmentReason', 'Cần lý do đính chính');
   if (!this.amendmentOfVersionId && this.amendmentReason !== null)
@@ -177,3 +186,4 @@ export const ClinicalRecordVersionModel = model<ClinicalRecordVersionDocument>(
   'ClinicalRecordVersion',
   schema,
 );
+// SHMS Clinical Workspace B patch: 1ef178b997e526948b453e57febb5fc961d5dd8b

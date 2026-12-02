@@ -31,6 +31,7 @@ export interface DiagnosticResultRepository {
   release(actor:Actor,id:string,expectedVersion:number):Promise<TaskView>;
   amend(actor:Actor,id:string,expectedVersion:number,reason:string,content:ResultContent):Promise<unknown>;
   doctorRead(actor:Actor,visitId:string):Promise<unknown>;
+  doctorProgress?(actor:Actor,visitId:string):Promise<unknown>;
   acknowledge(actor:Actor,id:string,expectedVersion:number):Promise<unknown>;
 }
 export interface BillingRepository { confirmPayment(input:{facilityId:string;orderId:string;orderItemId:string;paymentId:string;confirmedAt:string}):Promise<unknown>; }
@@ -39,3 +40,4 @@ export interface AttachmentRepository {
   upload(actor:Actor,taskId:string,bytes:Buffer,mime:string,fileName:string):Promise<unknown>;
   download(actor:Actor,id:string):Promise<{file:{mime:string;filename:string};stream:NodeJS.ReadableStream}>;
 }
+// SHMS Clinical Workspace B patch: 1ef178b997e526948b453e57febb5fc961d5dd8b

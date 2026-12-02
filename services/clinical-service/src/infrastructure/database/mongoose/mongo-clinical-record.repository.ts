@@ -1,4 +1,5 @@
 import { storedDiagnoses } from '../../../domain/clinical-diagnosis.js';
+import { assertRoomWorkflowWritable } from './clinical-room-workflow-guard.js';
 import { createHash } from 'node:crypto';
 import { Types, mongo, type Connection } from 'mongoose';
 import { DRAFT_FIELDS, canEditDraft, emptyDraft } from '../../../domain/clinical-record.js';
@@ -166,6 +167,7 @@ export class MongoClinicalRecordRepository implements ClinicalRecordRepository {
           if (!current)
             throw new ClinicalError('RECORD_NOT_FOUND', 'Chưa mở phiếu khám cho lượt này');
           await this.view(current, c);
+          assertRoomWorkflowWritable(current,c);
           if (!canEditDraft(current.status))
             throw new ClinicalError(
               'INVALID_RECORD_STATE',
@@ -414,3 +416,4 @@ export class MongoClinicalRecordRepository implements ClinicalRecordRepository {
     }
   }
 }
+// SHMS Clinical Pause Resume patch: v1

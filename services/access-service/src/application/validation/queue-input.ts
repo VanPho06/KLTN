@@ -11,7 +11,7 @@ function date(value:unknown):string {
   try{dateNumber(value);}catch{bad('serviceDate không hợp lệ');}return value;
 }
 export function parseQueueCommand(action:QueueAction,id:unknown,input:unknown,key:unknown):QueueCommand {
-  const allowed=action==='COMPLETE_SERVICE'?['expectedVersion','expectedVisitVersion']:action==='CALL_NEXT'?['serviceDate']:action==='MARK_ABSENT'||action==='ENQUEUE'?['expectedVersion','reason']:['expectedVersion'];
+  const allowed=action==='PAUSE_FOR_RESULTS'||action==='RESUME_AFTER_RESULTS'?['expectedVersion']:action==='COMPLETE_SERVICE'?['expectedVersion','expectedVisitVersion']:action==='CALL_NEXT'?['serviceDate']:action==='MARK_ABSENT'||action==='ENQUEUE'?['expectedVersion','reason']:['expectedVersion'];
   const b=strictObject(input,allowed);
   if(typeof key!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(key))bad('Cần Idempotency-Key UUIDv4; giữ key/body khi gửi lại');
   const c:QueueCommand={action,targetId:mutationId(id),idempotencyKey:key.toLowerCase()};
@@ -41,3 +41,4 @@ export function parseQueueQuery(input:unknown,room=false):QueueQuery {
   if(b.status!==undefined){if(!(QUEUE_STATUSES as readonly unknown[]).includes(b.status))bad('Trạng thái hàng đợi không hợp lệ');q.status=b.status as QueueStatus;}
   return q;
 }
+// SHMS Clinical Pause Resume patch: v1

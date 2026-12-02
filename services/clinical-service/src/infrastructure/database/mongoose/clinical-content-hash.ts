@@ -1,3 +1,4 @@
+import { canonicalOverlay } from '../../../domain/clinical-amendment-corrections.js';
 import { canonicalDiagnoses } from '../../../domain/clinical-diagnosis.js';
 import { canonicalAlert } from './patient-alert-data.js';
 import { createHash } from 'node:crypto';
@@ -55,5 +56,7 @@ export function hashClinicalVersion(v: Omit<ClinicalRecordVersionDocument, 'cont
         .map(canonicalAlert),
     );
   }
+  if(v.historicalAlertOverlay!==undefined) canonical.push('shms:historical-alert-overlay:v1',v.historicalAlertOverlay.map(canonicalOverlay));
   return createHash('sha256').update(JSON.stringify(canonical)).digest('hex');
 }
+// SHMS Clinical Workspace B patch: 1ef178b997e526948b453e57febb5fc961d5dd8b

@@ -24,6 +24,7 @@ interface Base {
   expectedVersion: number;
   expectedVisitVersion: number;
   idempotencyKey: string;
+  afterCompletion?: true;
 }
 export type AlertAction = 'CREATE' | 'UPDATE' | 'VERIFY' | 'RESOLVE' | 'VOID';
 export type PatientAlertCommand =
@@ -103,3 +104,4 @@ export interface PatientAlertRepository {
     limit: number,
   ): Promise<PatientAlertHistory>;
 }
+// SHMS Clinical Workspace B patch: 1ef178b997e526948b453e57febb5fc961d5dd8b

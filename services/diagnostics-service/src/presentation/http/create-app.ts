@@ -48,6 +48,7 @@ export function createApp(c:HttpDependencies){
  route('post','/diagnostics/tasks/:taskId/result/finalize','dia.result.write',(q,a)=>c.results.finalize(a,q.params.taskId,q.body));
  route('post','/diagnostics/tasks/:taskId/result/release','dia.result.release',(q,a)=>c.results.release(a,q.params.taskId,q.body));
  route('post','/diagnostics/tasks/:taskId/result/amend','dia.result.amend',(q,a)=>c.results.amend(a,q.params.taskId,q.body));
+ route('get','/diagnostics/visits/:visitId/progress','dia.result.doctor-read',(q,a)=>c.results.doctorProgress(a,q.params.visitId,q.query));
  route('get','/diagnostics/visits/:visitId/results','dia.result.doctor-read',(q,a)=>c.results.doctorRead(a,q.params.visitId));
  route('post','/diagnostics/results/:resultId/acknowledge','dia.result.acknowledge',(q,a)=>c.results.acknowledge(a,q.params.resultId,q.body));
  route('get','/diagnostics/ai/resources','dia.catalog.read',(q,a)=>c.evidence.execute(a,q.query.serviceDate));
@@ -82,3 +83,4 @@ export function createApp(c:HttpDependencies){
  });
  return app;
 }
+// SHMS Clinical Workspace B patch: 1ef178b997e526948b453e57febb5fc961d5dd8b

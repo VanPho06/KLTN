@@ -4,12 +4,28 @@ export interface Base { id:string; facilityId:string; version:number; }
 export interface PriceList extends Base { priceListCode:string;name:string;effectiveFrom:string;effectiveTo:string|null;status:'DRAFT'|'ACTIVE'|'EXPIRED'|'CANCELLED';items:{itemId:string;serviceId:string;price:number;currency:'VND'}[]; }
 export interface Charge extends Base { chargeCode:string; patientId:string;visitId:string;serviceId:string;descriptionSnapshot:string;quantity:number;unitPrice:number;amount:number;currency:'VND';invoiceId:string|null;status:'ACTIVE'|'INVOICED'|'VOIDED';sourceType:string; }
 export interface Invoice extends Base { invoiceNo:string;patientId:string;visitId:string;items:{itemId:string;chargeId:string;serviceId:string;descriptionSnapshot:string;quantity:number;unitPrice:number;amount:number;sourceType:string}[];grossTotal:number;discountTotal:number;adjustmentTotal:number;netTotal:number;collectedAmount:number;refundedAmount:number;balanceDue:number;currency:'VND';status:'DRAFT'|'ISSUED'|'PARTIALLY_PAID'|'PAID'|'CANCELLED';issuedAt:string|null; }
+export interface DiagnosticChargeEvent {id:string;orderId:string;status:'PENDING'|'PROCESSED'|'FAILED';attempts:number;lastError:string|null;issuedAt:string;receivedAt:string;processedAt:string|null;services:{serviceId:string;description:string}[]}
 export interface Page<T> {items:T[];page:number;limit:number;hasMore:boolean}
 export interface PriceInput {name:string;effectiveFrom:string;effectiveTo:string|null;items:{serviceId:string;price:number}[]}
 const path = (id:string) => encodeURIComponent(id);
 async function get<T>(url:string, params?:Record<string,string|number>,signal?:AbortSignal):Promise<T>{return (await authenticatedGateway.get<{data:T}>('/billing'+url,{params,signal})).data.data;}
 async function post<T>(url:string, body:object):Promise<T>{return (await authenticatedGateway.post<{data:T}>('/billing'+url,body,{headers:{'Content-Type':'application/json'}})).data.data;}
+export interface BillingInbox extends Base {status:string;attempts:number;lastError:string|null;batch:{visitId:string;sourceId:string;occurredAt:string;items:{serviceId:string;description:string}[]}}
+export interface BillingOutbox extends Base {status:string;target:string;eventType:string;attempts:number;lastError:string|null;nextAttemptAt:string;payload:{invoiceId?:string;orderId?:string;orderItemId?:string}}
 export const billingApi={
+  filteredInvoices:(page:number,filters:Record<string,string>,signal?:AbortSignal)=>get<Page<Invoice>>('/invoices',{page,limit:50,...filters},signal),
+  filteredPayments:(page:number,filters:Record<string,string>,signal?:AbortSignal)=>get<Page<import('./settlement-api').Payment>>('/payments',{page,limit:50,...filters},signal),
+  filteredRefunds:(page:number,filters:Record<string,string>,signal?:AbortSignal)=>get<Page<import('./settlement-api').Refund>>('/refunds',{page,limit:50,...filters},signal),
+  inbox:(page:number,status:string,signal?:AbortSignal)=>get<Page<BillingInbox>>('/integration/inbox',{page,limit:50,...(status?{status}:{})},signal),
+  outbox:(page:number,status:string,signal?:AbortSignal)=>get<Page<BillingOutbox>>('/integration/outbox',{page,limit:50,...(status?{status}:{})},signal),
+  retryOutbox:(id:string)=>post<BillingOutbox>('/integration/outbox/'+path(id)+'/retry',{}),
+  reconcile:(id:string,signal?:AbortSignal)=>get<{invoiceId:string;consistent:boolean;mismatches:string[]}>('/integration/invoices/'+path(id)+'/reconcile',undefined,signal),
+  replacePrice:(id:string,body:{expectedVersion:number;oldPriceListId:string;expectedOldVersion:number})=>post<PriceList>('/price-lists/'+path(id)+'/replace',body),
+  visitCharges:(visitId:string,page:number,signal?:AbortSignal)=>get<Page<Charge>>('/charges',{visitId,page,limit:100},signal),
+  visitInvoices:(visitId:string,page:number,signal?:AbortSignal)=>get<Page<Invoice>>('/invoices',{visitId,page,limit:100},signal),
+  diagnosticChargeStatus:(visitId:string,page:number,signal?:AbortSignal)=>get<Page<DiagnosticChargeEvent>>('/visits/'+path(visitId)+'/diagnostic-charge-status',{page,limit:100},signal),
+  retryDiagnosticCharge:(id:string)=>post<{status:string;lastError:string|null}>('/integration/inbox/'+path(id)+'/retry',{}),
+  createIssuedInvoice:(chargeIds:string[])=>post<Invoice>('/invoices',{chargeIds,issueNow:true}),
   prices:(page:number,signal?:AbortSignal)=>get<Page<PriceList>>('/price-lists',{page,limit:25},signal),
   charges:(page:number,visitId:string,signal?:AbortSignal)=>get<Page<Charge>>('/charges',{page,limit:25,...(visitId?{visitId}:{})},signal),
   invoices:(page:number,invoiceNo:string,signal?:AbortSignal)=>get<Page<Invoice>>('/invoices',{page,limit:25,...(invoiceNo?{invoiceNo}:{})},signal),
@@ -30,3 +46,5 @@ export function billingError(e:unknown):string{
   }
   return e instanceof Error?e.message:'Không thể hoàn thành yêu cầu.';
 }
+// SHMS Cashier Workspace patch: v1
+// SHMS Billing Workspace B patch: v1

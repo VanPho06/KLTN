@@ -17,6 +17,7 @@ export type ClinicalIntent =
   | 'OPEN'
   | 'READ'
   | 'SAVE_DRAFT'
+  | 'ROOM_WORKFLOW'
   | 'SIGN'
   | 'OBSERVATION_READ'
   | 'OBSERVATION_RECORD'
@@ -54,3 +55,4 @@ export interface ClinicalContext {
 export interface ClinicalContextPort {
   resolve(token: string, visitId: string, intent: ClinicalIntent): Promise<ClinicalContext>;
 }
+// SHMS Clinical Pause Resume patch: v1

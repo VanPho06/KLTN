@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto';
 import express, { type Request, type ErrorRequestHandler } from 'express';
 import {registerS5DrugInvoice} from './s5-drug-invoice.routes.js';
 import type {BillingStore,ClockIds} from '../../application/ports/store.port.js';
@@ -22,6 +23,7 @@ export interface Dependencies {
     refunds: RefundUseCases;
     read: ReadUseCases;
     integration: IntegrationUseCase;
+    diagnosticPriceKey?: string;
     drugBilling?: {store:BillingStore;clock:ClockIds;key:string};
 }
 export function createApp(c: Dependencies) {
@@ -35,8 +37,10 @@ export function createApp(c: Dependencies) {
     route('post', '/price-lists', 'bil.price.manage', (a, t, q) => c.pricing.create(a, t, q.body));
     route('post', '/price-lists/:id/update', 'bil.price.manage', (a, t, q) => c.pricing.updateDraft(a, t, q.params.id, q.body));
     route('post', '/price-lists/:id/activate', 'bil.price.manage', (a, t, q) => c.pricing.activate(a, t, q.params.id, q.body));
+    route('post', '/price-lists/:id/replace', 'bil.price.manage', (a, t, q) => c.pricing.replacePriceList(a,t,q.params.id,q.body));
     route('post', '/price-lists/:id/close', 'bil.price.manage', (a, t, q) => c.pricing.close(a, q.params.id, q.body));
     route('get', '/charges', 'bil.charge.read', (a, t, q) => c.read.list(a, 'charges', q.query));
+    route('get', '/visits/:id/diagnostic-charge-status', 'bil.charge.read', (a, t, q) => c.charges.diagnosticStatus(a, t, q.params.id, q.query));
     route('get', '/charges/:id', 'bil.charge.read', (a, t, q) => c.read.chargeDetail(a, q.params.id));
     route('post', '/visits/:id/exam-charge', 'bil.charge.create', (a, t, q) => c.charges.fromVisit(a, t, q.params.id));
     route('get', '/invoices', 'bil.invoice.read', (a, t, q) => c.read.list(a, 'invoices', q.query));
@@ -66,6 +70,19 @@ export function createApp(c: Dependencies) {
     route('post', '/integration/inbox/:id/retry', 'bil.integration.manage', (a, t, q) => c.charges.retry(a, q.params.id));
     route('get', '/integration/outbox', 'bil.integration.manage', (a, t, q) => c.read.list(a, 'outbox_events', q.query));
     route('post', '/integration/outbox/:id/retry', 'bil.integration.manage', (a, t, q) => c.integration.retryOutbox(a, q.params.id));
+    if (c.diagnosticPriceKey) {
+        const expected = Buffer.from(c.diagnosticPriceKey,'hex');
+        app.post('/internal/s3/diagnostic-prices/check', express.json({limit:'16kb',strict:true,inflate:false}), async (q,r) => {
+            r.set('Cache-Control','no-store');
+            const supplied = q.get('x-shms-diagnostic-price-key') ?? '';
+            check(/^[a-f0-9]{64}$/i.test(supplied) && timingSafeEqual(Buffer.from(supplied,'hex'),expected),'FORBIDDEN','Không được phép',403);
+            check(q.is('application/json'),'UNSUPPORTED_MEDIA_TYPE','Cần application/json',415);
+            const body = q.body as unknown;
+            check(body && typeof body==='object' && !Array.isArray(body) && Object.keys(body).every(k=>['facilityId','serviceIds'].includes(k)),'INVALID_INPUT','Body không hợp lệ',400);
+            const b=body as Record<string,unknown>;
+            r.json({data:await c.pricing.checkDiagnosticPrices(b.facilityId,{serviceIds:b.serviceIds})});
+        });
+    }
     if(c.drugBilling)registerS5DrugInvoice(app,c.drugBilling.store,c.drugBilling.clock,c.drugBilling.key);
     app.use((_q, r) => r.status(404).json({ error: { code: 'ROUTE_NOT_FOUND' } }));
     const errors: ErrorRequestHandler = (e: unknown, _q, r, _next) => { if (e instanceof BillingError) {
@@ -78,3 +95,5 @@ export function createApp(c: Dependencies) {
     app.use(errors);
     return app;
 }
+// SHMS Cashier Workspace patch: v1
+// SHMS Billing Workspace B patch: v1

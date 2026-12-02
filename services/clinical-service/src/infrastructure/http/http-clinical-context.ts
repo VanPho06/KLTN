@@ -82,7 +82,7 @@ export function decodeContext(
                                                   ? 'cln.observation.void'
                                                   : intent === 'OPEN'
                                                     ? 'cln.record.open'
-                                                    : intent === 'SAVE_DRAFT'
+                                                    : (intent === 'SAVE_DRAFT' || intent === 'ROOM_WORKFLOW')
                                                       ? 'cln.record.update-draft'
                                                       : intent === 'SIGN'
                                                         ? 'cln.record.sign'
@@ -106,11 +106,10 @@ export function decodeContext(
     !str(v.visitCode, 100) ||
     v.mode !== 'IN_PERSON' ||
     !str(v.status, 40) ||
-    !['IN_EXAMINATION', 'WAITING_RESULTS', 'CLINICALLY_COMPLETED', 'CLOSED'].includes(
-      v.status,
-    ) ||
-    (intent === 'HISTORY_READ' && !['IN_EXAMINATION', 'WAITING_RESULTS'].includes(v.status)) ||
-    ((intent === 'OPEN' || intent === 'SAVE_DRAFT') && v.status !== 'IN_EXAMINATION') ||
+    !(intent==='ROOM_WORKFLOW'?['WAITING','IN_EXAMINATION','WAITING_RESULTS','CLINICALLY_COMPLETED','CLOSED']:['IN_EXAMINATION','WAITING_RESULTS','CLINICALLY_COMPLETED','CLOSED']).includes(v.status) ||
+    // HISTORY_READ follows the readable-state allowlist above; S2 validates completion timestamps.
+    (intent === 'OPEN' && v.status !== 'IN_EXAMINATION') ||
+    (intent === 'SAVE_DRAFT' && !['IN_EXAMINATION','WAITING_RESULTS'].includes(v.status)) ||
     typeof v.version !== 'number' ||
     !Number.isSafeInteger(v.version) ||
     v.version < 0 ||
@@ -206,7 +205,7 @@ export class HttpClinicalContext implements ClinicalContextPort {
         if (known && known.status === response.status)
           throw new ClinicalError(
             known.code,
-            'Chưa được phép mở/xem phiếu khám; kiểm tra quyền, phân công và trạng thái lượt khám',
+            known.code === 'INVALID_VISIT_STATE' ? 'Trạng thái lượt khám không cho phép thao tác này.' : known.code === 'VISIT_NOT_FOUND' ? 'Không tìm thấy lượt khám được phân công.' : known.code === 'FORBIDDEN' ? 'Bạn không có quyền thực hiện thao tác này.' : 'Không thể xác minh ngữ cảnh lượt khám; kiểm tra phiên đăng nhập hoặc trạng thái dữ liệu.',
           );
         throw new Error('Unexpected upstream status');
       }
@@ -217,3 +216,5 @@ export class HttpClinicalContext implements ClinicalContextPort {
     }
   }
 }
+// SHMS Clinical Workspace B patch: 1ef178b997e526948b453e57febb5fc961d5dd8b
+// SHMS Clinical Pause Resume patch: v1

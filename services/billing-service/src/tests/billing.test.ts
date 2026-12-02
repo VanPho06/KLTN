@@ -24,7 +24,12 @@ class Memory implements BillingStore {
         } return m as Map<string, Tables[K]>; }
         return {
             get: async <K extends Table>(t: K, id: string) => { const r = table(t).get(id); return r && r.facilityId === f ? structuredClone(r) : null; },
-            find: async <K extends Table>(t: K, w: Partial<Tables[K]>, o: ListOptions) => { const rows = [...table(t).values()].filter(r => r.facilityId === f && Object.entries(w).every(([k, v]) => (r as unknown as Record<string, unknown>)[k] === v)).filter(r => { if (!o.dateField)
+            find: async <K extends Table>(t: K, w: Partial<Tables[K]>, o: ListOptions) => { const rows = [...table(t).values()].filter(r => {
+                if (o.diagnosticVisitId === undefined) return true;
+                if (t !== 'inbox_events') return false;
+                const inbox = r as Tables['inbox_events'];
+                return inbox.batch.visitId === o.diagnosticVisitId && inbox.batch.sourceType === 'DIAGNOSTIC';
+            }).filter(r => r.facilityId === f && Object.entries(w).every(([k, v]) => (r as unknown as Record<string, unknown>)[k] === v)).filter(r => { if (!o.dateField)
                 return true; const date = (r as unknown as Record<string, unknown>)[o.dateField]; return typeof date === 'string' && (!o.from || date >= o.from) && (!o.to || date < o.to); }); return structuredClone(rows.slice(o.offset ?? 0, (o.offset ?? 0) + o.limit)); },
             insert: async <K extends Table>(t: K, r: Tables[K]) => { check(r.facilityId === f && !table(t).has(r.id), 'WRITE_CONFLICT'); table(t).set(r.id, structuredClone(r)); },
             replace: async <K extends Table>(t: K, r: Tables[K], v: number) => { const old = table(t).get(r.id); check(old && old.facilityId === f && r.facilityId === f && old.version === v && r.version === v + 1, 'VERSION_CONFLICT'); table(t).set(r.id, structuredClone(r)); }
@@ -56,11 +61,69 @@ function fixture() {
     async function pay(invoiceId: string, amount: number, k: string) { const i = await read.detail(a, invoiceId); const p = await payments.createIntent(a, invoiceId, { expectedVersion: i.version, amount, method: 'CASH', idempotencyKey: k }); return payments.confirm(a, p.id, { expectedVersion: p.version, received: true }); }
     return { store, c, pricing, charges, invoices, payments, discounts, refunds, read, priceBody, batch, setupPrice, issue, pay, advance: (s: string) => { at = s; } };
 }
+test('BILL-B01: replacement schedules nonoverlapping complete pricing window', async () => {
+    const f=fixture(); const old=await f.setupPrice();
+    const cut='2026-12-03T00:00:00.000Z';
+    const draft=await f.pricing.create(a,'t',{...f.priceBody,priceListCode:'P-REPLACE',effectiveFrom:cut,items:[{serviceId:service,price:120000}]});
+    const result=await f.pricing.replacePriceList(a,'t',draft.id,{expectedVersion:draft.version,oldPriceListId:old.id,expectedOldVersion:old.version});
+    assert.equal(result.status,'ACTIVE');
+    assert.equal((await f.store.read(facility,s=>s.get('price_lists',old.id)))?.effectiveTo,cut);
+    assert.equal((await f.pricing.checkDiagnosticPrices(facility,{serviceIds:[service]})).items[0]?.price,100000);
+    f.advance(cut);
+    assert.equal((await f.pricing.checkDiagnosticPrices(facility,{serviceIds:[service]})).items[0]?.price,120000);
+});
+test('BILL-B02: missing, foreign scope and zero-price preflight', async()=>{
+    const f=fixture();await f.setupPrice();
+    assert.equal((await f.pricing.checkDiagnosticPrices(facility,{serviceIds:[service,ID(99)]})).items[1]?.status,'PRICE_NOT_FOUND');
+    assert.equal((await f.pricing.checkDiagnosticPrices(ID(123),{serviceIds:[service]})).items[0]?.status,'PRICE_NOT_FOUND');
+    const p=await f.pricing.create(a,'t',{...f.priceBody,priceListCode:'ZERO',items:[{serviceId:ID(99),price:0}]});await f.pricing.activate(a,'t',p.id,{expectedVersion:0});
+    assert.equal((await f.pricing.checkDiagnosticPrices(facility,{serviceIds:[ID(99)]})).items[0]?.status,'ZERO_PRICE');
+});
+test('BILL-B03: price replacement rejects changed service set and preserves both rows',async()=>{
+    const f=fixture(),old=await f.setupPrice();
+    const p=await f.pricing.create(a,'t',{...f.priceBody,priceListCode:'INVALID',effectiveFrom:'2026-12-03T00:00:00.000Z',items:[{serviceId:ID(98),price:1000}]});
+    await assert.rejects(()=>f.pricing.replacePriceList(a,'t',p.id,{expectedVersion:p.version,oldPriceListId:old.id,expectedOldVersion:old.version}),{code:'PRICE_REPLACEMENT_SERVICE_MISMATCH'});
+    assert.equal((await f.store.read(facility,s=>s.get('price_lists',old.id)))?.effectiveTo,null);
+    assert.equal((await f.store.read(facility,s=>s.get('price_lists',p.id)))?.status,'DRAFT');
+});
+test('BILL-B04: date and payment method filters, reject unknown filter',async()=>{
+    const f=fixture(),i=await f.issue();await f.pay(i.id,100000,'bill-b04-001');
+    const r=await f.read.list(a,'payments',{from:'2026-11-27T00:00:00.000Z',to:'2026-11-28T00:00:00.000Z',method:'CASH'});assert.equal(r.items.length,1);
+    assert.equal((await f.read.list(a,'payments',{from:'2026-11-28T00:00:00.000Z',to:'2026-11-29T00:00:00.000Z'})).items.length,0);
+    assert.throws(()=>f.read.list(a,'charges',{method:'CASH'}),{code:'INVALID_FILTER'});
+});
 test('Money rejects fractional/negative/overflow; percentage uses integer rounding', () => { assert.throws(() => Money.of(1.1)); assert.throws(() => Money.of(-1)); assert.throws(() => Money.of(1e12).times(2)); assert.equal(Money.of(101).percent(5000).value, 51); });
 test('price lists reject overlapping service windows', async () => { const f = fixture(); await f.setupPrice(); const p = await f.pricing.create(a, 't', { ...f.priceBody, priceListCode: 'P-2' }); await assert.rejects(() => f.pricing.activate(a, 't', p.id, { expectedVersion: 0 }), { code: 'PRICE_WINDOW_OVERLAP' }); });
 test('price draft update with optimistic version', async () => { const f = fixture(); const p = await f.pricing.create(a, 't', f.priceBody); const body = { expectedVersion: 0, name: 'Giá sửa', effectiveFrom: f.priceBody.effectiveFrom, effectiveTo: null, items: f.priceBody.items }; const n = await f.pricing.updateDraft(a, 't', p.id, body); assert.equal(n.version, 1); await assert.rejects(() => f.pricing.updateDraft(a, 't', p.id, body), { code: 'PRICE_STATE_CONFLICT' }); });
 test('source replay only creates one exam charge with server price', async () => { const f = fixture(); await f.setupPrice(); const [x, y] = await Promise.all([f.charges.fromVisit(a, 't', visit), f.charges.fromVisit(a, 't', visit)]); assert.equal(x[0]?.id, y[0]?.id); assert.equal(x[0]?.amount, 100000); });
 test('missing diagnostic price remains durable FAILED, retry after price succeeds, event replay idempotent', async () => { const f = fixture(); const b = await f.charges.receive(f.batch); assert.equal((await f.charges.process(facility, b.id)).lastError, 'PRICE_NOT_FOUND'); assert.equal((await f.store.read(facility, s => s.find('charges', {}, { limit: 10 }))).length, 0); await f.setupPrice(); assert.equal((await f.charges.retry(a, b.id)).status, 'PROCESSED'); assert.equal((await f.charges.receive(f.batch)).id, b.id); await f.charges.process(facility, b.id); assert.equal((await f.store.read(facility, s => s.find('charges', {}, { limit: 10 }))).length, 1); });
+test('cashier status shows only selected visit and facility; failed price can be retried without duplicate charge', async () => {
+    const f = fixture(); const own = await f.charges.receive(f.batch);
+    await f.charges.receive({...f.batch, eventId:'other-visit', visitId:ID(90)});
+    await f.charges.receive({...f.batch, eventId:'other-facility', facilityId:ID(91)});
+    await f.charges.process(facility, own.id);
+    const status = await f.charges.diagnosticStatus(a,'token',visit,{});
+    assert.equal(status.items.length,1); assert.equal(status.items[0]?.lastError,'PRICE_NOT_FOUND');
+    assert.equal(status.items[0]?.services[0]?.serviceId,service);
+    assert.equal('batch' in status.items[0]!, false);
+    await assert.rejects(()=>f.charges.diagnosticStatus({...a,facilityId:ID(91)},'token',visit,{}),{code:'NOT_FOUND'});
+    await assert.rejects(()=>f.charges.diagnosticStatus(a,'token',visit,{facilityId:ID(91)}),{code:'INVALID_INPUT'});
+    await f.setupPrice(); await f.charges.retry(a,own.id); await f.charges.retry(a,own.id);
+    assert.equal((await f.charges.diagnosticStatus(a,'token',visit,{})).items[0]?.status,'PROCESSED');
+    assert.equal((await f.store.read(facility,s=>s.find('charges',{}, {limit:10}))).length,1);
+});
+test('cashier atomic create and issue preserves charge binding and does not collect money', async () => {
+    const f=fixture(); await f.setupPrice(); const b=await f.charges.receive(f.batch); await f.charges.process(facility,b.id);
+    const chargeIds=(await f.store.read(facility,s=>s.find('charges',{}, {limit:10}))).map(x=>x.id);
+    await assert.rejects(()=>f.invoices.create(a,{chargeIds,issueNow:'true'}),{code:'INVALID_INPUT'});
+    const i=await f.invoices.create(a,{chargeIds,issueNow:true});
+    assert.equal(i.status,'ISSUED'); assert.equal(i.version,1); assert.equal(i.collectedAmount,0); assert.equal(i.balanceDue,100000);
+    assert.equal((await f.store.read(facility,s=>s.find('outbox_events',{target:'S4'},{limit:10}))).length,0);
+    await assert.rejects(()=>f.invoices.create(a,{chargeIds,issueNow:true}),{code:'CHARGE_NOT_BILLABLE'});
+    await f.pay(i.id,100000,'cashier-pay-1');
+    assert.equal((await f.read.detail(a,i.id)).status,'PAID');
+    assert.equal((await f.store.read(facility,s=>s.find('outbox_events',{target:'S4'},{limit:10}))).length,1);
+});
 test('same source event ID with changed normalized payload rejected', async () => { const f = fixture(); await f.charges.receive(f.batch); await assert.rejects(() => f.charges.receive({ ...f.batch, patientId: ID(123) }), { code: 'EVENT_PAYLOAD_CONFLICT' }); });
 test('charge cannot be allocated to two invoices; draft cancellation unbinds charge', async () => { const f = fixture(); await f.setupPrice(); const rows = await f.charges.fromVisit(a, 't', visit); const ids = rows.map(x => x.id); const i = await f.invoices.create(a, { chargeIds: ids }); await assert.rejects(() => f.invoices.create(a, { chargeIds: ids }), { code: 'CHARGE_NOT_BILLABLE' }); await f.invoices.cancel(a, i.id, { expectedVersion: 0 }); assert.equal((await f.invoices.create(a, { chargeIds: ids })).grossTotal, 100000); });
 test('facility isolation', async () => { const f = fixture(), i = await f.issue(); await assert.rejects(() => f.read.detail({ ...a, facilityId: ID(123) }, i.id), { code: 'NOT_FOUND' }); });
@@ -75,3 +138,5 @@ test('refund reservations prevent over-refund, manager approval and completion r
 test('payment blocked while refund pending; fail confirmation releases reservation', async () => { const f = fixture(), i = await f.issue(), p = await f.pay(i.id, 50000, 'payment-first'); const r = await f.refunds.request(a, p.id, { amount: 10000, reason: 'Yêu cầu hoàn tiền', idempotencyKey: 'refund-first' }); const fresh = await f.read.detail(a, i.id); await assert.rejects(() => f.payments.createIntent(a, i.id, { expectedVersion: fresh.version, amount: 50000, method: 'CASH', idempotencyKey: 'payment-second' }), { code: 'REFUND_PENDING' }); const approved = await f.refunds.decide(manager, r.id, { expectedVersion: 0, approve: true }); await f.refunds.fail(manager, r.id, { expectedVersion: approved.version, notReturned: true, reason: 'Không thực hiện hoàn' }); await f.pay(i.id, 50000, 'payment-second'); assert.equal((await f.read.detail(a, i.id)).status, 'PAID'); });
 test('refund cash report uses completed refunds and confirmed payments, no double counting', async () => { const f = fixture(), i = await f.issue(), p = await f.pay(i.id, 100000, 'payment-first'); const r = await f.refunds.request(a, p.id, { amount: 10000, reason: 'Yêu cầu hoàn tiền', idempotencyKey: 'refund-first' }); await f.refunds.decide(manager, r.id, { expectedVersion: 0, approve: true }); await f.refunds.complete(a, r.id, { expectedVersion: 1, returned: true, reference: 'receipt-refund-1' }); const report = await f.read.report(a, { from: '2026-11-27T00:00:00.000Z', to: '2026-11-28T00:00:00.000Z' }); assert.equal(report.collected, 100000); assert.equal(report.refunded, 10000); assert.equal(report.netCash, 90000); assert.equal(report.balanceDueCurrent, 10000); assert.equal(report.grossBilledByService[0]?.grossBilled, 100000); });
 test('outbox use case records failure and retry instead of marking published', async () => { const f = fixture(); const i = await f.issue(); await f.pay(i.id, 100000, 'payment-first'); const rows = await f.store.read(facility, s => s.find('outbox_events', { target: 'RABBIT' }, { limit: 10 })); let finished: boolean | null = null; const row = rows[0] as Outbox; const uc = new PublishOutboxUseCase({ claim: async () => row, finish: async (_r, ok) => { finished = ok; } }, { deliver: async () => { throw Error('offline'); } }, f.c); assert.equal(await uc.tick(), true); assert.equal(finished, false); });
+// SHMS Cashier Workspace patch: v1
+// SHMS Billing Workspace B patch: v1

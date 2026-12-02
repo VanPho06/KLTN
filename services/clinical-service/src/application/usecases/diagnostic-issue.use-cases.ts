@@ -1,3 +1,4 @@
+import type { DiagnosticPriceCheck } from '../ports/diagnostic-price-check.port.js';
 import type { ClinicalContextPort } from '../ports/clinical-context.port.js';
 import type { DiagnosticCatalogPort } from '../ports/diagnostic-catalog.port.js';
 import type { DiagnosticIssueRepository } from '../ports/diagnostic-issue.repository.js';
@@ -9,6 +10,7 @@ export class DiagnosticIssueUseCases {
     private readonly contexts: ClinicalContextPort,
     private readonly repository: DiagnosticIssueRepository,
     private readonly catalog: DiagnosticCatalogPort,
+    private readonly prices?: DiagnosticPriceCheck,
   ) {}
   async issue(
     token: string,
@@ -30,6 +32,9 @@ export class DiagnosticIssueUseCases {
       draft.items.map((i) => i.serviceId),
       'DIAGNOSTIC_ISSUE',
     );
+    // Check routine items only; urgent care must not be blocked at issue by price configuration.
+    // This does NOT grant a payment exemption or authorize S4 to begin an unpaid service.
+    if (this.prices) await this.prices.check(c.actor.facilityId, draft.items.filter(i=>i.priority !== 'URGENT').map(i=>i.serviceId));
     return this.repository.issue(c, x, services, correlationId);
   }
   async detail(token: string, visitId: unknown, orderId: unknown, query: unknown) {
@@ -44,3 +49,4 @@ export class DiagnosticIssueUseCases {
     return { ...(await this.repository.list(c, q)), page: q.page, limit: q.limit };
   }
 }
+// SHMS Billing Workspace B patch: v1

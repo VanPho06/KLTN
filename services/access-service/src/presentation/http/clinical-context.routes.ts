@@ -51,6 +51,7 @@ export function createClinicalContextRouter(
         req.query.intent !== 'OPEN' &&
         req.query.intent !== 'READ' &&
         req.query.intent !== 'SAVE_DRAFT' &&
+        req.query.intent !== 'ROOM_WORKFLOW' &&
         req.query.intent !== 'SIGN' &&
         req.query.intent !== 'OBSERVATION_READ' &&
         req.query.intent !== 'OBSERVATION_RECORD' &&
@@ -71,3 +72,4 @@ export function createClinicalContextRouter(
   router.use(catalogErrorHandler);
   return router;
 }
+// SHMS Clinical Pause Resume patch: v1

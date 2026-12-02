@@ -1,3 +1,4 @@
+import { assertRoomWorkflowWritable } from './clinical-room-workflow-guard.js';
 import { diagnosticDraftReview } from './diagnostic-draft-data.js';
 import { pendingPrescriptionReview } from './prescription-draft-data.js';
 import { storedDiagnoses } from '../../../domain/clinical-diagnosis.js';
@@ -191,6 +192,7 @@ export class MongoClinicalSigningRepository implements ClinicalSigningRepository
           const record = await records.findOne(filter, { session });
           if (!record) throw new ClinicalError('RECORD_NOT_FOUND', 'Chưa mở phiếu khám');
           await this.validateRecord(record, context);
+          assertRoomWorkflowWritable(record,context);
           if (record.status === 'SIGNED' || record.status === 'AMENDED') {
             throw new ClinicalError(
               'INVALID_RECORD_STATE',
@@ -478,3 +480,4 @@ export class MongoClinicalSigningRepository implements ClinicalSigningRepository
     return validateAndMapLatestSignedVersion(version, record);
   }
 }
+// SHMS Clinical Pause Resume patch: v1

@@ -71,6 +71,7 @@ export async function pendingDiagnosticOrderCount(
   c: ClinicalContext,
   recordId: string,
   session?: ClientSession,
+  releaseOnly=false,
 ): Promise<number> {
   const facilityId = new Types.ObjectId(
     c.actor.facilityId
@@ -104,7 +105,7 @@ export async function pendingDiagnosticOrderCount(
     // Giữ nguyên việc xác minh snapshot chỉ định.
     const view = await diagnosticOrderView(order, c);
 
-    if (view.clinicalRecordId !== recordId) {
+    if (view.clinicalRecordId !== recordId || (releaseOnly && view.doctorId!==c.actor.staffId)) {
       throw new ClinicalError(
         'DIAGNOSTIC_DATA_INCONSISTENT',
         'Chỉ định sai phiếu khám'
@@ -192,6 +193,7 @@ export async function pendingDiagnosticOrderCount(
         );
       }
 
+      if(releaseOnly)return result.status==='RELEASED'&&Number.isSafeInteger(result.versionNumber)&&result.versionNumber>=1&&typeof result.criticalFlag==='boolean';
       return isDiagnosticItemResolved({
         status: result.status,
         versionNumber: result.versionNumber,
@@ -208,3 +210,4 @@ export async function pendingDiagnosticOrderCount(
 
   return pendingCount;
 }
+// SHMS Clinical Pause Resume patch: v1

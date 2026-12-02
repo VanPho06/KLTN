@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { assertRoomWorkflowWritable } from './clinical-room-workflow-guard.js';
 import { Types, mongo, type Connection, type ClientSession } from 'mongoose';
 import type { ClinicalContext } from '../../../application/ports/clinical-context.port.js';
 import type { DiagnosticService } from '../../../application/ports/diagnostic-catalog.port.js';
@@ -253,6 +254,7 @@ export class MongoDiagnosticDraftRepository implements DiagnosticDraftRepository
         if (c.visit.version !== x.expectedVisitVersion)
           throw new ClinicalError('VERSION_CONFLICT', 'Lượt khám đã thay đổi');
         const r = await this.record(c, session);
+        assertRoomWorkflowWritable(r,c);
         if (!canEditDraft(r.status) || r.latestSignedVersionId || r.signedAt || r.signedBy)
           throw new ClinicalError(
             'INVALID_RECORD_STATE',
@@ -504,3 +506,4 @@ export class MongoDiagnosticDraftRepository implements DiagnosticDraftRepository
     }, tx);
   }
 }
+// SHMS Clinical Pause Resume patch: v1

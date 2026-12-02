@@ -1,3 +1,4 @@
+import { parseObservationCorrections, parseHistoricalAlertCorrections } from '../../domain/clinical-amendment-corrections.js';
 import { ClinicalError } from '../errors/clinical.error.js';
 import { id, object } from './clinical-input.js';
 import { parseSaveDraft } from './clinical-draft-input.js';
@@ -18,6 +19,8 @@ export function parseAmendClinicalRecord(input: unknown, key: unknown): AmendCli
     'contentSnapshot',
     'diagnoses',
     'amendmentReason',
+    'observationCorrections',
+    'historicalAlertCorrections',
     'confirmed',
   ]);
   if (b.confirmed !== true) bad('Cần confirmed=true để xác nhận tạo và ký bản đính chính');
@@ -28,6 +31,10 @@ export function parseAmendClinicalRecord(input: unknown, key: unknown): AmendCli
     /[\u0000-\u001f\u007f]/.test(b.amendmentReason)
   )
     bad('amendmentReason cần 3–2000 ký tự, không chứa ký tự điều khiển');
+  let observationCorrections: ReturnType<typeof parseObservationCorrections>;
+  let historicalAlertCorrections: ReturnType<typeof parseHistoricalAlertCorrections>;
+  try { observationCorrections = parseObservationCorrections(b.observationCorrections); historicalAlertCorrections = parseHistoricalAlertCorrections(b.historicalAlertCorrections); }
+  catch(e) { bad(e instanceof Error ? e.message : 'Đính chính không hợp lệ'); }
   const draft = parseSaveDraft(
     {
       expectedVersion: b.expectedVersion,
@@ -48,6 +55,8 @@ export function parseAmendClinicalRecord(input: unknown, key: unknown): AmendCli
       contentSnapshot: draft.draftContent,
       diagnoses,
       amendmentReason: b.amendmentReason.trim(),
+      ...(observationCorrections.length ? {observationCorrections} : {}),
+      ...(historicalAlertCorrections.length ? {historicalAlertCorrections} : {}),
       confirmed: true,
       idempotencyKey: draft.idempotencyKey,
     };
@@ -71,3 +80,4 @@ export function parseClinicalVersions(input: unknown): ClinicalVersionsQuery {
   }
   return { page: positive(q.page, 1, 1000), limit: positive(q.limit, 10, 20) };
 }
+// SHMS Clinical Workspace B patch: 1ef178b997e526948b453e57febb5fc961d5dd8b

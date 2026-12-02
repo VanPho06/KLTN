@@ -27,6 +27,8 @@ import {
   validateAndMapHistoricalSignedVersion,
 } from './clinical-signed-version-view.js';
 import { hashClinicalVersion } from './clinical-content-hash.js';
+import { amendObservations } from './clinical-amendment-observations.js';
+import { mergeHistoricalAlertOverlay } from '../../../domain/clinical-amendment-corrections.js';
 interface AmendmentReceipt {
   _id: Types.ObjectId;
   facilityId: Types.ObjectId;
@@ -372,6 +374,7 @@ export class MongoClinicalAmendmentRepository implements ClinicalAmendmentReposi
           canonicalDiagnoses(diagnoses),
           command.amendmentReason,
           command.confirmed,
+          ...((command.observationCorrections?.length || command.historicalAlertCorrections?.length) ? ['shms:amendment-structured:v1',command.observationCorrections ?? [],command.historicalAlertCorrections ?? []] : []),
         ]),
       )
       .digest('hex');
@@ -411,7 +414,8 @@ export class MongoClinicalAmendmentRepository implements ClinicalAmendmentReposi
           JSON.stringify(DRAFT_FIELDS.map((f) => previous.contentSnapshot[f])) ===
             JSON.stringify(DRAFT_FIELDS.map((f) => command.contentSnapshot[f])) &&
           JSON.stringify(canonicalDiagnoses(previous.diagnoses)) ===
-            JSON.stringify(canonicalDiagnoses(diagnoses))
+            JSON.stringify(canonicalDiagnoses(diagnoses)) &&
+          !command.observationCorrections?.length && !command.historicalAlertCorrections?.length
         )
           throw new ClinicalError('AMENDMENT_NO_CHANGE', 'Nội dung và chẩn đoán chưa thay đổi');
         const now = this.clock();
@@ -420,13 +424,24 @@ export class MongoClinicalAmendmentRepository implements ClinicalAmendmentReposi
             'CLINICAL_UNAVAILABLE',
             'Đồng hồ hệ thống chưa phù hợp với bản ký trước',
           );
-        // Observations/alerts are carried from the historical source, never re-read from current live data.
+        // Structured observation changes are append-only and committed with the new signed version.
+        if(now<r.updatedAt)throw new ClinicalError('VERSION_CONFLICT','Mốc cập nhật phiếu không nhất quán');
+        const observationSnapshot=await amendObservations(db,session,c,previous.observationSnapshot!,command.observationCorrections??[],now);
+        let historicalAlertOverlay=previous.historicalAlertOverlay;
+        if(command.historicalAlertCorrections?.length){
+          try{historicalAlertOverlay=mergeHistoricalAlertOverlay(historicalAlertOverlay??[],command.historicalAlertCorrections,previous.alertSnapshot!.map(a=>a._id.toHexString()),c.actor.staffId,now);}
+          catch(e){throw new ClinicalError('INVALID_INPUT',e instanceof Error?e.message:'Đính chính cảnh báo không hợp lệ');}
+        }
+        // Preserve original alert snapshot/revision; explicit historical overlay is separately hashed.
+
         const snapshot: ClinicalRecordVersionDocument = {
           ...previous,
           _id: new Types.ObjectId(),
           versionNumber: previous.versionNumber + 1,
           contentSnapshot: command.contentSnapshot,
           diagnoses,
+          observationSnapshot,
+          ...(historicalAlertOverlay!==undefined?{historicalAlertOverlay}:{}),
           signedBy: new Types.ObjectId(c.actor.staffId),
           signedAt: now,
           createdAt: now,
@@ -509,6 +524,8 @@ export class MongoClinicalAmendmentRepository implements ClinicalAmendmentReposi
             afterVersion: next.version,
             previousContentHash: previous.contentHash,
             contentHash: snapshot.contentHash,
+            observationCorrectionTargets: (command.observationCorrections??[]).map(x=>({id:x.targetId,action:x.action})),
+            historicalAlertCorrectionTargets: (command.historicalAlertCorrections??[]).map(x=>({id:x.targetId,action:x.action})),
           },
           command.amendmentReason,
           correlationId,
@@ -554,3 +571,4 @@ export class MongoClinicalAmendmentRepository implements ClinicalAmendmentReposi
     }
   }
 }
+// SHMS Clinical Workspace B patch: 1ef178b997e526948b453e57febb5fc961d5dd8b
