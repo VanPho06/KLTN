@@ -33,6 +33,7 @@ export interface Visit {
   };
   assignment: {
     doctorId: string;
+    departmentId?: string;
     specialtyId: string;
     roomId: string | null;
   };
@@ -44,6 +45,8 @@ export interface CheckInReceipt {
   visitId: string;
   visitCode: string;
   checkedInAt: string;
+  serviceDate?: string;
+  assignment?: { doctorId:string; specialtyId:string; departmentId:string; roomId:string };
   queue?: {
     displayCode: string;
     ticketNumber: number;
@@ -53,7 +56,7 @@ export interface CheckInReceipt {
 
 // Danh sách lịch CONFIRMED trong ngày
 export async function getReceptionAppointments(
-  date: string
+  date: string, search?: string
 ): Promise<Appointment[]> {
   const items: Appointment[] = [];
 
@@ -64,7 +67,7 @@ export async function getReceptionAppointments(
       params: {
         fromDate: date,
         toDate: date,
-        status: 'CONFIRMED',
+        ...(search ? { search } : { status: 'CONFIRMED' }),
         page,
         limit: 50,
       },

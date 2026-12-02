@@ -1,8 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { Types,mongo,type Connection } from 'mongoose';
 import type { CatalogActor } from '../../../../application/ports/catalog-authorization.port.js';
-import type { QueueCommand, QueueQuery, QueueRepository, QueueMutationSummary, QueueMutationResult, QueueEventView } from '../../../../application/ports/queue.repository.js';
+import type { QueueCommand, QueueQuery, QueueRepository, QueueMutationSummary, QueueMutationResult, QueueEventView, QueueRoomOverview } from '../../../../application/ports/queue.repository.js';
 import { CatalogError } from '../../../../application/errors/catalog.error.js';
+import { assertAssignedDoctor, roomCanCall } from '../../../../application/usecases/front-desk-scope.js';
 import { localDate } from '../../../../domain/scheduling/doctor-schedule.js';
 import { roomQueueId } from '../../../../domain/queue/queue-entry.js';
 import { QueueEntryModel,type QueueEntryRecord } from '../models/queue-entry.model.js';
@@ -27,7 +28,7 @@ export class MongoQueueRepository implements QueueRepository {
     const db=this.db(),facilityId=new Types.ObjectId(actor.facilityId),actorAccountId=new Types.ObjectId(actor.accountId);
     const receiptFilter={facilityId,actorAccountId,idempotencyKey:c.idempotencyKey};
     const result=(r:Receipt):QueueMutationResult=>{
-      if(r.requestHash!==hash(c))throw new CatalogError('IDEMPOTENCY_CONFLICT','Key đã dùng cho thao tác hàng đợi khác');return {summary:r.summary,replayed:true};
+      if(r.requestHash!==hash(c))throw new CatalogError('IDEMPOTENCY_CONFLICT','Key đã dùng cho thao tác hàng đợi khác');assertAssignedDoctor(actor,r.summary.entry.doctorId);return {summary:r.summary,replayed:true};
     };
     // Authorization already ran in application. No new state change or event on replay.
     const found=await db.collection<Receipt>('queue_operation_requests').findOne(receiptFilter,{maxTimeMS:2000});
@@ -44,6 +45,7 @@ export class MongoQueueRepository implements QueueRepository {
         if(c.action==='ENQUEUE'){
           const v=await db.collection<StoredVisit>('visits').findOne({_id:new Types.ObjectId(c.targetId),facilityId},{session});
           if(!v)throw new CatalogError('VISIT_NOT_FOUND','Không tìm thấy lượt khám trong cơ sở');
+          assertAssignedDoctor(actor,v.assignment.doctorId.toHexString());
           if(v.version!==c.expectedVersion)throw new CatalogError('VERSION_CONFLICT','Version lượt khám đã thay đổi');
           const r=await enqueueVisitInSession(db,session,actor,v,now,correlationId,c.reason);
           summary={operationId:operationId.toHexString(),action:c.action,entry:queueEntryView(r.entry),visitStatusAfter:r.visitStatusAfter,visitVersionAfter:r.visitVersionAfter};
@@ -61,6 +63,8 @@ export class MongoQueueRepository implements QueueRepository {
             if(!e)throw new CatalogError('QUEUE_ENTRY_NOT_FOUND','Không tìm thấy phiếu trong cơ sở');
             if(e.version!==c.expectedVersion)throw new CatalogError('VERSION_CONFLICT','Phiếu đã thay đổi; tải lại');
           }
+          // Enforce scope after selecting the true room FIFO head, never filter the head by doctor.
+          assertAssignedDoctor(actor,e.doctorId.toHexString());
           if(e.timeZone!==facility.timezone||e.serviceDate!==localDate(now,facility.timezone))throw new CatalogError('QUEUE_DATE_MISMATCH','Chỉ thao tác hàng đợi trong đúng ngày');
           const required=c.action==='CALL_NEXT'?'WAITING':c.action==='COMPLETE_SERVICE'?'IN_SERVICE':'CALLED';
           if(e.status!==required||!e.active)throw new CatalogError('INVALID_QUEUE_STATE',`Thao tác cần phiếu ${required}`);
@@ -118,6 +122,25 @@ export class MongoQueueRepository implements QueueRepository {
       throw error;
     }
   }
+  async overview(facilityId:string,serviceDate:string,doctorId?:string):Promise<QueueRoomOverview[]> {
+    const sentinel=2147483647;
+    const own=doctorId?{$eq:['$doctorId',new Types.ObjectId(doctorId)]}:{$literal:true};
+    const waiting={$and:[{$eq:['$status','WAITING']},{$eq:['$active',true]}]};
+    const count=(status:string)=>({$sum:{$cond:[{$and:[own,{$eq:['$status',status]}]},1,0]}});
+    type Group={_id:Types.ObjectId;roomName:string;roomCode:string;total:number;waiting:number;called:number;inService:number;done:number;absent:number;cancelled:number;currentCode:string|null;busy:number;head:number;ownHead:number};
+    const rows=await this.db().collection<QueueEntryRecord>('queue_entries').aggregate<Group>([
+      {$match:{facilityId:new Types.ObjectId(facilityId),serviceDate}},
+      {$group:{_id:'$roomId',roomName:{$first:'$roomNameSnapshot'},roomCode:{$first:'$roomCodeSnapshot'},total:{$sum:{$cond:[own,1,0]}},
+        waiting:count('WAITING'),called:count('CALLED'),inService:count('IN_SERVICE'),done:count('DONE'),absent:count('ABSENT'),cancelled:count('CANCELLED'),
+        currentCode:{$max:{$cond:[{$and:[own,{$eq:['$serving',true]}]},'$displayCode',null]}},
+        busy:{$max:{$cond:[{$eq:['$serving',true]},1,0]}},head:{$min:{$cond:[waiting,'$ticketNumber',sentinel]}},ownHead:{$min:{$cond:[{$and:[own,waiting]},'$ticketNumber',sentinel]}}}},
+      {$match:{total:{$gt:0}}},{$sort:{_id:1}},{$limit:1001}
+    ],{maxTimeMS:3000}).toArray();
+    if(rows.length>1000)throw new CatalogError('INVALID_INPUT','Tổng quan vượt 1000 phòng; cần thu hẹp phạm vi');
+    return rows.map(r=>({roomId:r._id.toHexString(),roomName:r.roomName,roomCode:r.roomCode,currentCode:r.currentCode??null,
+      counts:{WAITING:r.waiting,CALLED:r.called,IN_SERVICE:r.inService,DONE:r.done,ABSENT:r.absent,CANCELLED:r.cancelled},
+      canCall:roomCanCall(r.busy===1,r.head,r.ownHead,sentinel)}));
+  }
   async detail(facilityId:string,id:string){
     const e=await this.db().collection<QueueEntryRecord>('queue_entries').findOne({_id:new Types.ObjectId(id),facilityId:new Types.ObjectId(facilityId)},{maxTimeMS:2000});return e?queueEntryView(e):null;
   }
@@ -125,13 +148,13 @@ export class MongoQueueRepository implements QueueRepository {
     const db=this.db(),f=new Types.ObjectId(facilityId),r=new Types.ObjectId(roomId);
     if(!q.serviceDate)throw new CatalogError('INVALID_INPUT','Thiếu serviceDate');
     if(!await db.collection('rooms').findOne({_id:r,facilityId:f},{maxTimeMS:2000}))throw new CatalogError('CATALOG_NOT_FOUND','Không tìm thấy phòng trong cơ sở');
-    const rows=await db.collection<QueueEntryRecord>('queue_entries').find({facilityId:f,queueId:roomQueueId(roomId),serviceDate:q.serviceDate,...(q.status?{status:q.status}:{})},{maxTimeMS:2000}).sort({ticketNumber:1,_id:1}).skip((q.page-1)*q.limit).limit(q.limit+1).toArray();
+    const rows=await db.collection<QueueEntryRecord>('queue_entries').find({facilityId:f,queueId:roomQueueId(roomId),serviceDate:q.serviceDate,...(q.status?{status:q.status}:{}),...(q.doctorId?{doctorId:new Types.ObjectId(q.doctorId)}:{})},{maxTimeMS:2000}).sort({ticketNumber:1,_id:1}).skip((q.page-1)*q.limit).limit(q.limit+1).toArray();
     return {items:rows.slice(0,q.limit).map(queueEntryView),hasMore:rows.length>q.limit};
   }
   async listVisit(facilityId:string,visitId:string,q:QueueQuery){
     const db=this.db(),f=new Types.ObjectId(facilityId),v=new Types.ObjectId(visitId);
-    if(!await db.collection('visits').findOne({_id:v,facilityId:f},{maxTimeMS:2000}))throw new CatalogError('VISIT_NOT_FOUND','Không tìm thấy lượt khám trong cơ sở');
-    const rows=await db.collection<QueueEntryRecord>('queue_entries').find({facilityId:f,visitId:v},{maxTimeMS:2000}).sort({createdAt:-1,_id:-1}).skip((q.page-1)*q.limit).limit(q.limit+1).toArray();
+    if(!await db.collection('visits').findOne({_id:v,facilityId:f,...(q.doctorId?{'assignment.doctorId':new Types.ObjectId(q.doctorId)}:{})},{maxTimeMS:2000}))throw new CatalogError('VISIT_NOT_FOUND','Không tìm thấy lượt khám trong cơ sở');
+    const rows=await db.collection<QueueEntryRecord>('queue_entries').find({facilityId:f,visitId:v,...(q.doctorId?{doctorId:new Types.ObjectId(q.doctorId)}:{})},{maxTimeMS:2000}).sort({createdAt:-1,_id:-1}).skip((q.page-1)*q.limit).limit(q.limit+1).toArray();
     return {items:rows.slice(0,q.limit).map(queueEntryView),hasMore:rows.length>q.limit};
   }
   async events(facilityId:string,id:string,q:QueueQuery){

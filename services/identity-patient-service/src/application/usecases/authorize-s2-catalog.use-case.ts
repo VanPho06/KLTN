@@ -20,7 +20,7 @@ export class AuthorizeS2CatalogUseCase {
         return {
             contractVersion: 1 as const, allowed: true as const,
             accountId: account.accountId, staffId: account.staffId,
-            facilityId: scope.facilityId, permission
+            facilityId: scope.facilityId, permission, ...(scope.jobType ? { jobType: scope.jobType } : {})
         };
     }
 }

@@ -18,13 +18,15 @@ export interface QueueEventView {
   id:string; queueEntryId:string; eventType:string; actorId:string|null; occurredAt:string;
   reason:string|null; metadata:Record<string,unknown>;
 }
-export interface QueueQuery { page:number;limit:number;serviceDate?:string;status?:QueueStatus; }
+export interface QueueQuery { page:number;limit:number;serviceDate?:string;status?:QueueStatus; doctorId?:string; }
+export interface QueueRoomOverview { roomId:string; roomName:string; roomCode:string; counts:Record<QueueStatus,number>; currentCode:string|null; canCall:boolean; }
 export interface QueueMutationSummary {
   operationId:string; action:QueueAction; entry:QueueEntryView;
   visitStatusAfter:string;visitVersionAfter:number;
 }
 export interface QueueMutationResult { summary:QueueMutationSummary;replayed:boolean; }
 export interface QueueRepository {
+  overview(facilityId:string,serviceDate:string,doctorId?:string):Promise<QueueRoomOverview[]>;
   execute(actor:CatalogActor,command:QueueCommand,correlationId:string):Promise<QueueMutationResult>;
   detail(facilityId:string,id:string):Promise<QueueEntryView|null>;
   listRoom(facilityId:string,roomId:string,q:QueueQuery):Promise<{items:QueueEntryView[];hasMore:boolean}>;

@@ -5,6 +5,8 @@ export interface SchedulingPatient {
   fullName: string;
   patientVersion: number;
 }
+export interface AppointmentPatientMatch { patientId: string; fullName: string; phoneHint: string | null; }
 export interface SchedulingPatientRepository {
+  searchForAppointments?(facilityId: string, term: string): Promise<AppointmentPatientMatch[]>;
   findEligible(facilityId: string, patientId: string): Promise<SchedulingPatient | null>;
 }

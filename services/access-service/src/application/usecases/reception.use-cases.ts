@@ -4,6 +4,7 @@ import type { BookingPatientDirectory, AppointmentRepository } from '../ports/ap
 import type { PractitionerDirectory } from '../ports/doctor-schedule.repository.js';
 import type { ReceptionRepository } from '../ports/reception.repository.js';
 import { CatalogError } from '../errors/catalog.error.js';
+import { assertAssignedDoctor, scopeDoctorFilter } from './front-desk-scope.js';
 import { mutationId } from '../validation/catalog-mutation.js';
 import { strictObject } from '../validation/doctor-schedule-input.js';
 import { parseCheckIn, parseVisitQuery } from '../validation/reception-input.js';
@@ -18,7 +19,7 @@ export class ReceptionUseCases {
   ) {}
   private async context(token: string, permission:'apt.appointment.check-in'|'vis.visit.read') {
     const a=await this.authorization.authorize(token,permission);
-    const actor={accountId:mutationId(a.accountId),staffId:mutationId(a.staffId),facilityId:mutationId(a.facilityId)};
+    const actor={accountId:mutationId(a.accountId),staffId:mutationId(a.staffId),facilityId:mutationId(a.facilityId),...(a.jobType?{jobType:a.jobType}:{})};
     const facility=await this.facilities.findFacility(actor.facilityId);
     if(!facility || facility.status!=='ACTIVE' || !facility.timezone) throw new CatalogError('FACILITY_NOT_AVAILABLE','Cơ sở chưa hoạt động');
     return {actor,facility};
@@ -27,9 +28,10 @@ export class ReceptionUseCases {
     const {actor}=await this.context(token,'apt.appointment.check-in');
     const command=parseCheckIn(id,body,key);
     // Replay vẫn yêu cầu quyền hiện tại, nhưng không kiểm tra lại trạng thái/directory đã đổi sau commit.
-    const replay=await this.visits.replay(actor,command); if(replay) return replay;
+    const replay=await this.visits.replay(actor,command); if(replay) { assertAssignedDoctor(actor,replay.summary.assignment.doctorId); return replay; }
     const appointment=await this.appointments.findById(actor.facilityId,command.appointmentId);
     if(!appointment) throw new CatalogError('APPOINTMENT_NOT_FOUND','Không tìm thấy lịch hẹn trong cơ sở');
+    assertAssignedDoctor(actor,appointment.practitionerId);
     if(appointment.status==='CHECKED_IN') {
       const existing=await this.visits.findByAppointment(actor.facilityId,command.appointmentId);
       if(!existing || existing.patientId!==appointment.patientId) throw new CatalogError('VISIT_DATA_INCONSISTENT','Lịch đã check-in nhưng liên kết lượt khám không hợp lệ');
@@ -46,16 +48,20 @@ export class ReceptionUseCases {
     const {actor}=await this.context(token,'vis.visit.read');strictObject(query,[]);
     const item=await this.visits.findById(actor.facilityId,mutationId(id));
     if(!item) throw new CatalogError('VISIT_NOT_FOUND','Không tìm thấy lượt khám trong cơ sở');
+    assertAssignedDoctor(actor,item.assignment.doctorId);
     return item;
   }
   async byAppointment(token:string,id:unknown,query:unknown) {
     const {actor}=await this.context(token,'vis.visit.read');strictObject(query,[]);
     const item=await this.visits.findByAppointment(actor.facilityId,mutationId(id));
     if(!item) throw new CatalogError('VISIT_NOT_FOUND','Lịch chưa có lượt khám trong cơ sở');
+    assertAssignedDoctor(actor,item.assignment.doctorId);
     return item;
   }
   async list(token:string,query:unknown) {
     const {actor,facility}=await this.context(token,'vis.visit.read');
-    return {...await this.visits.list(actor.facilityId,parseVisitQuery(query,facility.timezone)),timeZone:facility.timezone};
+    const q=parseVisitQuery(query,facility.timezone);
+    const doctorId=scopeDoctorFilter(actor,q.doctorId); if(doctorId)q.doctorId=doctorId;
+    return {...await this.visits.list(actor.facilityId,q),timeZone:facility.timezone};
   }
 }

@@ -6,6 +6,14 @@ import type { Visit } from './reception-api';
 
 const BASE = '/access/queue';
 
+export interface QueueRoomOverview { roomId:string; roomName:string; roomCode:string; counts:Record<QueueStatus,number>; currentCode:string|null; canCall:boolean; }
+export interface QueueOverview { scope:'OWN'|'FACILITY'; staffId:string; serviceDate:string; rooms:QueueRoomOverview[]; }
+export async function getQueueOverview(serviceDate:string):Promise<QueueOverview> {
+  const r=await authenticatedGateway.get<{data:QueueOverview}>(`${BASE}/overview`,{params:{serviceDate}});
+  if(!r.data.data || !['OWN','FACILITY'].includes(r.data.data.scope) || r.data.data.serviceDate!==serviceDate || !Array.isArray(r.data.data.rooms)) throw new Error('Phản hồi tổng quan hàng đợi không hợp lệ');
+  return r.data.data;
+}
+
 export type QueueStatus = 'WAITING' | 'CALLED' | 'IN_SERVICE' | 'DONE' | 'ABSENT' | 'CANCELLED';
 export type QueueAction = 'ENQUEUE' | 'CALL_NEXT' | 'RECALL' | 'MARK_ABSENT' | 'START_SERVICE' | 'COMPLETE_SERVICE';
 

@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import type { CatalogAuthorizationPort } from '../ports/catalog-authorization.port.js';
 import type { JourneyRequestRepository, JourneyRequestRecord } from '../ports/journey-request.repository.js';
 import { CatalogError } from '../errors/catalog.error.js';
+import { ownDoctorId, assertAssignedDoctor } from './front-desk-scope.js';
 import { isValidJourneySpecialtyCount, mergeJourneySpecialties } from '../../domain/journey/journey-request.policy.js';
 
 const ID = /^[0-9a-f]{24}$/i;
@@ -57,7 +58,7 @@ export class JourneyRequestUseCases {
   async read(token: string, rawVisitId: unknown): Promise<JourneyRequestView> {
     const actor = await this.authorization.authorize(token, 'vis.visit.read');
     const visitId = parseJourneyVisitId(rawVisitId);
-    const record = await this.requests.find(actor.facilityId, visitId);
+    const record = await this.requests.find(actor.facilityId, visitId, ownDoctorId(actor));
     if (!record) throw new CatalogError('CATALOG_NOT_FOUND', 'Visit chưa có yêu cầu hành trình');
     return view(record);
   }
@@ -69,6 +70,7 @@ export class JourneyRequestUseCases {
     return this.requests.transaction(actor, async tx => {
       const visit = await tx.findVisit(visitId);
       if (!visit) throw new CatalogError('VISIT_NOT_FOUND', 'Lượt khám không tồn tại');
+      assertAssignedDoctor(actor,visit.assignedDoctorId);
       if (!ID.test(visit.patientId) || !ID.test(visit.primarySpecialtyId) ||
           !ID.test(visit.assignedDoctorId) || !visit.assignedRoomId || !ID.test(visit.assignedRoomId))
         throw new CatalogError('VISIT_DATA_INCONSISTENT', 'Visit thiếu thông tin bác sĩ/chuyên khoa/phòng');

@@ -28,6 +28,11 @@ export function createDoctorScheduleRouter(useCases: DoctorScheduleUseCases) {
   });
   router.get('/schedules/:id/preview',async(req,res)=>{res.json({data:await useCases.preview(bearer(req),req.params.id,req.query)});});
   router.get('/schedules/:id',async(req,res)=>{res.json({data:await useCases.detail(bearer(req),req.params.id,req.query)});});
+  // POST only to carry configuration JSON; this endpoint does not write data.
+  router.post('/schedules/review',requireJson,parse,async(req,res)=>{
+    res.set('Cache-Control','no-store');
+    res.json({data:await useCases.review(bearer(req),req.body)});
+  });
   router.post('/schedules',requireJson,parse,async(req,res)=>{
     const r = await useCases.create(bearer(req),req.body,res.locals.correlationId);
     res.location(`/access/scheduling/schedules/${r.item.id}`).status(201).json({data:r.item,changed:r.changed});

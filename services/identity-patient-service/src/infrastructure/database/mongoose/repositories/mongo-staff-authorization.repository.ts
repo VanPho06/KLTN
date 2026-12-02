@@ -16,7 +16,7 @@ export class MongoStaffAuthorizationRepository implements StaffAuthorizationRepo
             .select({ _id: 1, accountType: 1, status: 1, staffId: 1 }).lean().exec()
         if (!account || !(account.staffId instanceof Types.ObjectId)) return null;
         const staff = await StaffModel.findById(account.staffId)
-            .select({ _id: 1, userAccountId: 1, status: 1, facilityId: 1 }).lean().exec()
+            .select({ _id: 1, userAccountId: 1, status: 1, facilityId: 1, jobType: 1 }).lean().exec()
         if (!staff || !(staff.facilityId instanceof Types.ObjectId)) return null;
         return {
             accountId: account._id.toHexString(),
@@ -25,6 +25,7 @@ export class MongoStaffAuthorizationRepository implements StaffAuthorizationRepo
             staffId: staff._id.toHexString(),
             staffAccountId: staff.userAccountId?.toHexString() ?? null,
             staffStatus: staff.status,
+            jobType: staff.jobType,
             facilityId: staff.facilityId.toHexString(),
         }
     }

@@ -33,7 +33,7 @@ export class HttpCatalogAuthorization implements CatalogAuthorizationPort {
       if (response.status !== 200 || !object(body) || !object(body.data)) throw new Error('IAM authorization unavailable');
       const d = body.data;
       if (d.contractVersion !== 1 || d.allowed !== true || d.permission !== permission || !id(d.accountId) || !id(d.staffId) || !id(d.facilityId)) throw new Error('Invalid IAM decision');
-      return { accountId: d.accountId.toLowerCase(), staffId: d.staffId.toLowerCase(), facilityId: d.facilityId.toLowerCase() };
+      return { accountId: d.accountId.toLowerCase(), staffId: d.staffId.toLowerCase(), facilityId: d.facilityId.toLowerCase(), ...(typeof d.jobType === 'string' ? { jobType: d.jobType } : {}) };
     } catch (error: unknown) {
       if (error instanceof CatalogError) throw error;
       // Không tin quyền khi IAM timeout, lỗi hoặc trả body sai; không fallback sang role từ client.

@@ -7,6 +7,7 @@ export interface StaffAuthorizationPrincipal {
   staffId: string;
   staffAccountId: string | null;
   staffStatus: string;
+  jobType?: string;
   facilityId: string;
 }
 

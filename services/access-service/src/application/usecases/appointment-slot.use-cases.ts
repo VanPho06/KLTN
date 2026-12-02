@@ -31,7 +31,14 @@ export class AppointmentSlotUseCases {
     const s=await this.schedule(actor.facilityId,mutationId(id));
     if (s.status!=='PUBLISHED') throw new CatalogError('INVALID_SCHEDULE_STATE','Chỉ xem phương án sinh slot từ lịch PUBLISHED');
     const cutoff=new Date(),plan=planAppointmentSlots(s,s.timeZone,r,cutoff);
-    return {scheduleId:s.id,scheduleVersion:s.version,timeZone:s.timeZone,...r,previewOnly:true as const,cutoffAt:cutoff.toISOString(),...plan};
+    const availability=await this.repository.previewAvailability(actor.facilityId,s.id,s.version,plan.slots);
+    if(availability.length!==plan.slots.length)throw new CatalogError('SLOT_DATA_INCONSISTENT','Kết quả đối chiếu slot không đầy đủ');
+    const slots=plan.slots.map((p,i)=>({...p,...availability[i]!}));
+    return {scheduleId:s.id,scheduleVersion:s.version,timeZone:s.timeZone,...r,previewOnly:true as const,cutoffAt:cutoff.toISOString(),...plan,slots,
+      newCount:slots.filter(p=>p.state==='NEW').length,
+      existingCount:slots.filter(p=>p.state==='EXISTING').length,
+      conflictCount:slots.filter(p=>p.state==='CONFLICT').length,
+      newCapacity:slots.reduce((sum,p)=>sum+(p.state==='NEW'?p.capacity:0),0)};
   }
   async generate(token: string, id: unknown, body: unknown, key: unknown, correlationId: string) {
     const {actor}=await this.scope(token,'apt.slot.generate');

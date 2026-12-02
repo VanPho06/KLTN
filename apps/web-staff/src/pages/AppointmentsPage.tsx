@@ -1,4 +1,6 @@
+import { BookingPatientPicker } from '../components/BookingPatientPicker';
 import { useActionAccess } from '../lib/action-access';
+import { highlightParts } from '../components/appointment-search-highlight';
 import { appointmentActionPermission } from '../lib/action-access-policy';
 // [STEP-10: MODIFIED]
 // src/pages/AppointmentsPage.tsx
@@ -53,7 +55,6 @@ import {
   serviceMatchesSlot,
   listAppointments,
   getAppointment,
-  checkBookingEligibility,
   createAppointment,
   cancelAppointment,
   rescheduleAppointment,
@@ -66,7 +67,6 @@ import {
 // [STEP-10: ADDED] Helpers
 // ============================================================
 
-const mongoIdPattern = /^[a-f0-9]{24}$/i;
 
 const statusOptions: AppointmentStatus[] = [
   'REQUESTED',
@@ -136,7 +136,6 @@ function CreateAppointmentModal({
   const [reason, setReason] = useState('');
 
   const [loadingSlots, setLoadingSlots] = useState(false);
-  const [checkingPatient, setCheckingPatient] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const [error, setError] = useState('');
@@ -220,32 +219,6 @@ function CreateAppointmentModal({
       serviceMatchesSlot(service, selectedSlot)
     )
     : [];
-
-
-  // [STEP-10: ADDED] Xác minh hồ sơ bệnh nhân.
-  async function verifyPatient() {
-    setError('');
-    setPatient(null);
-
-    const normalizedId = patientId.trim().toLowerCase();
-
-    if (!mongoIdPattern.test(normalizedId)) {
-      setError('Patient ID phải là MongoDB ObjectId gồm 24 ký tự hex.');
-      return;
-    }
-
-    setCheckingPatient(true);
-
-    try {
-      const result = await checkBookingEligibility(normalizedId);
-
-      setPatient(result);
-    } catch (err: unknown) {
-      setError(appointmentError(err));
-    } finally {
-      setCheckingPatient(false);
-    }
-  }
 
 
   // [STEP-10: ADDED] Gửi request tạo lịch.
@@ -334,50 +307,11 @@ function CreateAppointmentModal({
             1. Thông tin bệnh nhân
           </h3>
 
-          <Field
-            label="Patient ID"
-            required
-            hint="Nhập ID hồ sơ bệnh nhân đã tồn tại trong IAM."
-          >
-            <div className="flex gap-2">
-              <input
-                className="field flex-1"
-                value={patientId}
-                onChange={(event) => {
-                  setPatientId(event.target.value);
-                  setPatient(null);
-                }}
-                placeholder="MongoDB ObjectId của bệnh nhân"
-                required
-              />
-
-              <button
-                type="button"
-                className="btn-soft"
-                disabled={checkingPatient}
-                onClick={verifyPatient}
-              >
-                {checkingPatient ? 'Đang kiểm tra...' : 'Kiểm tra'}
-              </button>
-            </div>
-          </Field>
-
-          {patient && (
-            <div className="rounded-lg bg-emerald-50 p-3 text-sm">
-              <div className="flex items-center gap-2 text-emerald-700 font-semibold">
-                <CheckCircle2 size={16} />
-                Hồ sơ đủ điều kiện đặt lịch
-              </div>
-
-              <div className="mt-2">
-                Bệnh nhân: <strong>{patient.fullName}</strong>
-              </div>
-
-              <div className="text-xs mt-1">
-                Mã bệnh nhân: {patient.patientCode}
-              </div>
-            </div>
-          )}
+          <BookingPatientPicker patient={patient} disabled={saving} onChange={value=>{
+            setPatient(value);
+            setPatientId(value?.patientId ?? '');
+            setError('');
+          }}/>
 
         </div>
 
@@ -869,6 +803,10 @@ function AppointmentActionModal({
 // [STEP-10: MODIFIED] Trang quản lý lịch hẹn
 // ============================================================
 
+function highlightAppointmentCode(code: string, term: string) {
+  return highlightParts(code, term).map((p, i) => p.matched ? <mark key={i} className="rounded-sm bg-amber-100 text-amber-900">{p.text}</mark> : p.text);
+}
+
 export function AppointmentsPage() {
   const actionAccess = useActionAccess();
   const { notify } = useStore();
@@ -885,7 +823,7 @@ export function AppointmentsPage() {
   >('ALL');
 
   const [codeInput, setCodeInput] = useState('');
-  const [appointmentCode, setAppointmentCode] = useState('');
+  const appointmentCode = codeInput.trim();
 
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(false);
@@ -963,6 +901,14 @@ export function AppointmentsPage() {
       setError('Khoảng thời gian phải từ 1 đến 31 ngày.');
       setAppointments([]);
       setHasMore(false);
+      setLoading(false);
+      return;
+    }
+    if (appointmentCode.length === 1) {
+      setAppointments([]);
+      setHasMore(false);
+      setError('');
+      setLoading(false);
       return;
     }
 
@@ -970,7 +916,11 @@ export function AppointmentsPage() {
 
     setLoading(true);
     setError('');
+    setAppointments([]);
+    setHasMore(false);
 
+    const timer = window.setTimeout(() => {
+    if (!active) return;
     listAppointments({
       fromDate,
       toDate,
@@ -978,7 +928,7 @@ export function AppointmentsPage() {
       limit: 50,
       ...(status !== 'ALL' ? { status } : {}),
       ...(appointmentCode
-        ? { appointmentCode }
+        ? { search: appointmentCode }
         : {}),
     })
       .then((result) => {
@@ -997,9 +947,11 @@ export function AppointmentsPage() {
       .finally(() => {
         if (active) setLoading(false);
       });
+    }, appointmentCode ? 350 : 0);
 
     return () => {
       active = false;
+      window.clearTimeout(timer);
     };
   }, [
     fromDate,
@@ -1202,33 +1154,27 @@ export function AppointmentsPage() {
             </select>
           </Field>
 
-          <Field label="Mã lịch hẹn">
-            <form
-              className="flex gap-2"
-              onSubmit={(event) => {
-                event.preventDefault();
-
-                setAppointmentCode(
-                  codeInput.trim().toUpperCase()
-                );
-
-                setPage(1);
-              }}
-            >
+          <Field label="Tìm kiếm lịch hẹn">
+            <div className="relative">
               <input
-                className="field min-w-0 flex-1"
+                type="search"
+                className="field w-full !pr-10"
+                aria-label="Tìm lịch hẹn theo mã, tên hoặc số điện thoại"
                 value={codeInput}
-                onChange={(event) =>
-                  setCodeInput(event.target.value)
-                }
+                onChange={(event) => {
+                  setCodeInput(event.target.value);
+                  setPage(1);
+                }}
                 maxLength={100}
-                placeholder="APT-..."
+                placeholder="Mã APT, họ tên, số điện thoại..."
               />
-
-              <button type="submit" className="btn-soft">
-                Tìm
-              </button>
-            </form>
+              {codeInput && <button type="button" aria-label="Xóa tìm kiếm lịch hẹn"
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-slate-500 hover:text-slate-800"
+                onClick={() => { setCodeInput(''); setPage(1); }}><XCircle size={16} /></button>}
+            </div>
+            <p className="mt-1 text-xs text-slate-500" aria-live="polite">
+              {appointmentCode.length === 1 ? 'Nhập ít nhất 2 ký tự.' : 'Tự tìm theo mã APT, tên hoặc số điện thoại trong khoảng ngày đã chọn.'}
+            </p>
           </Field>
 
         </div>
@@ -1282,13 +1228,19 @@ export function AppointmentsPage() {
                 <tr key={item.id}>
 
                   <td className="font-bold text-primary-600">
-                    {item.appointmentCode}
+                    {highlightAppointmentCode(item.appointmentCode, appointmentCode)}
                   </td>
 
                   <td>
                     <div className="font-semibold">
-                      {item.patientSnapshot.fullName}
+                      {highlightAppointmentCode(item.patientSnapshot.fullName, appointmentCode)}
                     </div>
+                    {item.searchMatch && item.searchMatch.fullName !== item.patientSnapshot.fullName && (
+                      <div className="text-xs text-slate-600">Tên hiện tại: {highlightAppointmentCode(item.searchMatch.fullName, appointmentCode)}</div>
+                    )}
+                    {item.searchMatch?.phoneHint && (
+                      <div className="text-xs text-slate-600">SĐT: {highlightParts(item.searchMatch.phoneHint, appointmentCode, true).map((p, i) => p.matched ? <mark key={i} className="rounded-sm bg-amber-100 text-amber-900">{p.text}</mark> : p.text)}</div>
+                    )}
 
                     <div className="text-[11px] text-slate-400">
                       {item.patientSnapshot.patientCode}
@@ -1348,7 +1300,7 @@ export function AppointmentsPage() {
 
 
           {!loading && appointments.length === 0 && (
-            <Empty label="Không tìm thấy lịch hẹn phù hợp" />
+            <Empty label={appointmentCode.length === 1 ? 'Nhập ít nhất 2 ký tự để tìm kiếm' : 'Không tìm thấy lịch hẹn phù hợp'} />
           )}
 
           {loading && (

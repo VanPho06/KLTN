@@ -151,6 +151,12 @@ export interface PlannedSlot {
   capacity: number;
 }
 
+export type PreviewSlot = PlannedSlot & (
+  | { state: 'NEW' }
+  | { state: 'EXISTING'; existingSlotId: string; existingStatus: SlotStatus; remainingCapacity: number }
+  | { state: 'CONFLICT'; conflictCode: 'SLOT_CONFLICT' | 'SLOT_DATA_INCONSISTENT' }
+);
+
 export interface SlotPreview {
   scheduleId: string;
   scheduleVersion: number;
@@ -159,9 +165,13 @@ export interface SlotPreview {
   toDate: string;
   previewOnly: true;
   cutoffAt: string;
-  slots: PlannedSlot[];
+  slots: PreviewSlot[];
   skippedPastCount: number;
   totalCandidateCount: number;
+  newCount: number;
+  existingCount: number;
+  conflictCount: number;
+  newCapacity: number;
 }
 
 export interface GenerationSummary {
@@ -188,6 +198,7 @@ export interface SlotPage extends PageResponse<Slot> {
 }
 
 export interface SlotQuery {
+  departmentId?: string;
   fromDate: string;
   toDate: string;
   page?: number;
@@ -218,6 +229,7 @@ export async function listPractitioners(params: {
 }
 
 export async function listSchedules(params: {
+  departmentId?: string;
   page?: number;
   limit?: number;
   practitionerId?: string;
@@ -255,6 +267,20 @@ export async function previewSchedule(
       { params: { fromDate, toDate } },
     );
 
+  return response.data.data;
+}
+
+export type ScheduleReviewInput =
+  | {kind:'CREATE'; input: CreateScheduleInput}
+  | {kind:'UPDATE'; scheduleId:string; input:UpdateScheduleInput};
+export interface ScheduleReviewResult {
+  previewOnly: true; checkedAt: string; timeZone: string; canPublish: boolean;
+  issue: {code:'SCHEDULE_CONFLICT'|'INVALID_SCHEDULE_STATE';message:string}|null;
+  workingDays: number; totalMinutes: number; totalSlots: number; totalCapacity: number;
+  weeklyMinutes: number; weeklySlots: number;
+}
+export async function reviewSchedule(input: ScheduleReviewInput): Promise<ScheduleReviewResult> {
+  const response = await authenticatedGateway.post<{data:ScheduleReviewResult}>(`${BASE}/schedules/review`,input);
   return response.data.data;
 }
 
@@ -430,6 +456,10 @@ export function loadAllActiveConsultationRooms(): Promise<Room[]> {
         room.roomType === 'CONSULTATION',
     ),
   );
+}
+
+export function loadAllSchedulingSpecialties(): Promise<Specialty[]> {
+  return collectAll(page => listSpecialties({ page, limit: 50 }));
 }
 
 export function loadAllActiveSpecialties(): Promise<Specialty[]> {

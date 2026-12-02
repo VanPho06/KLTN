@@ -58,8 +58,9 @@ function queryPage(v: unknown, field: string, fallback: number, max: number) {
   return integer(Number(v),field,1,max);
 }
 export function parseScheduleQuery(v: unknown): DoctorScheduleQuery {
-  const b = strictObject(v,['page','limit','practitionerId','specialtyId','status']);
+  const b = strictObject(v,['page','limit','practitionerId','specialtyId','status','departmentId']);
   const q:DoctorScheduleQuery = {page:queryPage(b.page,'page',1,1000),limit:queryPage(b.limit,'limit',10,20)};
+  if (b.departmentId !== undefined) q.departmentId = mutationId(b.departmentId);
   if (b.practitionerId !== undefined) q.practitionerId = mutationId(b.practitionerId);
   if (b.specialtyId !== undefined) q.specialtyId = mutationId(b.specialtyId);
   if (b.status !== undefined) {

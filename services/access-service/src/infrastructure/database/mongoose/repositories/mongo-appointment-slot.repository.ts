@@ -4,11 +4,12 @@ import { AppointmentSlotModel, type AppointmentSlotRecord } from '../models/appo
 import type { DoctorScheduleRecord } from '../models/doctor-schedule.model.js';
 import { localDate } from '../../../../domain/scheduling/doctor-schedule.js';
 import { scheduleView } from './mongo-doctor-schedule.repository.js';
-import type { AppointmentSlotRepository, AppointmentSlotView, AppointmentSlotQuery, GenerateSlotsCommand, GenerationResult, SlotStatusCommand } from '../../../../application/ports/appointment-slot.repository.js';
+import type { AppointmentSlotRepository, AppointmentSlotView, AppointmentSlotQuery, GenerateSlotsCommand, GenerationResult, SlotStatusCommand, SlotPreviewAvailability } from '../../../../application/ports/appointment-slot.repository.js';
 import type { CatalogActor } from '../../../../application/ports/catalog-authorization.port.js';
 import type { PractitionerView } from '../../../../application/ports/doctor-schedule.repository.js';
 import { CatalogError } from '../../../../application/errors/catalog.error.js';
 import { planAppointmentSlots, validateSlotCounters, type PlannedSlot } from '../../../../domain/scheduling/appointment-slot.js';
+import { departmentSpecialtyIds } from './department-specialty-filter.js';
 type StoredSlot=AppointmentSlotRecord & {_id:Types.ObjectId};
 type StoredSchedule=DoctorScheduleRecord & {_id:Types.ObjectId};
 interface Receipt {
@@ -59,6 +60,9 @@ export class MongoAppointmentSlotRepository implements AppointmentSlotRepository
     if(q.futureOnly)startAt.$gt=new Date();
     const filter:mongo.Filter<StoredSlot>={facilityId:new Types.ObjectId(facilityId),startAt};
     for(const k of ['scheduleId','practitionerId','specialtyId'] as const)if(q[k])filter[k]=new Types.ObjectId(q[k]);
+    if(q.departmentId) {
+      filter.specialtyId = { $in: await departmentSpecialtyIds(this.db(), facilityId, q.departmentId, q.specialtyId) };
+    }
     if(q.status)filter.status=q.status;if(q.mode)filter.mode=q.mode;
     const rows=await this.db().collection<StoredSlot>('appointment_slots').find(filter,{maxTimeMS:2000}).sort({startAt:1,_id:1}).skip((q.page-1)*q.limit).limit(q.limit+1).toArray();
     return {items:rows.slice(0,q.limit).map(view),page:q.page,limit:q.limit,hasMore:rows.length>q.limit};
@@ -88,9 +92,9 @@ export class MongoAppointmentSlotRepository implements AppointmentSlotRepository
     if(s.roomId){const room=await db.collection('rooms').findOne({_id:s.roomId,facilityId:s.facilityId,status:'ACTIVE',roomType:'CONSULTATION'},{session});
       if(!room||(room.departmentId!==null&&(!(room.departmentId instanceof Types.ObjectId)||!room.departmentId.equals(specialty.departmentId))))throw new CatalogError('INVALID_REFERENCE','Phòng không còn phù hợp/hoạt động');}
   }
-  private async related(db:mongo.Db,session:ClientSession,s:StoredSchedule,startAt:Date,endAt:Date) {
+  private async related(db:mongo.Db,session:ClientSession|undefined,s:StoredSchedule,startAt:Date,endAt:Date) {
     const resources:mongo.Filter<StoredSlot>[]=[{practitionerId:s.practitionerId}];if(s.roomId)resources.push({roomId:s.roomId});
-    const rows=await db.collection<StoredSlot>('appointment_slots').find({facilityId:s.facilityId,startAt:{$lt:endAt},endAt:{$gt:startAt},$or:resources},{session,maxTimeMS:3000}).limit(5001).toArray();
+    const rows=await db.collection<StoredSlot>('appointment_slots').find({facilityId:s.facilityId,startAt:{$lt:endAt},endAt:{$gt:startAt},$or:resources},{...(session ? {session} : {}),maxTimeMS:3000}).limit(5001).toArray();
     if(rows.length>5000)throw new CatalogError('SLOT_DATA_INCONSISTENT','Quá 5000 slot liên quan; thu hẹp khoảng xử lý và kiểm tra dữ liệu');
     for(const row of rows)snapshotValid(row);
     return rows;
@@ -110,6 +114,25 @@ export class MongoAppointmentSlotRepository implements AppointmentSlotRepository
       throw new CatalogError('SLOT_CONFLICT',`Trùng thời gian bác sĩ/phòng với slot ${row._id.toHexString()}`);
     }
     return same;
+  }
+  // Read-only preview. Reuse the exact duplicate/conflict checks used by generate().
+  async previewAvailability(facilityId:string,scheduleId:string,expectedVersion:number,slots:PlannedSlot[]):Promise<SlotPreviewAvailability[]> {
+    const db=this.db();
+    const s=await db.collection<StoredSchedule>('doctor_schedules').findOne({_id:new Types.ObjectId(scheduleId),facilityId:new Types.ObjectId(facilityId)},{maxTimeMS:2000});
+    if(!s)throw new CatalogError('SCHEDULE_NOT_FOUND','Không tìm thấy lịch trong cơ sở');
+    if(s.status!=='PUBLISHED')throw new CatalogError('INVALID_SCHEDULE_STATE','Lịch nguồn phải PUBLISHED');
+    if(s.version!==expectedVersion)throw new CatalogError('VERSION_CONFLICT','Lịch nguồn đã thay đổi; tải lại và xem trước');
+    if(!slots.length)return [];
+    const related=await this.related(db,undefined,s,slots[0]!.startAt,slots[slots.length-1]!.endAt);
+    return slots.map((p):SlotPreviewAvailability=>{
+      try {
+        const existing=this.matchingExisting(s,p,related);
+        return existing ? {state:'EXISTING',existingSlotId:existing._id.toHexString(),existingStatus:existing.status,remainingCapacity:existing.capacity-existing.reservedCount} : {state:'NEW'};
+      } catch(e:unknown) {
+        if(e instanceof CatalogError && (e.code==='SLOT_CONFLICT'||e.code==='SLOT_DATA_INCONSISTENT'))return {state:'CONFLICT',conflictCode:e.code};
+        throw e;
+      }
+    });
   }
   async generate(actor:CatalogActor,c:GenerateSlotsCommand,doctor:PractitionerView,correlationId:string):Promise<GenerationResult> {
     const db=this.db(),facilityId=new Types.ObjectId(actor.facilityId);

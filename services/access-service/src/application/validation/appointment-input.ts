@@ -20,7 +20,7 @@ export function parseAppointmentCancel(input: unknown) {
   return { expectedVersion: expectedVersion(b.expectedVersion), reason: text(b.reason, 1000) };
 }
 export function parseAppointmentQuery(input: unknown, timeZone: string): AppointmentQuery {
-  const b = strictObject(input, ['fromDate', 'toDate', 'page', 'limit', 'patientId', 'practitionerId', 'slotId', 'status', 'appointmentCode']);
+  const b = strictObject(input, ['fromDate', 'toDate', 'page', 'limit', 'patientId', 'practitionerId', 'slotId', 'status', 'appointmentCode', 'appointmentCodeContains', 'search']);
   const range = parsePreview({ fromDate: b.fromDate, toDate: b.toDate }), utc = localClock(timeZone);
   function page(v: unknown, fallback: number, max: number): number {
     if (v === undefined) return fallback;
@@ -34,5 +34,17 @@ export function parseAppointmentQuery(input: unknown, timeZone: string): Appoint
     query.status = b.status as AppointmentStatus;
   }
   if (b.appointmentCode !== undefined) query.appointmentCode = text(b.appointmentCode, 100).toUpperCase();
+  if (b.appointmentCodeContains !== undefined) {
+    if (b.appointmentCode !== undefined) bad('Chỉ dùng một bộ lọc mã lịch hẹn');
+    const term = text(b.appointmentCodeContains, 100);
+    if (term.length < 2) bad('Từ khóa mã lịch hẹn cần ít nhất 2 ký tự');
+    query.appointmentCodeContains = term;
+  }
+  if (b.search !== undefined) {
+    if (b.appointmentCode !== undefined || b.appointmentCodeContains !== undefined) bad('Không kết hợp tìm kiếm tổng hợp với bộ lọc mã chính xác/chuỗi con');
+    const term = text(b.search, 100);
+    if (term.length < 2) bad('Từ khóa cần ít nhất 2 ký tự');
+    query.search = term;
+  }
   return query;
 }

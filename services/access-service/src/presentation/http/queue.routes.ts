@@ -24,6 +24,7 @@ export function createQueueRouter(useCases:QueueUseCases){
   route('/entries/:id/mark-absent','MARK_ABSENT');
   route('/entries/:id/start-service','START_SERVICE');
   route('/entries/:id/complete-service','COMPLETE_SERVICE');
+  router.get('/overview',async(req,res)=>{res.set('Cache-Control','no-store');res.json({data:await useCases.overview(bearer(req),req.query)});});
   router.get('/entries/:id',async(req,res)=>res.json({data:await useCases.detail(bearer(req),req.params.id,req.query)}));
   for(const [path,kind] of [['/rooms/:id/entries','room'],['/visits/:id/entries','visit'],['/entries/:id/events','events']] as const){
     router.get(path,async(req,res)=>{const r=await useCases.list(bearer(req),kind,req.params.id,req.query);res.json({data:r.items,pagination:{page:r.page,limit:r.limit,hasMore:r.hasMore}});});

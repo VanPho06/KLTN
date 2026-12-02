@@ -1,665 +1,99 @@
-import { useActionAccess } from '../lib/action-access';
-
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import axios from 'axios';
-
+import { CalendarDays, CheckCircle2, ClipboardCheck, Clock3, Printer, Search, Users, RefreshCw } from 'lucide-react';
+import { useActionAccess } from '../lib/action-access';
+import { useStaffAccess } from '../lib/staff-access';
+import { PageHead, Panel } from '../components/UI';
+import { SchedulingHierarchyFields, useSchedulingHierarchy, type SchedulingHierarchy } from '../components/SchedulingHierarchyFields';
+import { listActiveQueueRooms } from '../features/queue-api';
+import { getFacility } from '../features/facility-api';
+import { getReceptionAppointments, getReceptionVisits, checkInAppointment, type Visit, type CheckInReceipt } from '../features/reception-api';
 import type { Appointment } from '../features/appointments-api';
-import type { Specialty } from '../features/specialties-api';
-
-import {
-  checkInAppointment,
-  getReceptionAppointments,
-  getReceptionSpecialties,
-  getReceptionVisits,
-  type CheckInReceipt,
-  type Visit,
-} from '../features/reception-api';
-import {
-  readJourneyRequest,
-  saveJourneyRequest,
-  type JourneyRequest,
-} from '../features/journey-request-api';
-
-
-function todayInVietnam(): string {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone: 'Asia/Ho_Chi_Minh',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(new Date());
-
-  const get = (name: string) =>
-    parts.find(p => p.type === name)?.value ?? '';
-
-  return `${get('year')}-${get('month')}-${get('day')}`;
-}
-
-function messageOf(error: unknown): string {
-  if (axios.isAxiosError(error)) {
-    const body = error.response?.data as {
-      error?: { message?: string };
-    } | undefined;
-
-    return body?.error?.message ??
-      `Lỗi API: ${error.response?.status ?? 'không có phản hồi'}`;
-  }
-
-  return error instanceof Error
-    ? error.message
-    : 'Không thể thực hiện yêu cầu.';
-}
-
-function dateTime(value: string): string {
-  return new Date(value).toLocaleString('vi-VN', {
-    timeZone: 'Asia/Ho_Chi_Minh',
-    hour: '2-digit',
-    minute: '2-digit',
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-  });
-}
-
-export function ReceptionRealPage() {
-  const actionAccess = useActionAccess();
-  const [date, setDate] = useState(todayInVietnam);
-  const [appointments, setAppointments] = useState<Appointment[]>([]);
-  const [visits, setVisits] = useState<Visit[]>([]);
-  const [specialties, setSpecialties] = useState<Specialty[]>([]);
-
-  const [selectedKey, setSelectedKey] = useState('');
-  const [selectedSpecialties, setSelectedSpecialties] =
-    useState<string[]>([]);
-
-  const [notes, setNotes] = useState('');
-
-  const [savedJourney, setSavedJourney] = useState<JourneyRequest | null>(null);
-
-  const [receipt, setReceipt] = useState<CheckInReceipt | null>(null);
-
-  const [loading, setLoading] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [savingJourney, setSavingJourney] = useState(false);
-  const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
-
-  // Giữ nguyên Idempotency-Key nếu retry cùng thao tác.
-  const keysRef = useRef<Record<string, string>>({});
-
-  // =====================================================
-  // 1. ĐỌC DỮ LIỆU TỪ S2
-  // =====================================================
-
-  const refresh = useCallback(async () => {
-    setLoading(true);
-    setError('');
-
-    const [a, v, s] = await Promise.allSettled([
-      getReceptionAppointments(date),
-      getReceptionVisits(date),
-      getReceptionSpecialties(),
-    ]);
-
-    const nextAppointments =
-      a.status === 'fulfilled' ? a.value : [];
-
-    const nextVisits =
-      v.status === 'fulfilled' ? v.value : [];
-
-    setAppointments(nextAppointments);
-    setVisits(nextVisits);
-
-    if (s.status === 'fulfilled') {
-      setSpecialties(s.value);
-    }
-
-    // A: Appointment, V: Visit
-    setSelectedKey(previous => {
-      if (
-        previous.startsWith('A:') &&
-        nextAppointments.some(x => `A:${x.id}` === previous)
-      ) {
-        return previous;
-      }
-
-      if (
-        previous.startsWith('V:') &&
-        nextVisits.some(x => `V:${x.id}` === previous)
-      ) {
-        return previous;
-      }
-
-      if (nextAppointments[0]) {
-        return `A:${nextAppointments[0].id}`;
-      }
-
-      if (nextVisits[0]) {
-        return `V:${nextVisits[0].id}`;
-      }
-
-      return '';
-    });
-
-    const failures = [a, v, s]
-      .filter(item => item.status === 'rejected')
-      .map(item =>
-        messageOf((item as PromiseRejectedResult).reason)
-      );
-
-    if (failures.length) {
-      setError(failures.join(' | '));
-    }
-
-    setLoading(false);
-  }, [date]);
-
-  useEffect(() => {
-    void refresh();
-  }, [refresh]);
-
-  // =====================================================
-  // 2. BỆNH NHÂN ĐANG CHỌN
-  // =====================================================
-
-  const selected = useMemo(
-    () => appointments.find(
-      item => `A:${item.id}` === selectedKey
-    ),
-    [appointments, selectedKey]
-  );
-
-  const selectedVisit = useMemo(
-    () => visits.find(
-      item => `V:${item.id}` === selectedKey
-    ),
-    [visits, selectedKey]
-  );
-
-
-  useEffect(() => {
-    setSelectedSpecialties([]);
-    setNotes('');
-    setSavedJourney(null);
-  }, [selectedKey]);
-
-  useEffect(() => {
-    if (!selectedVisit) return;
-
-    let active = true;
-
-    void readJourneyRequest(selectedVisit.id)
-      .then(item => {
-        if (!active) return;
-
-        setSavedJourney(item);
-        setSelectedSpecialties(item.requestedSpecialtyIds);
-        setNotes(item.notes);
-      })
-      .catch(error => {
-        if (
-          axios.isAxiosError(error) &&
-          error.response?.status === 404
-        ) {
-          return;
-        }
-
-        if (active) {
-          setError(messageOf(error));
-        }
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [selectedVisit?.id]);
-
-
-  // =====================================================
-  // 3. NHU CẦU KHÁM NHIỀU CHUYÊN KHOA
-  // =====================================================
-
-  function toggleSpecialty(id: string) {
-    setSelectedSpecialties(current =>
-      current.includes(id)
-        ? current.filter(value => value !== id)
-        : [...current, id]
-    );
-  }
-
-
-  async function saveJourney() {
-    if (!actionAccess.canNow("apt.appointment.check-in")) return;
-    if (
-      !selectedVisit ||
-      savedJourney ||
-      savingJourney
-    ) {
-      return;
-    }
-
-    // Chỉ đăng ký sau khi bệnh nhân đã check-in.
-    if (selectedVisit.status !== 'WAITING') {
-      setError(
-        'Chỉ ghi nhận nhu cầu khi lượt khám đang WAITING.'
-      );
-      return;
-    }
-
-    // Kiểm tra có ít nhất một chuyên khoa bổ sung.
-    const additional = selectedSpecialties.filter(
-      id => id !== selectedVisit.assignment.specialtyId
-    );
-
-    if (additional.length === 0) {
-      setError(
-        'Vui lòng chọn ít nhất một chuyên khoa khác ' +
-        'với chuyên khoa đã check-in.'
-      );
-      return;
-    }
-
-    setSavingJourney(true);
-    setError('');
-    setNotice('');
-
-    try {
-      const result = await saveJourneyRequest(
-        selectedVisit.id,
-        {
-          requestedSpecialtyIds: selectedSpecialties,
-          notes: notes.trim(),
-        }
-      );
-
-      setSavedJourney(result.data);
-
-      setNotice(
-        result.replayed
-          ? 'Yêu cầu hành trình đã được ghi nhận trước đó.'
-          : 'Đã lưu nhu cầu khám đa khoa thành công.'
-      );
-    } catch (error) {
-      setError(messageOf(error));
-
-      // Chỉ đọc lại trạng thái khi POST gặp lỗi.
-      // Không tự động gửi lại POST để tránh ghi trùng.
-      try {
-        const existing = await readJourneyRequest(
-          selectedVisit.id
-        );
-
-        setSavedJourney(existing);
-      } catch {
-        // Giữ thông báo lỗi ban đầu.
-      }
-    } finally {
-      setSavingJourney(false);
-    }
-  }
-
-
-  // =====================================================
-  // 4. CHECK-IN THẬT QUA S2
-  // =====================================================
-
-  async function checkIn() {
-    if (!actionAccess.canNow("apt.appointment.check-in")) return;
-    if (!selected || saving) return;
-
-    if (date !== todayInVietnam()) {
-      setError('Chỉ được check-in lịch hẹn trong ngày.');
-      return;
-    }
-
-    if (
-      selected.mode !== 'IN_PERSON' ||
-      selected.status !== 'CONFIRMED'
-    ) {
-      setError('Chỉ tiếp nhận lịch CONFIRMED khám trực tiếp.');
-      return;
-    }
-
-    const keyId = `${selected.id}:${selected.version}`;
-
-    const key =
-      keysRef.current[keyId] ?? crypto.randomUUID();
-
-    keysRef.current[keyId] = key;
-
-    setSaving(true);
-    setError('');
-
-    try {
-      const result = await checkInAppointment(
-        selected.id,
-        selected.version,
-        key
-      );
-
-      setReceipt(result);
-      setSelectedKey(`V:${result.visitId}`);
-
-      setNotice(`Check-in thành công: ${result.visitCode}`);
-
-      await refresh();
-    } catch (e: unknown) {
-      setError(messageOf(e));
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  // =====================================================
-  // 5. GIAO DIỆN
-  // =====================================================
-
-  return (
-    <div className="p-5 md:p-7 space-y-5">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-800">
-          Tiếp nhận bệnh nhân
-        </h1>
-
-        <p className="text-sm text-slate-500 mt-1">
-          Check-in, tạo lượt khám và ghi nhận nhu cầu
-          khám nhiều chuyên khoa.
-        </p>
-      </div>
-
-      <div className="panel p-4 flex flex-wrap gap-3 items-end">
-        <label className="text-sm font-semibold">
-          Ngày khám
-          <input
-            type="date"
-            className="field mt-1"
-            value={date}
-            onChange={e => {
-              setDate(e.target.value);
-              setReceipt(null);
-              setNotice('');
-            }}
-          />
-        </label>
-
-        <button
-          type="button"
-          className="btn-ghost"
-          disabled={loading || saving}
-          onClick={() => void refresh()}
-        >
-          {loading ? 'Đang tải...' : 'Làm mới dữ liệu'}
-        </button>
-      </div>
-
-      {error && (
-        <div role="alert" className="bg-red-50 text-red-700 p-3 rounded-lg text-sm">
-          {error}
-        </div>
-      )}
-
-      {notice && (
-        <div role="status" className="bg-green-50 text-green-700 p-3 rounded-lg text-sm">
-          {notice}
-        </div>
-      )}
-
-      {receipt && (
-        <div className="panel p-4 text-sm">
-          <b>Phiếu tiếp nhận:</b> {receipt.visitCode}
-          {receipt.queue && (
-            <span>
-              {' · '}Số hàng chờ: <b>{receipt.queue.displayCode}</b>
-            </span>
-          )}
-        </div>
-      )}
-
-      <div className="grid lg:grid-cols-2 gap-4">
-        {/* BỆNH NHÂN */}
-        <section className="panel p-5 space-y-4">
-          <h2 className="font-bold text-lg">
-            1. Chọn bệnh nhân
-          </h2>
-
-          <label className="block text-sm font-semibold">
-            Lịch hẹn hoặc lượt khám
-
-            <select
-              className="field mt-2"
-              value={selectedKey}
-              onChange={e => setSelectedKey(e.target.value)}
-            >
-              {!appointments.length && !visits.length && (
-                <option value="">Không có dữ liệu</option>
-              )}
-
-              <optgroup label="Chờ check-in">
-                {appointments.map(a => (
-                  <option key={a.id} value={`A:${a.id}`}>
-                    {a.appointmentCode} · {a.patientSnapshot.fullName}
-                  </option>
-                ))}
-              </optgroup>
-
-              <optgroup label="Đã check-in / Có Visit">
-                {visits.map(v => (
-                  <option key={v.id} value={`V:${v.id}`}>
-                    {v.visitCode} · {v.patientSnapshot.fullName}
-                  </option>
-                ))}
-              </optgroup>
-            </select>
-          </label>
-
-          {selected && (
-            <div className="rounded-lg bg-slate-50 p-4 text-sm space-y-2">
-              <p><b>Bệnh nhân:</b> {selected.patientSnapshot.fullName}</p>
-              <p><b>Mã BN:</b> {selected.patientSnapshot.patientCode}</p>
-              <p><b>Dịch vụ:</b> {selected.serviceSnapshot.name}</p>
-              <p><b>Thời gian:</b> {dateTime(selected.startAt)}</p>
-              <p><b>Trạng thái:</b> {selected.status}</p>
-            </div>
-          )}
-
-          {selectedVisit && (
-            <div className="rounded-lg bg-slate-50 p-4 text-sm space-y-2">
-              <p><b>Bệnh nhân:</b> {selectedVisit.patientSnapshot.fullName}</p>
-              <p><b>Mã lượt khám:</b> {selectedVisit.visitCode}</p>
-              <p><b>Dịch vụ:</b> {selectedVisit.serviceSnapshot.name}</p>
-              <p><b>Trạng thái:</b> {selectedVisit.status}</p>
-            </div>
-          )}
-
-          <button
-            type="button"
-            className="btn-primary"
-            disabled={(!selected ||
-              loading ||
-              saving ||
-              date !== todayInVietnam()) || !actionAccess.can("apt.appointment.check-in")}
-            onClick={actionAccess.protect("apt.appointment.check-in", () => void checkIn())} data-required-permission={String(("apt.appointment.check-in"))}
-          >
-            {saving
-              ? 'Đang check-in...'
-              : 'Xác nhận check-in và tạo Visit'}
-          </button>
-
-          <p className="text-xs text-amber-700">
-            Check-in chỉ áp dụng cho lịch CONFIRMED,
-            khám trực tiếp và đúng ngày.
-          </p>
-        </section>
-
-        {/* NHU CẦU KHÁM */}
-        <section className="panel p-5 space-y-4">
-          <h2 className="font-bold text-lg">
-            2. Nhu cầu khám nhiều chuyên khoa
-          </h2>
-
-          <p className="text-sm text-slate-500">
-            Chọn các chuyên khoa bệnh nhân muốn khám.
-            Đây là nhu cầu được ghi nhận, không phải chẩn đoán.
-          </p>
-
-          <div className="max-h-56 overflow-y-auto border rounded-lg divide-y">
-            {specialties.length === 0 && (
-              <p className="p-3 text-sm text-slate-500">
-                Chưa có chuyên khoa ACTIVE.
-              </p>
-            )}
-
-            {specialties.map(s => (
-              <label
-                key={s.id}
-                className="flex gap-2 items-center p-3 text-sm cursor-pointer"
-              >
-                <input
-                  type="checkbox"
-                  checked={selectedSpecialties.includes(s.id)}
-                  disabled={
-                    !selectedVisit ||
-                    Boolean(savedJourney) ||
-                    savingJourney
-                  }
-                  onChange={() => toggleSpecialty(s.id)}
-                />
-
-                <span>
-                  {s.name}
-                  <span className="text-slate-400">
-                    {' '}({s.specialtyCode})
-                  </span>
-                </span>
-              </label>
-            ))}
-          </div>
-
-          <label className="block text-sm font-semibold">
-            Ghi chú nhu cầu
-
-            <textarea
-              className="field mt-2 min-h-20"
-              maxLength={500}
-              value={notes}
-              disabled={
-                !selectedVisit ||
-                Boolean(savedJourney) ||
-                savingJourney
-              }
-              onChange={e => setNotes(e.target.value)}
-              placeholder="VD: Muốn khám Nội tổng quát và Tim mạch..."
-            />
-          </label>
-
-          <button
-            type="button"
-            className="btn-soft"
-            disabled={(!selectedVisit ||
-              selectedVisit.status !== 'WAITING' ||
-              Boolean(savedJourney) ||
-              savingJourney ||
-              !selectedSpecialties.some(
-                id => id !== selectedVisit.assignment.specialtyId
-              )) || !actionAccess.can("apt.appointment.check-in")}
-            onClick={actionAccess.protect("apt.appointment.check-in", () => void saveJourney())} data-required-permission={String(("apt.appointment.check-in"))}
-          >
-            {savingJourney
-              ? 'Đang lưu yêu cầu...'
-              : 'Lưu nhu cầu khám đa khoa'}
-          </button>
-
-          {!selectedVisit && (
-            <p className="text-xs text-amber-700">
-              Hãy check-in để tạo Visit trước khi lưu
-              nhu cầu khám đa khoa.
-            </p>
-          )}
-
-          {savedJourney && (
-            <div className="rounded-lg bg-green-50 p-3 text-sm space-y-2">
-              <p className="font-semibold">
-                Yêu cầu hành trình đã lưu
-              </p>
-
-              <p>Mã yêu cầu: {savedJourney.id}</p>
-
-              <p>Trạng thái: {savedJourney.status}</p>
-
-              <p>
-                Chuyên khoa:{' '}
-                {specialties
-                  .filter(s =>
-                    savedJourney.requestedSpecialtyIds.includes(s.id)
-                  )
-                  .map(s => s.name)
-                  .join(', ')}
-              </p>
-
-              <p className="text-xs text-green-800">
-                Đã lưu MongoDB S2.
-                Chưa chạy AI, chưa tạo thêm Queue hoặc Appointment.
-              </p>
-            </div>
-          )}
-
-        </section>
-      </div>
-
-      {/* LƯỢT KHÁM */}
-      <section className="panel p-5">
-        <h2 className="font-bold text-lg mb-3">
-          3. Lượt khám đã tiếp nhận ({visits.length})
-        </h2>
-
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[650px] text-sm text-left">
-            <thead>
-              <tr className="border-b">
-                <th className="p-2">Mã lượt</th>
-                <th className="p-2">Bệnh nhân</th>
-                <th className="p-2">Dịch vụ</th>
-                <th className="p-2">Check-in</th>
-                <th className="p-2">Trạng thái</th>
-              </tr>
-            </thead>
-
-            <tbody>
-              {visits.map(v => (
-                <tr key={v.id} className="border-b">
-                  <td className="p-2 font-semibold">
-                    {v.visitCode}
-                  </td>
-                  <td className="p-2">
-                    {v.patientSnapshot.fullName}
-                  </td>
-                  <td className="p-2">
-                    {v.serviceSnapshot.name}
-                  </td>
-                  <td className="p-2">
-                    {dateTime(v.reception.checkedInAt)}
-                  </td>
-                  <td className="p-2">
-                    {v.status}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-
-          {visits.length === 0 && (
-            <p className="p-4 text-sm text-slate-500">
-              Chưa có lượt khám.
-            </p>
-          )}
-        </div>
-      </section>
-    </div>
-  );
+import { readJourneyRequest, saveJourneyRequest } from '../features/journey-request-api';
+import { foldSearch, textMatches, dayInZone, queueLink } from '../features/front-desk-display';
+const emptyHierarchy:SchedulingHierarchy={departmentId:'',specialtyId:'',practitionerId:''};
+const KEY=['s2','reception-workspace'] as const;
+const visitLabels:Record<string,string>={CHECKED_IN:'Đã tiếp nhận',WAITING:'Đang chờ khám',IN_EXAMINATION:'Đang khám',CLINICALLY_COMPLETED:'Đã hoàn thành chuyên môn',CLOSED:'Đã kết thúc',CANCELLED:'Đã hủy'};
+function message(e:unknown){if(axios.isAxiosError(e))return e.response?.data?.error?.message??`Không thể xử lý yêu cầu (HTTP ${e.response?.status??'—'})`;return e instanceof Error?e.message:'Không thể xử lý yêu cầu';}
+function time(value:string,zone:string){return new Intl.DateTimeFormat('vi-VN',{timeZone:zone,hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(value));}
+function Metric({label,value,icon}:{label:string;value:number|string;icon:ReactNode}){return <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><div className="flex justify-between items-center text-xs font-semibold text-slate-500">{label}<span className="text-sky-600">{icon}</span></div><div className="mt-2 text-3xl font-extrabold tabular-nums text-slate-800">{value}</div></div>;}
+function Highlight({value,query}:{value:string;query:string}){const q=foldSearch(query);if(!q)return <>{value}</>;const normalized=foldSearch(value),i=normalized.indexOf(q);if(i<0||normalized.length!==value.length)return <>{value}</>;return <>{value.slice(0,i)}<mark className="rounded bg-amber-100 text-amber-900">{value.slice(i,i+q.length)}</mark>{value.slice(i+q.length)}</>;}
+type Row={key:string;kind:'A';item:Appointment;doctorId:string;specialtyId:string;code:string;at:string;name:string;patientCode:string}|{key:string;kind:'V';item:Visit;doctorId:string;specialtyId:string;code:string;at:string;name:string;patientCode:string};
+export function ReceptionRealPage(){
+ const access=useActionAccess(), staff=useStaffAccess(), qc=useQueryClient();
+ const facility=useQuery({queryKey:['s2','reception','facility'],queryFn:getFacility,retry:false,staleTime:300000});
+ const zone=facility.data?.timezone??'Asia/Ho_Chi_Minh';
+ const rooms=useQuery({queryKey:['s2','queue','rooms'],queryFn:listActiveQueueRooms,enabled:staff.can('cfg.room.read'),retry:false,staleTime:60000});
+ const [date,setDate]=useState(()=>dayInZone(zone)),manualDate=useRef(false);
+ useEffect(()=>{if(!manualDate.current&&facility.data?.timezone)setDate(dayInZone(facility.data.timezone));},[facility.data?.timezone]);
+ const [tab,setTab]=useState<'A'|'V'|'ALL'>('A'),[search,setSearch]=useState(''),[debounced,setDebounced]=useState('');
+ const [hierarchy,setHierarchy]=useState(emptyHierarchy),[selectedKey,setSelectedKey]=useState('');
+ const [page,setPage]=useState(1),[receipt,setReceipt]=useState<CheckInReceipt|null>(null),[receiptName,setReceiptName]=useState('');
+ const [needs,setNeeds]=useState<string[]>([]),[needSearch,setNeedSearch]=useState(''),[notes,setNotes]=useState('');
+ const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
+ const lock=useRef(false),keys=useRef<Record<string,string>>({});
+ const options=useSchedulingHierarchy();
+ const isToday=Boolean(facility.data?.timezone)&&date===dayInZone(zone);
+ const appointmentsQ=useQuery({queryKey:[...KEY,'appointments',staff.staffId,date],queryFn:()=>getReceptionAppointments(date),enabled:staff.ready&&Boolean(date),refetchInterval:busy?false:30000,retry:false});
+ const visitsQ=useQuery({queryKey:[...KEY,'visits',staff.staffId,date],queryFn:()=>getReceptionVisits(date),enabled:staff.ready&&Boolean(date),refetchInterval:busy?false:30000,retry:false});
+ useEffect(()=>{const t=window.setTimeout(()=>setDebounced(search.trim()),350);return()=>window.clearTimeout(t);},[search]);
+ // S1 lookup is reused through UI-02's existing appointment search. No full phone is stored in the list.
+ const phoneLike=/^[+\d\s.()-]+$/.test(search.trim())&&search.replace(/\D/g,'').length>=2;
+ const phoneQ=useQuery({queryKey:[...KEY,'phone',staff.staffId,date,debounced],queryFn:()=>getReceptionAppointments(date,debounced),enabled:staff.ready&&phoneLike&&debounced===search.trim(),retry:false,staleTime:10000});
+ const phoneIds=useMemo(()=>new Set(phoneLike&&debounced===search.trim()&&phoneQ.isSuccess?phoneQ.data.map(a=>a.id):[]),[phoneQ.data,phoneQ.isSuccess,phoneLike,debounced,search]);
+ const appointments=(appointmentsQ.data??[]).filter(a=>a.status==='CONFIRMED'&&a.mode==='IN_PERSON');
+ const visits=visitsQ.data??[];
+ const rows:Row[]=[...appointments.map(a=>({key:`A:${a.id}`,kind:'A' as const,item:a,doctorId:a.practitionerId,specialtyId:a.specialtyId,code:a.appointmentCode,at:a.startAt,name:a.patientSnapshot.fullName,patientCode:a.patientSnapshot.patientCode})),...visits.map(v=>({key:`V:${v.id}`,kind:'V' as const,item:v,doctorId:v.assignment.doctorId,specialtyId:v.assignment.specialtyId,code:v.visitCode,at:v.reception.checkedInAt,name:v.patientSnapshot.fullName,patientCode:v.patientSnapshot.patientCode}))];
+ const specialtyName=(id:string)=>options.specialties.find(s=>s.id===id)?.name??id;
+ const doctorName=(id:string)=>options.practitioners.find(d=>d.practitionerId===id)?.fullName??id;
+ const filtered=rows.filter(r=>{
+  const dept=r.kind==='V'?r.item.assignment.departmentId??options.specialties.find(s=>s.id===r.specialtyId)?.departmentId:options.specialties.find(s=>s.id===r.specialtyId)?.departmentId;
+  return (tab==='ALL'||r.kind===tab)&&(!hierarchy.departmentId||dept===hierarchy.departmentId)&&(!hierarchy.specialtyId||r.specialtyId===hierarchy.specialtyId)&&(!hierarchy.practitionerId||r.doctorId===hierarchy.practitionerId)&& (textMatches(search,[r.code,r.name,r.patientCode])|| (phoneLike&&phoneIds.has(r.kind==='A'?r.item.id:r.item.appointmentId??'')));
+ }).sort((a,b)=>a.at.localeCompare(b.at));
+ const selected=filtered.find(r=>r.key===selectedKey);const selectedVisit=selected?.kind==='V'?selected.item:null;
+ const journey=useQuery({queryKey:[...KEY,'journey',staff.staffId,selectedVisit?.id],queryFn:async()=>{try{return await readJourneyRequest(selectedVisit!.id);}catch(e){if(axios.isAxiosError(e)&&e.response?.status===404)return null;throw e;}},enabled:Boolean(selectedVisit)&&staff.ready,retry:false});
+ useEffect(()=>{setNeeds([]);setNotes('');setNeedSearch('');},[selectedKey,date]);
+ const saved=journey.isSuccess?journey.data:null;
+ const hasFreshLists=appointmentsQ.isSuccess&&visitsQ.isSuccess&&!appointmentsQ.isError&&!visitsQ.isError;
+ const lookupError=options.error;
+ function changeFilter(fn:()=>void){if(busy)return;fn();setPage(1);setSelectedKey('');setError('');}
+ async function refresh(){await Promise.allSettled([qc.invalidateQueries({queryKey:KEY}),qc.invalidateQueries({queryKey:['s2','queue']})]);}
+ async function checkIn(){
+  if(lock.current||!selected||selected.kind!=='A'||!isToday||!hasFreshLists||!access.canNow('apt.appointment.check-in'))return;
+  const a=selected.item;if(a.status!=='CONFIRMED'||a.mode!=='IN_PERSON')return;
+  lock.current=true;setBusy(true);setError('');setNotice('');
+  const fingerprint=`${a.id}:${a.version}`,key=keys.current[fingerprint]??crypto.randomUUID();keys.current[fingerprint]=key;
+  try{const result=await checkInAppointment(a.id,a.version,key);setReceipt(result);setReceiptName(a.patientSnapshot.fullName);setTab('V');setSearch('');setDebounced('');setHierarchy(emptyHierarchy);setPage(1);setSelectedKey(`V:${result.visitId}`);setNotice('Tiếp nhận thành công. Đã tạo lượt khám.');await refresh();}catch(e){setError(message(e));await refresh();}finally{lock.current=false;setBusy(false);}
+ }
+ async function saveNeeds(){
+  if(lock.current||!selectedVisit||!hasFreshLists||!journey.isSuccess||saved||selectedVisit.status!=='WAITING'||!needs.length||needs.length>5||!access.canNow('apt.appointment.check-in'))return;
+  lock.current=true;setBusy(true);setError('');setNotice('');try{const r=await saveJourneyRequest(selectedVisit.id,{requestedSpecialtyIds:needs,notes:notes.trim()});qc.setQueryData([...KEY,'journey',staff.staffId,selectedVisit.id],r.data);setNotice('Đã ghi nhận nhu cầu khám đa khoa.');await refresh();}catch(e){setError(message(e));await journey.refetch();}finally{lock.current=false;setBusy(false);}
+ }
+ const queueHref=receipt?.queue&&receipt.assignment?.roomId?queueLink(receipt.assignment.roomId,receipt.serviceDate??date,receipt.queue.entryId):null;
+ const receiptVisit=visits.find(v=>v.id===receipt?.visitId);
+ const shown=filtered.slice((page-1)*12,page*12);
+ return <div className="space-y-5">
+  <PageHead title="Tiếp nhận bệnh nhân" desc="Tìm bệnh nhân, xác nhận đến khám và bàn giao vào hàng đợi." actions={<button type="button" className="btn-soft" disabled={busy} onClick={()=>void refresh()}><RefreshCw size={16}/> Làm mới</button>}/>
+  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3"><Metric label="Lịch trực tiếp chờ tiếp nhận" value={appointmentsQ.isSuccess?appointments.length:'—'} icon={<Clock3 size={19}/>}/><Metric label="Lượt đã tiếp nhận" value={visitsQ.isSuccess?visits.length:'—'} icon={<ClipboardCheck size={19}/>}/><Metric label="Đang chờ khám" value={visitsQ.isSuccess?visits.filter(v=>v.status==='WAITING').length:'—'} icon={<Users size={19}/>}/></div>
+  <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-4"><div className="grid gap-3 lg:grid-cols-[200px_1fr] items-end"><label className="text-sm font-semibold text-slate-600">Ngày khám<input type="date" className="field mt-1" value={date} disabled={busy} onChange={e=>changeFilter(()=>{manualDate.current=true;setDate(e.target.value);setReceipt(null);setNotice('');})}/></label><label className="text-sm font-semibold text-slate-600">Tìm bệnh nhân<div className="relative mt-1"><Search size={17} className="absolute left-3 top-3 text-slate-400"/><input aria-label="Tìm bệnh nhân" className="field !pl-10" value={search} disabled={busy} onChange={e=>changeFilter(()=>setSearch(e.target.value))} placeholder="Mã APT / VIS / BN, họ tên, số điện thoại..."/></div></label></div>
+   <fieldset disabled={busy} className="grid gap-3 md:grid-cols-3"><SchedulingHierarchyFields value={hierarchy} options={options} onChange={v=>changeFilter(()=>setHierarchy(v))}/></fieldset>
+   <div className="flex flex-wrap gap-2 items-center justify-between"><span className="text-xs text-slate-500">{!isToday?'Chỉ xem dữ liệu: không tiếp nhận ngoài ngày hiện tại.':'Lịch trực tiếp đã xác nhận · tự đồng bộ mỗi 30 giây'}</span><button type="button" className="btn-ghost" disabled={busy} onClick={()=>changeFilter(()=>{setHierarchy(emptyHierarchy);setSearch('');setTab('A');})}>Đặt lại bộ lọc</button></div>
+   {phoneLike&&(debounced!==search.trim()||phoneQ.isFetching)&&<p className="text-xs text-slate-500">Đang tìm số điện thoại qua S1…</p>}{phoneLike&&phoneQ.isError&&<p role="alert" className="text-xs text-amber-700">Không tra cứu được số điện thoại. Kiểm tra bản UI-02 tìm kiếm đa trường. {message(phoneQ.error)}</p>}
+  </div>
+  {facility.isError&&<p role="alert" className="text-sm text-amber-700">Không đọc được múi giờ cơ sở. Tạm hiển thị theo Việt Nam; khóa check-in để tránh nhầm ngày.</p>}
+  {lookupError&&<p role="alert" className="text-sm text-amber-700">{lookupError}</p>}
+  {(!hasFreshLists&&(appointmentsQ.isError||visitsQ.isError))&&<p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-800">Không tải đủ dữ liệu tiếp nhận. {message(appointmentsQ.error??visitsQ.error)}. Hãy làm mới trước khi thao tác.</p>}
+  {error&&<p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}{notice&&<p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
+  {receipt&&<div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4"><div className="flex items-center gap-2 font-semibold text-emerald-800"><CheckCircle2 size={20}/> Phiếu tiếp nhận đã cấp</div><div id="shms-reception-print" className="mt-3 rounded-xl bg-white p-4"><div className="text-center"><div className="text-xs font-semibold tracking-widest text-slate-500">SỐ THỨ TỰ KHÁM</div><div className="mt-1 text-4xl font-extrabold text-emerald-700">{receipt.queue?.displayCode??'Chưa có phiếu'}</div></div><div className="mt-3 grid gap-1 text-sm sm:grid-cols-2"><p>Bệnh nhân: <b>{receiptVisit?.patientSnapshot.fullName??receiptName}</b></p><p>Mã lượt: {receipt.visitCode}</p><p>Chuyên khoa: {receipt.assignment?specialtyName(receipt.assignment.specialtyId):'—'}</p><p>Bác sĩ: {receipt.assignment?doctorName(receipt.assignment.doctorId):'—'}</p><p>Phòng: {receipt.assignment?(rooms.data?.find(r=>r.id===receipt.assignment?.roomId)?.name??receipt.assignment.roomId):'—'}</p><p>Tiếp nhận: {time(receipt.checkedInAt,zone)}</p></div></div><style>{`@media print { body * {visibility:hidden!important} #shms-reception-print,#shms-reception-print *{visibility:visible!important} #shms-reception-print{position:absolute;left:0;top:0;width:100%;margin:0;box-shadow:none} }`}</style><div className="mt-3 flex flex-wrap gap-2"><button type="button" className="btn-outline" onClick={()=>window.print()}><Printer size={16}/> In phiếu</button>{queueHref&&<Link className="btn-primary" to={queueHref}>Xem hàng đợi</Link>}<button type="button" className="btn-ghost" disabled={busy} onClick={()=>{setReceipt(null);setTab('A');setSelectedKey('');setNotice('');setPage(1);}}>Tiếp nhận bệnh nhân tiếp theo</button></div></div>}
+  <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px] items-start">
+   <Panel title="Danh sách tiếp nhận" icon={<CalendarDays size={18}/> }><div className="flex flex-wrap gap-2 mb-4">{([['A',`Chờ tiếp nhận (${appointments.length})`],['V',`Đã tiếp nhận (${visits.length})`],['ALL','Tất cả']] as const).map(([k,l])=><button key={k} type="button" disabled={busy} className={tab===k?'btn-primary':'btn-soft'} onClick={()=>changeFilter(()=>setTab(k))}>{l}</button>)}</div>{appointmentsQ.isPending||visitsQ.isPending?<p className="py-8 text-center text-sm text-slate-500">Đang tải danh sách…</p>:<div className="overflow-x-auto"><table className="min-w-full text-sm text-left"><thead className="bg-slate-50 text-slate-500"><tr><th className="p-3">Giờ / mã</th><th className="p-3">Bệnh nhân</th><th className="p-3">Chuyên khoa / bác sĩ</th><th className="p-3">Trạng thái</th><th className="p-3"/></tr></thead><tbody className="divide-y divide-slate-100">{shown.map(r=><tr key={r.key} className={selectedKey===r.key?'bg-sky-50':'hover:bg-slate-50'}><td className="p-3 whitespace-nowrap"><b className="tabular-nums">{time(r.at,zone)}</b><div className="text-xs text-slate-500 break-all"><Highlight value={r.code} query={search}/></div></td><td className="p-3"><b><Highlight value={r.name} query={search}/></b><div className="text-xs text-slate-500"><Highlight value={r.patientCode} query={search}/></div></td><td className="p-3">{specialtyName(r.specialtyId)}<div className="text-xs text-slate-500">{doctorName(r.doctorId)}</div></td><td className="p-3"><span className={r.kind==='A'?'rounded-full bg-amber-50 text-amber-800 px-2 py-1 text-xs':'rounded-full bg-emerald-50 text-emerald-800 px-2 py-1 text-xs'}>{r.kind==='A'?'Chờ tiếp nhận':visitLabels[r.item.status]??r.item.status}</span></td><td className="p-3"><button type="button" className="btn-outline" disabled={busy} onClick={()=>{setSelectedKey(r.key);setError('');}}>{selectedKey===r.key?'Đã chọn':'Chọn'}</button></td></tr>)}</tbody></table>{!shown.length&&<p className="py-8 text-center text-slate-500">Không có bệnh nhân phù hợp.</p>}</div>}
+    <div className="mt-4 flex justify-between items-center text-xs text-slate-500"><span>{filtered.length} kết quả · Trang {page}</span><div className="flex gap-2"><button type="button" className="btn-outline" disabled={page<=1||busy} onClick={()=>setPage(x=>x-1)}>Trước</button><button type="button" className="btn-outline" disabled={page*12>=filtered.length||busy} onClick={()=>setPage(x=>x+1)}>Sau</button></div></div>
+   </Panel>
+   <div className="space-y-4 xl:sticky xl:top-4"><Panel title="Thông tin tiếp nhận">{selected?<div className="space-y-3"><div className="rounded-xl bg-sky-50 p-4"><h3 className="font-bold text-lg text-slate-800">{selected.name}</h3><p className="text-xs text-slate-500">{selected.patientCode}</p><p className="mt-2 text-sm">{specialtyName(selected.specialtyId)} · {doctorName(selected.doctorId)}</p></div><p className="text-sm"><b>Dịch vụ:</b> {selected.item.serviceSnapshot.name}</p><p className="text-sm"><b>Mã:</b> {selected.code}</p>{selected.kind==='A'?<button type="button" className="btn-primary w-full justify-center" disabled={busy||!isToday||!hasFreshLists||!access.can('apt.appointment.check-in')} onClick={()=>void checkIn()}>{busy?'Đang tiếp nhận…':'Xác nhận tiếp nhận'}</button>:<p className="text-sm text-emerald-700">{visitLabels[selected.item.status]??selected.item.status}</p>}</div>:<p className="py-4 text-sm text-slate-500">Chọn một bệnh nhân trong danh sách để thực hiện tiếp nhận.</p>}</Panel>
+    {selectedVisit&&<Panel title="Nhu cầu khám đa khoa"><div className="space-y-3"><p className="rounded-lg bg-slate-50 p-3 text-sm">Chuyên khoa chính: <b>{specialtyName(selectedVisit.assignment.specialtyId)}</b></p>{journey.isPending?<p className="text-sm text-slate-500">Đang kiểm tra yêu cầu…</p>:journey.isError?<p role="alert" className="text-sm text-rose-600">{message(journey.error)}</p>:saved?<div className="rounded-lg bg-emerald-50 p-3 text-sm space-y-2"><b>Đã ghi nhận · {saved.status}</b><p>{saved.requestedSpecialtyIds.map(specialtyName).join(', ')}</p><p>{saved.notes}</p><p className="text-xs text-slate-600">Chưa tự động tạo lịch hoặc chạy AI.</p></div>:<><input className="field" value={needSearch} onChange={e=>setNeedSearch(e.target.value)} placeholder="Tìm chuyên khoa bổ sung" disabled={busy}/><div className="max-h-48 overflow-y-auto space-y-2">{options.specialties.filter(s=>s.status==='ACTIVE'&&s.id!==selectedVisit.assignment.specialtyId&&textMatches(needSearch,[s.name,s.specialtyCode])).map(s=><label key={s.id} className="flex gap-2 items-center rounded-lg border border-slate-100 p-2 text-sm"><input type="checkbox" checked={needs.includes(s.id)} disabled={busy||selectedVisit.status!=='WAITING'||(!needs.includes(s.id)&&needs.length>=5)} onChange={e=>setNeeds(old=>e.target.checked?[...old,s.id]:old.filter(id=>id!==s.id))}/>{s.name}</label>)}</div><p className="text-xs text-slate-500">{needs.length}/5 chuyên khoa bổ sung</p><textarea className="field min-h-20" placeholder="Ghi chú nhu cầu (không phải chẩn đoán)" value={notes} maxLength={500} onChange={e=>setNotes(e.target.value)} disabled={busy||selectedVisit.status!=='WAITING'}/><button type="button" className="btn-primary w-full justify-center" disabled={busy||!hasFreshLists||!needs.length||selectedVisit.status!=='WAITING'||!access.can('apt.appointment.check-in')} onClick={()=>void saveNeeds()}>Lưu nhu cầu khám đa khoa</button></>}</div></Panel>}
+   </div>
+  </div>
+ </div>;
 }

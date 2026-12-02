@@ -30,11 +30,11 @@ function pageNumber(v: unknown, fallback: number, max: number): number {
   return Number(v);
 }
 export function parseSlotQuery(query: unknown, timeZone: string): AppointmentSlotQuery {
-  const b=strictObject(query,['fromDate','toDate','page','limit','futureOnly','scheduleId','practitionerId','specialtyId','status','mode']);
+  const b=strictObject(query,['fromDate','toDate','page','limit','futureOnly','scheduleId','practitionerId','specialtyId','status','mode','departmentId']);
   const r=range(b),utc=localClock(timeZone);
   const result: AppointmentSlotQuery={fromAt:utc(r.fromDate,0),toAt:utc(nextDate(r.toDate),0),page:pageNumber(b.page,1,1000),limit:pageNumber(b.limit,20,50),futureOnly:true};
   if (b.futureOnly!==undefined) {if(b.futureOnly!=='true'&&b.futureOnly!=='false')bad('futureOnly phải là true hoặc false');result.futureOnly=b.futureOnly==='true';}
-  for (const key of ['scheduleId','practitionerId','specialtyId'] as const) if (b[key]!==undefined) result[key]=mutationId(b[key]);
+  for (const key of ['scheduleId','practitionerId','specialtyId','departmentId'] as const) if (b[key]!==undefined) result[key]=mutationId(b[key]);
   if (b.status!==undefined) {if(!(SLOT_STATUSES as readonly unknown[]).includes(b.status))bad('status không hợp lệ');result.status=b.status as SlotStatus;}
   if (b.mode!==undefined) {if(b.mode!=='IN_PERSON'&&b.mode!=='ONLINE')bad('mode không hợp lệ');result.mode=b.mode;}
   return result;

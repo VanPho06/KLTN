@@ -1,4 +1,5 @@
 import { useActionAccess } from '../lib/action-access';
+import { ScheduleEditorB } from '../components/ScheduleEditorB';
 import { scheduleActionPermission } from '../lib/action-access-policy';
 // [S2.9: NEW FILE]
 
@@ -24,569 +25,18 @@ import {
   minutesToTime,
   previewSchedule,
   schedulingError,
-  timeToMinutes,
   todayLocal,
   updateSchedule,
   type CreateScheduleInput,
   type DoctorSchedule,
-  type Practitioner,
   type ScheduleConfiguration,
-  type ScheduleMode,
   type ScheduleStatus,
 } from '../features/scheduling-api';
 
-import type { Room } from '../features/rooms-api';
 import type { Specialty } from '../features/specialties-api';
+import { SchedulingHierarchyFields, useSchedulingHierarchy, hierarchyParams, type SchedulingHierarchy } from '../components/SchedulingHierarchyFields';
 
 const KEY = ['s2', 'doctor-schedules'] as const;
-const DAYS = ['Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy', 'Chủ nhật'];
-
-type WindowForm = {
-  dayOfWeek: number;
-  start: string;
-  end: string;
-  mode: ScheduleMode;
-};
-
-type ExceptionForm = {
-  date: string;
-  start: string;
-  end: string;
-  reason: string;
-};
-
-function ScheduleEditor({
-  initial,
-  practitioners,
-  specialties,
-  rooms,
-  pending,
-  error,
-  onSave,
-}: {
-  initial?: DoctorSchedule;
-  practitioners: Practitioner[];
-  specialties: Specialty[];
-  rooms: Room[];
-  pending: boolean;
-  error: string | null;
-  onSave: (
-    configuration: ScheduleConfiguration,
-    practitionerId: string,
-    specialtyId: string,
-  ) => Promise<void>;
-}) {
-  const actionAccess = useActionAccess();
-  const [practitionerId, setPractitionerId] =
-    useState(initial?.practitionerId ?? '');
-
-  const [specialtyId, setSpecialtyId] =
-    useState(initial?.specialtyId ?? '');
-
-  const [roomId, setRoomId] =
-    useState(initial?.roomId ?? '');
-
-  const [fromDate, setFromDate] =
-    useState(initial?.validFromDate ?? todayLocal());
-
-  const [toDate, setToDate] =
-    useState(
-      initial?.validToDate ??
-      addCalendarDays(todayLocal(), 6),
-    );
-
-  const [duration, setDuration] =
-    useState(String(initial?.slotDurationMinutes ?? 30));
-
-  const [capacity, setCapacity] =
-    useState(String(initial?.capacityPerSlot ?? 1));
-
-  const [windows, setWindows] = useState<WindowForm[]>(
-    initial
-      ? initial.weeklyWindows.map(item => ({
-          dayOfWeek: item.dayOfWeek,
-          start: minutesToTime(item.startMinute),
-          end: minutesToTime(item.endMinute),
-          mode: item.mode,
-        }))
-      : [{
-          dayOfWeek: 1,
-          start: '08:00',
-          end: '12:00',
-          mode: 'IN_PERSON',
-        }],
-  );
-
-  const [exceptions, setExceptions] =
-    useState<ExceptionForm[]>(
-      initial
-        ? initial.exceptions.map(item => ({
-            date: item.date,
-            start: minutesToTime(item.startMinute),
-            end: minutesToTime(item.endMinute),
-            reason: item.reason,
-          }))
-        : [],
-    );
-
-  const [validationError, setValidationError] =
-    useState<string | null>(null);
-
-  const chosenDoctor = practitioners.find(
-    item => item.practitionerId === practitionerId,
-  );
-
-  const availableSpecialties = specialties.filter(
-    item =>
-      !chosenDoctor ||
-      chosenDoctor.specialtyIds.includes(item.id),
-  );
-
-  const chosenSpecialty = specialties.find(
-    item => item.id === specialtyId,
-  );
-
-  const availableRooms = rooms.filter(
-    item =>
-      !chosenSpecialty ||
-      item.departmentId === null ||
-      item.departmentId === chosenSpecialty.departmentId,
-  );
-
-  function changeWindow(
-    index: number,
-    patch: Partial<WindowForm>,
-  ) {
-    setWindows(current =>
-      current.map((item, i) =>
-        i === index ? { ...item, ...patch } : item,
-      ),
-    );
-  }
-
-  function changeException(
-    index: number,
-    patch: Partial<ExceptionForm>,
-  ) {
-    setExceptions(current =>
-      current.map((item, i) =>
-        i === index ? { ...item, ...patch } : item,
-      ),
-    );
-  }
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setValidationError(null);
-
-    if (!practitionerId || !specialtyId) {
-      setValidationError('Hãy chọn bác sĩ và chuyên khoa.');
-      return;
-    }
-
-    if (!dateRangeValid(fromDate, toDate, 180)) {
-      setValidationError(
-        'Khoảng hiệu lực phải hợp lệ và không quá 180 ngày.',
-      );
-      return;
-    }
-
-    if (windows.length < 1 || windows.length > 50) {
-      setValidationError('Cần từ 1 đến 50 khoảng làm việc.');
-      return;
-    }
-
-    if (exceptions.length > 200) {
-      setValidationError('Chỉ được có tối đa 200 ngoại lệ.');
-      return;
-    }
-
-    const slotDurationMinutes = Number(duration);
-    const capacityPerSlot = Number(capacity);
-
-    if (
-      !Number.isSafeInteger(slotDurationMinutes) ||
-      slotDurationMinutes < 1 ||
-      slotDurationMinutes > 1440 ||
-      !Number.isSafeInteger(capacityPerSlot) ||
-      capacityPerSlot < 1 ||
-      capacityPerSlot > 20
-    ) {
-      setValidationError(
-        'Thời lượng slot phải từ 1–1440 phút; sức chứa từ 1–20.',
-      );
-      return;
-    }
-
-    if (
-      windows.some(item => item.mode === 'IN_PERSON') &&
-      !roomId
-    ) {
-      setValidationError(
-        'Lịch khám trực tiếp bắt buộc phải chọn phòng.',
-      );
-      return;
-    }
-
-    if (
-      windows.every(item => item.mode === 'ONLINE') &&
-      roomId
-    ) {
-      setValidationError(
-        'Lịch chỉ khám trực tuyến không được gắn phòng.',
-      );
-      return;
-    }
-
-    try {
-      const configuration: ScheduleConfiguration = {
-        roomId: roomId || null,
-        validFromDate: fromDate,
-        validToDate: toDate,
-        slotDurationMinutes,
-        capacityPerSlot,
-
-        weeklyWindows: windows.map(item => ({
-          dayOfWeek: item.dayOfWeek,
-          startMinute: timeToMinutes(item.start),
-          endMinute: timeToMinutes(item.end),
-          mode: item.mode,
-        })),
-
-        exceptions: exceptions.map(item => ({
-          date: item.date,
-          startMinute: timeToMinutes(item.start),
-          endMinute: timeToMinutes(item.end),
-          type: 'BLOCK' as const,
-          reason: item.reason.trim(),
-        })),
-      };
-
-      await onSave(
-        configuration,
-        practitionerId,
-        specialtyId,
-      );
-    } catch (err) {
-      setValidationError(schedulingError(err));
-    }
-  }
-
-  return (
-    <form onSubmit={actionAccess.protect(initial ? "apt.schedule.update" : "apt.schedule.create", submit)} className="space-y-5">
-      <div className="grid gap-4 md:grid-cols-2">
-        <Field label="Bác sĩ" required>
-          <SelectBox
-            value={practitionerId}
-            onChange={value => {
-              setPractitionerId(value);
-              setSpecialtyId('');
-              setRoomId('');
-            }}
-            options={[
-              { value: '', label: 'Chọn bác sĩ' },
-              ...practitioners.map(item => ({
-                value: item.practitionerId,
-                label: `${item.fullName} (${item.staffCode})`,
-              })),
-            ]}
-            className={initial ? 'pointer-events-none opacity-60' : ''}
-          />
-        </Field>
-
-        <Field label="Chuyên khoa" required>
-          <SelectBox
-            value={specialtyId}
-            onChange={value => {
-              setSpecialtyId(value);
-              setRoomId('');
-            }}
-            options={[
-              { value: '', label: 'Chọn chuyên khoa' },
-              ...availableSpecialties.map(item => ({
-                value: item.id,
-                label: item.name,
-              })),
-            ]}
-            className={initial ? 'pointer-events-none opacity-60' : ''}
-          />
-        </Field>
-
-        <Field label="Ngày bắt đầu" required>
-          <input
-            type="date"
-            className="field"
-            value={fromDate}
-            onChange={event => setFromDate(event.target.value)}
-            required
-          />
-        </Field>
-
-        <Field label="Ngày kết thúc" required>
-          <input
-            type="date"
-            className="field"
-            value={toDate}
-            onChange={event => setToDate(event.target.value)}
-            required
-          />
-        </Field>
-
-        <Field label="Thời lượng mỗi slot (phút)" required>
-          <input
-            type="number"
-            min={1}
-            max={1440}
-            className="field"
-            value={duration}
-            onChange={event => setDuration(event.target.value)}
-            required
-          />
-        </Field>
-
-        <Field label="Sức chứa mỗi slot" required>
-          <input
-            type="number"
-            min={1}
-            max={20}
-            className="field"
-            value={capacity}
-            onChange={event => setCapacity(event.target.value)}
-            required
-          />
-        </Field>
-      </div>
-
-      <Field
-        label="Phòng khám trực tiếp"
-        hint="Phải là phòng CONSULTATION đang ACTIVE, cùng khoa hoặc phòng dùng chung."
-      >
-        <SelectBox
-          value={roomId}
-          onChange={setRoomId}
-          options={[
-            { value: '', label: 'Không chọn phòng' },
-            ...availableRooms.map(item => ({
-              value: item.id,
-              label: `${item.roomCode} - ${item.name}`,
-            })),
-          ]}
-        />
-      </Field>
-
-      {/* [S2.9: WEEKLY WINDOWS] */}
-      <div className="rounded-xl border p-4">
-        <div className="mb-4 flex justify-between gap-3">
-          <h3 className="font-semibold">Khoảng làm việc hằng tuần</h3>
-
-          <button
-            type="button"
-            className="btn-outline"
-            disabled={windows.length >= 50}
-            onClick={() =>
-              setWindows(items => [
-                ...items,
-                {
-                  dayOfWeek: 1,
-                  start: '13:00',
-                  end: '17:00',
-                  mode: 'IN_PERSON',
-                },
-              ])
-            }
-          >
-            + Thêm khoảng
-          </button>
-        </div>
-
-        <div className="space-y-4">
-          {windows.map((item, index) => (
-            <div
-              key={index}
-              className="grid gap-2 rounded-lg bg-slate-50 p-3 md:grid-cols-5"
-            >
-              <SelectBox
-                value={String(item.dayOfWeek)}
-                onChange={value =>
-                  changeWindow(index, {
-                    dayOfWeek: Number(value),
-                  })
-                }
-                options={DAYS.map((label, i) => ({
-                  value: String(i + 1),
-                  label,
-                }))}
-              />
-
-              <input
-                aria-label="Giờ bắt đầu"
-                type="time"
-                className="field"
-                value={item.start}
-                onChange={event =>
-                  changeWindow(index, {
-                    start: event.target.value,
-                  })
-                }
-              />
-
-              <input
-                aria-label="Giờ kết thúc"
-                type="time"
-                className="field"
-                value={item.end}
-                onChange={event =>
-                  changeWindow(index, {
-                    end: event.target.value,
-                  })
-                }
-              />
-
-              <SelectBox
-                value={item.mode}
-                onChange={value =>
-                  changeWindow(index, {
-                    mode: value as ScheduleMode,
-                  })
-                }
-                options={[
-                  { value: 'IN_PERSON', label: 'Trực tiếp' },
-                  { value: 'ONLINE', label: 'Trực tuyến' },
-                ]}
-              />
-
-              <button
-                type="button"
-                className="btn-outline"
-                disabled={windows.length === 1}
-                onClick={() =>
-                  setWindows(items =>
-                    items.filter((_, i) => i !== index),
-                  )
-                }
-              >
-                Xóa
-              </button>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* [S2.9: EXCEPTIONS] */}
-      <div className="rounded-xl border p-4">
-        <div className="mb-4 flex justify-between gap-3">
-          <h3 className="font-semibold">
-            Ngoại lệ nghỉ / chặn khoảng giờ
-          </h3>
-
-          <button
-            type="button"
-            className="btn-outline"
-            disabled={exceptions.length >= 200}
-            onClick={() =>
-              setExceptions(items => [
-                ...items,
-                {
-                  date: fromDate,
-                  start: '08:00',
-                  end: '09:00',
-                  reason: '',
-                },
-              ])
-            }
-          >
-            + Thêm ngoại lệ
-          </button>
-        </div>
-
-        <div className="space-y-3">
-          {exceptions.map((item, index) => (
-            <div
-              key={index}
-              className="grid gap-2 rounded-lg bg-slate-50 p-3 md:grid-cols-5"
-            >
-              <input
-                aria-label="Ngày ngoại lệ"
-                type="date"
-                className="field"
-                value={item.date}
-                onChange={event =>
-                  changeException(index, {
-                    date: event.target.value,
-                  })
-                }
-              />
-
-              <input
-                aria-label="Bắt đầu ngoại lệ"
-                type="time"
-                className="field"
-                value={item.start}
-                onChange={event =>
-                  changeException(index, {
-                    start: event.target.value,
-                  })
-                }
-              />
-
-              <input
-                aria-label="Kết thúc ngoại lệ"
-                type="time"
-                className="field"
-                value={item.end}
-                onChange={event =>
-                  changeException(index, {
-                    end: event.target.value,
-                  })
-                }
-              />
-
-              <input
-                aria-label="Lý do ngoại lệ"
-                className="field"
-                maxLength={500}
-                placeholder="Lý do"
-                value={item.reason}
-                onChange={event =>
-                  changeException(index, {
-                    reason: event.target.value,
-                  })
-                }
-              />
-
-              <button
-                type="button"
-                className="btn-outline"
-                onClick={() =>
-                  setExceptions(items =>
-                    items.filter((_, i) => i !== index),
-                  )
-                }
-              >
-                Xóa
-              </button>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {(validationError || error) && (
-        <p role="alert" className="text-sm text-rose-600">
-          {validationError || error}
-        </p>
-      )}
-
-      <button
-        type="submit"
-        className="btn-primary"
-        disabled={(pending) || !actionAccess.can(initial ? "apt.schedule.update" : "apt.schedule.create")} data-required-permission={String((initial ? "apt.schedule.update" : "apt.schedule.create"))}
-      >
-        {pending ? 'Đang lưu...' : 'Lưu lịch làm việc'}
-      </button>
-    </form>
-  );
-}
-
 type ScheduleAction = 'publish' | 'suspend' | 'expire';
 
 export function DoctorSchedulesPage() {
@@ -595,7 +45,8 @@ export function DoctorSchedulesPage() {
 
   const [page, setPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState('');
-  const [doctorFilter, setDoctorFilter] = useState('');
+  const [hierarchy, setHierarchy] = useState<SchedulingHierarchy>({ departmentId: '', specialtyId: '', practitionerId: '' });
+  const hierarchyOptions = useSchedulingHierarchy();
 
   const [editor, setEditor] = useState<
     { type: 'create' } |
@@ -605,6 +56,7 @@ export function DoctorSchedulesPage() {
 
   const [editorError, setEditorError] =
     useState<string | null>(null);
+  const [editorSaving, setEditorSaving] = useState(false);
 
   const [selectedId, setSelectedId] =
     useState<string | null>(null);
@@ -646,16 +98,14 @@ export function DoctorSchedulesPage() {
   const rooms = roomsQuery.data ?? [];
 
   const schedulesQuery = useQuery({
-    queryKey: [...KEY, page, statusFilter, doctorFilter],
+    queryKey: [...KEY, page, statusFilter, hierarchy],
     queryFn: () => listSchedules({
       page,
       limit: 10,
       ...(statusFilter
         ? { status: statusFilter as ScheduleStatus }
         : {}),
-      ...(doctorFilter
-        ? { practitionerId: doctorFilter }
-        : {}),
+      ...hierarchyParams(hierarchy),
     }),
   });
 
@@ -686,9 +136,9 @@ export function DoctorSchedulesPage() {
   }
 
   function specialtyName(id: string) {
-    return specialties.find(
+    return hierarchyOptions.specialties.find(
       item => item.id === id,
-    )?.name ?? id;
+    )?.name ?? specialties.find(item => item.id === id)?.name ?? id;
   }
 
   function openDetail(item: DoctorSchedule) {
@@ -711,8 +161,7 @@ export function DoctorSchedulesPage() {
   const createMutation = useMutation({
     mutationFn: createSchedule,
     onSuccess: () => {
-      setEditor(null);
-      setNotice('Đã tạo lịch DRAFT.');
+      // UI-05: create completed; saveSchedule owns the final notice.
       refresh();
     },
   });
@@ -728,8 +177,7 @@ export function DoctorSchedulesPage() {
     }) => updateSchedule(id, input),
 
     onSuccess: () => {
-      setEditor(null);
-      setNotice('Đã cập nhật lịch.');
+      // UI-05: update completed; saveSchedule owns the final notice.
       refresh();
     },
   });
@@ -759,36 +207,34 @@ export function DoctorSchedulesPage() {
   });
 
   async function saveSchedule(
-    config: ScheduleConfiguration,
-    practitionerId: string,
-    specialtyId: string,
+    config: ScheduleConfiguration, practitionerId: string, specialtyId: string, publishReason?: string,
   ) {
-    if (!actionAccess.canNow(editor ? (editor.type === "create" ? "apt.schedule.create" : "apt.schedule.update") : null)) return;
-    if (!editor) return;
-
+    if (!editor || !actionAccess.canNow(editor.type === 'create' ? 'apt.schedule.create' : 'apt.schedule.update')) throw new Error('Không có quyền lưu lịch.');
+    if (publishReason && !actionAccess.canNow('apt.schedule.publish')) throw new Error('Không có quyền công bố lịch.');
     setEditorError(null);
-
+    setEditorSaving(true);
     try {
-      if (editor.type === 'create') {
-        const input: CreateScheduleInput = {
-          ...config,
-          practitionerId,
-          specialtyId,
-        };
-
-        await createMutation.mutateAsync(input);
-      } else {
-        await updateMutation.mutateAsync({
-          id: editor.item.id,
-          input: {
-            ...config,
-            expectedVersion: editor.item.version,
-          },
-        });
+      const result = editor.type === 'create'
+        ? await createMutation.mutateAsync({...config, practitionerId, specialtyId} satisfies CreateScheduleInput)
+        : await updateMutation.mutateAsync({id:editor.item.id,input:{...config,expectedVersion:editor.item.version}});
+      const saved = result.data;
+      let message = `Đã lưu lịch ${saved.status} (${saved.id}).`;
+      if (publishReason) {
+        try {
+          if (!actionAccess.canNow('apt.schedule.publish')) throw new Error('Quyền công bố không còn hiệu lực');
+          const published = await changeScheduleStatus(saved.id,'publish',{expectedVersion:saved.version,reason:publishReason});
+          message = `Đã lưu và công bố lịch ${published.data.id}. Chưa sinh slot.`;
+        } catch (error) {
+          message = `Đã lưu lịch ${saved.id}, nhưng chưa xác nhận công bố thành công: ${schedulingError(error)}. Hãy kiểm tra trạng thái lịch trước khi thử lại; không tạo lịch mới.`;
+        }
       }
+      setEditor(null);
+      setNotice(message);
+      refresh();
     } catch (error) {
       setEditorError(schedulingError(error));
-    }
+      throw error;
+    } finally { setEditorSaving(false); }
   }
 
   async function submitAction(event: FormEvent<HTMLFormElement>) {
@@ -867,7 +313,8 @@ export function DoctorSchedulesPage() {
       )}
 
       <Panel title="Bộ lọc lịch">
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <SchedulingHierarchyFields value={hierarchy} onChange={value => { setHierarchy(value); setPage(1); }} options={hierarchyOptions} />
           <Field label="Trạng thái">
             <SelectBox
               value={statusFilter}
@@ -885,23 +332,9 @@ export function DoctorSchedulesPage() {
             />
           </Field>
 
-          <Field label="Bác sĩ">
-            <SelectBox
-              value={doctorFilter}
-              onChange={value => {
-                setDoctorFilter(value);
-                setPage(1);
-              }}
-              options={[
-                { value: '', label: 'Tất cả bác sĩ' },
-                ...practitioners.map(item => ({
-                  value: item.practitionerId,
-                  label: item.fullName,
-                })),
-              ]}
-            />
-          </Field>
         </div>
+        {hierarchyOptions.error && <p role="alert" className="mt-2 text-sm text-rose-600">{hierarchyOptions.error}</p>}
+        <button type="button" className="btn-ghost mt-3" onClick={() => { setHierarchy({ departmentId: '', specialtyId: '', practitionerId: '' }); setStatusFilter(''); setPage(1); }}>Đặt lại bộ lọc</button>
       </Panel>
 
       <div className="mt-5">
@@ -1006,11 +439,11 @@ export function DoctorSchedulesPage() {
             ? 'Sửa lịch làm việc'
             : 'Tạo lịch làm việc'
         }
-        onClose={() => setEditor(null)}
+        onClose={() => { if (!editorSaving) setEditor(null); }}
         size="xl"
       >
         {editor && (
-          <ScheduleEditor
+          <ScheduleEditorB
             key={
               editor.type === 'create'
                 ? 'new'
@@ -1023,9 +456,12 @@ export function DoctorSchedulesPage() {
             }
             practitioners={practitioners}
             specialties={specialties}
+            departments={hierarchyOptions.departments}
             rooms={rooms}
+            catalogError={hierarchyOptions.error || (roomsQuery.isError ? schedulingError(roomsQuery.error) : null) || (specialtiesQuery.isError ? schedulingError(specialtiesQuery.error) : null) || (practitionersQuery.isError ? schedulingError(practitionersQuery.error) : null)}
+            catalogLoading={hierarchyOptions.loading || roomsQuery.isPending || specialtiesQuery.isPending}
             pending={
-              createMutation.isPending ||
+              editorSaving || createMutation.isPending ||
               updateMutation.isPending
             }
             error={editorError}

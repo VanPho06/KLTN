@@ -15,6 +15,7 @@ import type { DoctorScheduleRecord } from '../models/doctor-schedule.model.js';
 import type { ServiceCatalogRecord } from '../models/service-catalog.model.js';
 import { snapshotValid } from './mongo-appointment-slot.repository.js';
 import { scheduleView } from './mongo-doctor-schedule.repository.js';
+import { appointmentSearchPatterns } from './appointment-search-patterns.js';
 type StoredAppointment = AppointmentRecord & { _id: Types.ObjectId };
 type StoredSlot = AppointmentSlotRecord & { _id: Types.ObjectId };
 interface BookingReceipt {
@@ -70,6 +71,18 @@ export class MongoAppointmentRepository implements AppointmentRepository, Appoin
     for (const k of ['patientId', 'practitionerId', 'slotId'] as const) if (q[k]) filter[k] = new Types.ObjectId(q[k]);
     if (q.status) filter.status = q.status;
     if (q.appointmentCode) filter.appointmentCode = q.appointmentCode;
+    if (q.appointmentCodeContains) {
+      // Escape user text: this is a literal substring, not a user-controlled regex.
+      filter.appointmentCode = new RegExp(q.appointmentCodeContains.replace(/[.*+?^$(){}|[\]\\]/g, '\\$&'), 'i');
+    }
+    if (q.search) {
+      const patterns = appointmentSearchPatterns(q.search);
+      filter.$or = [
+        { appointmentCode: patterns.code },
+        { 'patientSnapshot.fullName': patterns.name },
+        { patientId: { $in: (q.searchPatientIds ?? []).map(id => new Types.ObjectId(id)) } },
+      ];
+    }
     const rows = await this.db().collection<StoredAppointment>('appointments').find(filter, { maxTimeMS: 2000 }).sort({ startAt: 1, _id: 1 }).skip((q.page - 1) * q.limit).limit(q.limit + 1).toArray();
     return { items: rows.slice(0, q.limit).map(view), page: q.page, limit: q.limit, hasMore: rows.length > q.limit };
   }

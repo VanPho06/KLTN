@@ -1,3 +1,4 @@
+import { registerBookingPatientSearchRoute } from './register-booking-patient-search.route.js';
 import type { GetMyPermissionsUseCase } from '../../../application/usecases/get-my-permissions.use-case.js';
 import { PermissionDeniedError } from '../../../application/errors/permission-denied.error.js';
 import { RequestHandler, Router, json } from 'express';
@@ -149,6 +150,7 @@ export function createAuthRouter(
     allowedOrigins: options.allowedOrigins,
   });
   registerRoleCatalogRoute(router, authenticateMiddleware, authUseCases);
+  registerBookingPatientSearchRoute(router, authenticateMiddleware, authUseCases);
   const controller = new AuthController(
     authUseCases.loginUseCase,
     options.secureCookies,

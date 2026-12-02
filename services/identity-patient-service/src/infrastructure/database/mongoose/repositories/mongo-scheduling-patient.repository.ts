@@ -1,7 +1,11 @@
 import { Types, type Connection } from 'mongoose';
 import type { SchedulingPatient, SchedulingPatientRepository } from '../../../../application/ports/scheduling-patient.repository.js';
+import { searchAppointmentPatients } from './appointment-patient-search.js';
 export class MongoSchedulingPatientRepository implements SchedulingPatientRepository {
   constructor(private readonly connection: Connection) {}
+  async searchForAppointments(facilityId: string, term: string) {
+    return searchAppointmentPatients(this.connection, facilityId, term);
+  }
   async findEligible(facilityId: string, patientId: string): Promise<SchedulingPatient | null> {
     const db = this.connection.db;
     if (!db || db.databaseName !== 'shms_identity_patient') throw new Error('IAM database unavailable');

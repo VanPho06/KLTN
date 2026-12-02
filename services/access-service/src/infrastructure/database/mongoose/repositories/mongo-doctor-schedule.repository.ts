@@ -2,9 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { Types, mongo, type Connection, type ClientSession } from 'mongoose';
 import { DoctorScheduleModel, type DoctorScheduleRecord } from '../models/doctor-schedule.model.js';
 import type { CatalogActor } from '../../../../application/ports/catalog-authorization.port.js';
-import type { DoctorScheduleRepository, DoctorScheduleView, DoctorScheduleQuery, ScheduleCommand, PractitionerView } from '../../../../application/ports/doctor-schedule.repository.js';
+import type { DoctorScheduleRepository, DoctorScheduleView, DoctorScheduleQuery, ScheduleCommand, PractitionerView, ScheduleReviewCommand, ScheduleReviewResult } from '../../../../application/ports/doctor-schedule.repository.js';
 import { CatalogError } from '../../../../application/errors/catalog.error.js';
 import { localDate, localClock, nextDate, expandSchedule, firstOverlap, type ScheduleConfiguration, type WorkingInterval } from '../../../../domain/scheduling/doctor-schedule.js';
+import { departmentSpecialtyIds } from './department-specialty-filter.js';
 type Stored = DoctorScheduleRecord & {_id: Types.ObjectId};
 export function scheduleView(r: Stored): DoctorScheduleView {
   return {id:r._id.toHexString(),facilityId:r.facilityId.toHexString(),practitionerId:r.practitionerId.toHexString(),specialtyId:r.specialtyId.toHexString(),roomId:r.roomId?.toHexString() ?? null,
@@ -27,7 +28,9 @@ export class MongoDoctorScheduleRepository implements DoctorScheduleRepository {
   async list(facilityId: string, query: DoctorScheduleQuery) {
     const filter: mongo.Filter<Stored> = {facilityId:new Types.ObjectId(facilityId)};
     if (query.practitionerId) filter.practitionerId = new Types.ObjectId(query.practitionerId);
-    if (query.specialtyId) filter.specialtyId = new Types.ObjectId(query.specialtyId);
+    if (query.departmentId) {
+      filter.specialtyId = { $in: await departmentSpecialtyIds(this.db(), facilityId, query.departmentId, query.specialtyId) };
+    } else if (query.specialtyId) filter.specialtyId = new Types.ObjectId(query.specialtyId);
     if (query.status) filter.status = query.status;
     const rows = await this.db().collection<Stored>('doctor_schedules').find(filter,{maxTimeMS:2000})
       .sort({validFrom:1,_id:1}).skip((query.page-1)*query.limit).limit(query.limit+1).toArray();
@@ -36,6 +39,47 @@ export class MongoDoctorScheduleRepository implements DoctorScheduleRepository {
   async findById(facilityId: string, id: string) {
     const row = await this.db().collection<Stored>('doctor_schedules').findOne({_id:new Types.ObjectId(id),facilityId:new Types.ObjectId(facilityId)},{maxTimeMS:2000});
     return row ? scheduleView(row) : null;
+  }
+  // Read-only advisory review. Publication repeats all checks under its write transaction.
+  async review(actor: CatalogActor, command: ScheduleReviewCommand, doctor: PractitionerView): Promise<ScheduleReviewResult> {
+    const db = this.db(), facilityId = new Types.ObjectId(actor.facilityId), now = new Date();
+    const facility = await db.collection('facilities').findOne({_id:facilityId,status:'ACTIVE'},{maxTimeMS:2000});
+    if (!facility || typeof facility.timezone !== 'string' || !facility.timezone) throw new CatalogError('FACILITY_NOT_AVAILABLE','Cơ sở chưa hoạt động hoặc thiếu timezone');
+    const collection = db.collection<Stored>('doctor_schedules');
+    let candidate: Stored;
+    if (command.operation === 'CREATE') {
+      candidate = new DoctorScheduleModel({_id:new Types.ObjectId(),facilityId,
+        practitionerId:new Types.ObjectId(command.practitionerId),specialtyId:new Types.ObjectId(command.specialtyId),
+        ...storedConfig(command.fields,facility.timezone),status:'DRAFT',version:0,createdAt:now,updatedAt:now}).toObject();
+    } else {
+      const current = await collection.findOne({_id:new Types.ObjectId(command.id),facilityId},{maxTimeMS:2000});
+      if (!current) throw new CatalogError('SCHEDULE_NOT_FOUND','Không tìm thấy lịch trong cơ sở');
+      if (current.version !== command.expectedVersion) throw new CatalogError('VERSION_CONFLICT','Lịch đã thay đổi; tải lại phiên bản mới');
+      if (!Number.isSafeInteger(current.version) || current.version >= 2147483647) throw new CatalogError('VERSION_LIMIT_REACHED','Version không hợp lệ');
+      if (!['DRAFT','SUSPENDED'].includes(current.status)) throw new CatalogError('INVALID_SCHEDULE_STATE','Chỉ sửa lịch DRAFT/SUSPENDED');
+      if (await db.collection('appointment_slots').findOne({facilityId,scheduleId:current._id},{projection:{_id:1},maxTimeMS:2000})) throw new CatalogError('SCHEDULE_HAS_SLOTS','Lịch đã sinh slot; không sửa trực tiếp');
+      if (current.timeZone !== facility.timezone) throw new CatalogError('INVALID_REFERENCE','Timezone cơ sở đã đổi; cần xử lý lịch cũ trước');
+      candidate = {...current,...storedConfig(command.fields,current.timeZone)};
+    }
+    if (doctor.practitionerId !== candidate.practitionerId.toHexString() || !doctor.specialtyIds.includes(candidate.specialtyId.toHexString())) throw new CatalogError('INVALID_REFERENCE','Bác sĩ/chuyên khoa chưa được IAM xác nhận');
+    await this.references(db,undefined,candidate);
+    const config = scheduleView(candidate), intervals = expandSchedule(config,candidate.timeZone);
+    await new DoctorScheduleModel(candidate).validate();
+    let issue: ScheduleReviewResult['issue'] = null;
+    if (!intervals.some(x=>x.endAt > now)) issue = {code:'INVALID_SCHEDULE_STATE',message:'Không còn khoảng làm việc trong tương lai để công bố'};
+    else {
+      try { await this.noConflict(db,undefined,candidate,intervals); }
+      catch (error) {
+        if (error instanceof CatalogError && error.code === 'SCHEDULE_CONFLICT') issue = {code:error.code,message:error.message};
+        else throw error;
+      }
+    }
+    const totalMinutes = intervals.reduce((n,x)=>n+x.endMinute-x.startMinute,0);
+    const weeklyMinutes = config.weeklyWindows.reduce((n,x)=>n+x.endMinute-x.startMinute,0);
+    const totalSlots = totalMinutes/config.slotDurationMinutes;
+    return {previewOnly:true,checkedAt:now.toISOString(),timeZone:candidate.timeZone,canPublish:issue===null,issue,
+      workingDays:new Set(intervals.map(x=>x.date)).size,totalMinutes,totalSlots,totalCapacity:totalSlots*config.capacityPerSlot,
+      weeklyMinutes,weeklySlots:weeklyMinutes/config.slotDurationMinutes};
   }
   async mutate(actor: CatalogActor, command: ScheduleCommand, doctor: PractitionerView|null, correlationId: string) {
     const db = this.db(), facilityId = new Types.ObjectId(actor.facilityId);
@@ -110,23 +154,23 @@ export class MongoDoctorScheduleRepository implements DoctorScheduleRepository {
       return {item:scheduleView(candidate),changed:true};
     },{readPreference:'primary',readConcern:{level:'snapshot'},writeConcern:{w:'majority'},maxCommitTimeMS:5000});
   }
-  private async references(db: mongo.Db, session: ClientSession, s: Stored) {
-    const specialty = await db.collection('specialties').findOne({_id:s.specialtyId,facilityId:s.facilityId,status:'ACTIVE'},{session});
-    if (!specialty || !(specialty.departmentId instanceof Types.ObjectId) || !await db.collection('departments').findOne({_id:specialty.departmentId,facilityId:s.facilityId,status:'ACTIVE'},{session,projection:{_id:1}})) {
+  private async references(db: mongo.Db, session: ClientSession|undefined, s: Stored) {
+    const specialty = await db.collection('specialties').findOne({_id:s.specialtyId,facilityId:s.facilityId,status:'ACTIVE'},{...(session ? {session} : {}),maxTimeMS:2000});
+    if (!specialty || !(specialty.departmentId instanceof Types.ObjectId) || !await db.collection('departments').findOne({_id:specialty.departmentId,facilityId:s.facilityId,status:'ACTIVE'},{...(session ? {session} : {}),projection:{_id:1},maxTimeMS:2000})) {
       throw new CatalogError('INVALID_REFERENCE','Chuyên khoa và khoa phải ACTIVE, cùng cơ sở');
     }
     if (s.roomId) {
-      const room = await db.collection('rooms').findOne({_id:s.roomId,facilityId:s.facilityId,status:'ACTIVE',roomType:'CONSULTATION'},{session});
+      const room = await db.collection('rooms').findOne({_id:s.roomId,facilityId:s.facilityId,status:'ACTIVE',roomType:'CONSULTATION'},{...(session ? {session} : {}),maxTimeMS:2000});
       if (!room || (room.departmentId !== null && (!(room.departmentId instanceof Types.ObjectId) || !room.departmentId.equals(specialty.departmentId)))) {
         throw new CatalogError('INVALID_REFERENCE','Phòng phải ACTIVE, loại CONSULTATION, cùng cơ sở và cùng khoa hoặc là phòng dùng chung');
       }
     }
   }
-  private async noConflict(db: mongo.Db, session: ClientSession, candidate: Stored, intervals: WorkingInterval[]) {
+  private async noConflict(db: mongo.Db, session: ClientSession|undefined, candidate: Stored, intervals: WorkingInterval[]) {
     const ors: mongo.Filter<Stored>[] = [{practitionerId:candidate.practitionerId}];
     if (candidate.roomId) ors.push({roomId:candidate.roomId});
     const rows = await db.collection<Stored>('doctor_schedules').find({facilityId:candidate.facilityId,_id:{$ne:candidate._id},status:'PUBLISHED',
-      validFrom:{$lte:candidate.validTo},validTo:{$gte:candidate.validFrom},$or:ors},{session,maxTimeMS:3000}).limit(101).toArray();
+      validFrom:{$lte:candidate.validTo},validTo:{$gte:candidate.validFrom},$or:ors},{...(session ? {session} : {}),maxTimeMS:3000}).limit(101).toArray();
     if (rows.length > 100) throw new CatalogError('SCHEDULE_CHECK_LIMIT','Quá 100 lịch liên quan; cần thu hẹp khoảng hiệu lực hoặc tối ưu truy vấn trước khi công bố');
     for (const other of rows) {
       if (other.timeZone !== candidate.timeZone) throw new CatalogError('INVALID_REFERENCE','Lịch liên quan có timezone khác; cần kiểm tra dữ liệu');

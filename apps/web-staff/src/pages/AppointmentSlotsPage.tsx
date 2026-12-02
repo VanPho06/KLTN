@@ -2,7 +2,8 @@ import { useActionAccess } from '../lib/action-access';
 import { slotActionPermission } from '../lib/action-access-policy';
 // [S2.9: NEW FILE]
 
-import { useRef, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
+import { SlotGenerationPanel } from '../components/SlotGenerationPanel';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
@@ -16,11 +17,9 @@ import {
   changeSlotStatus,
   dateRangeValid,
   formatInZone,
-  generateSlots,
   getSlot,
   listSlots,
   loadAllSchedules,
-  previewSlots,
   schedulingError,
   todayLocal,
   type Slot,
@@ -28,11 +27,13 @@ import {
   type ScheduleMode,
 } from '../features/scheduling-api';
 
+import { SchedulingHierarchyFields, useSchedulingHierarchy, hierarchyParams, scheduleMatchesHierarchy, type SchedulingHierarchy } from '../components/SchedulingHierarchyFields';
+
 const KEY = ['s2', 'appointment-slots'] as const;
 
 type SlotAction = 'block' | 'unblock' | 'close';
 
-type SlotFilters = {
+type SlotFilters = SchedulingHierarchy & {
   fromDate: string;
   toDate: string;
   futureOnly: boolean;
@@ -51,6 +52,7 @@ function initialFilters(): SlotFilters {
     status: '',
     mode: '',
     scheduleId: '',
+    departmentId: '', specialtyId: '', practitionerId: '',
   };
 }
 
@@ -89,36 +91,18 @@ export function AppointmentSlotsPage() {
   const [notice, setNotice] =
     useState<string | null>(null);
 
-  // [S2.9: SLOT GENERATION STATE]
-  const [generationScheduleId, setGenerationScheduleId] =
-    useState('');
-
-  const [generationFromDate, setGenerationFromDate] =
-    useState(todayLocal());
-
-  const [generationToDate, setGenerationToDate] =
-    useState(addCalendarDays(todayLocal(), 6));
-
-  // Giữ nguyên UUID v4 khi thử gửi lại đúng request.
-  const generationKeyRef = useRef({
-    fingerprint: '',
-    key: '',
-  });
-
   const schedulesQuery = useQuery({
     queryKey: ['s2', 'all-schedules-for-slots'],
     queryFn: loadAllSchedules,
   });
 
   const schedules = schedulesQuery.data ?? [];
-
-  const publishedSchedules = schedules.filter(
-    item => item.status === 'PUBLISHED',
-  );
-
-  const generationSchedule = publishedSchedules.find(
-    item => item.id === generationScheduleId,
-  );
+  const hierarchyOptions = useSchedulingHierarchy();
+  const sourceSchedules = schedules.filter(item => scheduleMatchesHierarchy(item, filters, hierarchyOptions.specialties));
+  const doctorName = (id: string) => hierarchyOptions.practitioners.find(p => p.practitionerId === id)?.fullName ?? id;
+  const specialtyName = (id: string) => hierarchyOptions.specialties.find(p => p.id === id)?.name ?? id;
+  const scheduleLabel = (item: (typeof schedules)[number]) =>
+    `${doctorName(item.practitionerId)} · ${specialtyName(item.specialtyId)} · ${item.validFromDate} → ${item.validToDate} · ${item.status}`;
 
   // [S2.9: SLOT LIST]
   const slotsQuery = useQuery({
@@ -130,6 +114,7 @@ export function AppointmentSlotsPage() {
       futureOnly: appliedFilters.futureOnly,
       page,
       limit: 20,
+      ...hierarchyParams(appliedFilters),
 
       ...(appliedFilters.status
         ? { status: appliedFilters.status as SlotStatus }
@@ -156,61 +141,6 @@ export function AppointmentSlotsPage() {
     queryKey: [...KEY, 'detail', selectedId],
     queryFn: () => getSlot(selectedId!),
     enabled: selectedId !== null,
-  });
-
-  // [S2.9: SLOT PREVIEW]
-  const previewMutation = useMutation({
-    mutationFn: ({
-      scheduleId,
-      fromDate,
-      toDate,
-    }: {
-      scheduleId: string;
-      fromDate: string;
-      toDate: string;
-    }) => previewSlots(
-      scheduleId,
-      fromDate,
-      toDate,
-    ),
-  });
-
-  // [S2.9: SLOT GENERATION]
-  const generateMutation = useMutation({
-    mutationFn: ({
-      scheduleId,
-      expectedScheduleVersion,
-      fromDate,
-      toDate,
-      key,
-    }: {
-      scheduleId: string;
-      expectedScheduleVersion: number;
-      fromDate: string;
-      toDate: string;
-      key: string;
-    }) => generateSlots(
-      scheduleId,
-      {
-        expectedScheduleVersion,
-        fromDate,
-        toDate,
-      },
-      key,
-    ),
-
-    onSuccess: result => {
-      setNotice(
-        result.replayed
-          ? 'Đã nhận lại kết quả của yêu cầu sinh slot trước đó.'
-          : `Đã tạo ${result.data.createdCount} slot, ` +
-            `${result.data.existingCount} slot đã tồn tại.`,
-      );
-
-      void client.invalidateQueries({
-        queryKey: KEY,
-      });
-    },
   });
 
   // [S2.9: SLOT STATUS]
@@ -270,96 +200,6 @@ export function AppointmentSlotsPage() {
     setNotice(null);
     setPage(1);
     setAppliedFilters({ ...filters });
-  }
-
-  function selectGenerationSchedule(id: string) {
-    setGenerationScheduleId(id);
-    previewMutation.reset();
-    generateMutation.reset();
-
-    const item = publishedSchedules.find(
-      schedule => schedule.id === id,
-    );
-
-    if (!item) return;
-
-    const fromDate =
-      todayLocal() > item.validFromDate
-        ? todayLocal()
-        : item.validFromDate;
-
-    const weekEnd = addCalendarDays(fromDate, 6);
-
-    setGenerationFromDate(fromDate);
-
-    setGenerationToDate(
-      weekEnd <= item.validToDate
-        ? weekEnd
-        : item.validToDate,
-    );
-  }
-
-  function generationRangeValid(): boolean {
-    return Boolean(
-      generationSchedule &&
-      dateRangeValid(
-        generationFromDate,
-        generationToDate,
-        31,
-      ) &&
-      generationFromDate >= generationSchedule.validFromDate &&
-      generationToDate <= generationSchedule.validToDate,
-    );
-  }
-
-  function runPreview() {
-    if (!generationSchedule || !generationRangeValid()) {
-      return;
-    }
-
-    previewMutation.mutate({
-      scheduleId: generationSchedule.id,
-      fromDate: generationFromDate,
-      toDate: generationToDate,
-    });
-  }
-
-  async function runGeneration() {
-    if (!generationSchedule || !generationRangeValid()) {
-      return;
-    }
-
-    const fingerprint = JSON.stringify({
-      scheduleId: generationSchedule.id,
-      expectedScheduleVersion: generationSchedule.version,
-      fromDate: generationFromDate,
-      toDate: generationToDate,
-    });
-
-    // [S2.9: IDEMPOTENCY]
-    // Request mới -> UUID mới.
-    // Retry cùng request -> giữ UUID cũ.
-    if (
-      generationKeyRef.current.fingerprint !== fingerprint
-    ) {
-      generationKeyRef.current = {
-        fingerprint,
-        key: crypto.randomUUID(),
-      };
-    }
-
-    try {
-      await generateMutation.mutateAsync({
-        scheduleId: generationSchedule.id,
-        expectedScheduleVersion: generationSchedule.version,
-        fromDate: generationFromDate,
-        toDate: generationToDate,
-        key: generationKeyRef.current.key,
-      });
-    } catch {
-      // Mutation lưu error để giao diện hiển thị.
-      // Không tạo UUID mới khi người dùng thử lại.
-    }
   }
 
   function openSlotAction(
@@ -471,174 +311,16 @@ export function AppointmentSlotsPage() {
         </p>
       )}
 
-      {/* [S2.9: GENERATE SLOTS] */}
-      <Panel title="Sinh slot từ lịch đã công bố">
-        <div className="grid gap-4 md:grid-cols-3">
-          <Field label="Lịch bác sĩ">
-            <SelectBox
-              value={generationScheduleId}
-              onChange={selectGenerationSchedule}
-              options={[
-                { value: '', label: 'Chọn lịch PUBLISHED' },
-                ...publishedSchedules.map(item => ({
-                  value: item.id,
-                  label:
-                    `${item.validFromDate} → ${item.validToDate}` +
-                    ` | ${item.practitionerId.slice(-6)}` +
-                    ` | v${item.version}`,
-                })),
-              ]}
-            />
-          </Field>
-
-          <Field label="Từ ngày">
-            <input
-              type="date"
-              className="field"
-              value={generationFromDate}
-              onChange={event => {
-                setGenerationFromDate(event.target.value);
-                previewMutation.reset();
-                generateMutation.reset();
-              }}
-            />
-          </Field>
-
-          <Field label="Đến ngày">
-            <input
-              type="date"
-              className="field"
-              value={generationToDate}
-              onChange={event => {
-                setGenerationToDate(event.target.value);
-                previewMutation.reset();
-                generateMutation.reset();
-              }}
-            />
-          </Field>
-        </div>
-
-        {generationSchedule && (
-          <p className="mt-3 text-xs text-slate-500">
-            Lịch nguồn: phiên bản {generationSchedule.version},
-            timezone {generationSchedule.timeZone}.
-            Mỗi lần tối đa 31 ngày và 500 slot ứng viên.
-          </p>
-        )}
-
-        {schedulesQuery.isError && (
-          <p className="mt-3 text-sm text-rose-600">
-            Không tải được lịch: {schedulingError(schedulesQuery.error)}
-          </p>
-        )}
-
-        <div className="mt-4 flex flex-wrap gap-2">
-          <button
-            type="button"
-            className="btn-outline"
-            disabled={
-              !generationRangeValid() ||
-              previewMutation.isPending
-            }
-            onClick={runPreview}
-          >
-            Xem trước slot
-          </button>
-
-          <button
-            type="button"
-            className="btn-primary"
-            disabled={(!generationRangeValid() ||
-              generateMutation.isPending) || !actionAccess.can("apt.slot.generate")}
-            onClick={actionAccess.protect("apt.slot.generate", () => void runGeneration())} data-required-permission={String(("apt.slot.generate"))}
-          >
-            {generateMutation.isPending
-              ? 'Đang sinh...'
-              : 'Sinh slot'}
-          </button>
-        </div>
-
-        {previewMutation.isError && (
-          <p role="alert" className="mt-3 text-sm text-rose-600">
-            {schedulingError(previewMutation.error)}
-          </p>
-        )}
-
-        {previewMutation.data && (
-          <div className="mt-4 rounded-lg bg-slate-50 p-4 text-sm">
-            <p>
-              Tổng slot ứng viên:{' '}
-              <strong>
-                {previewMutation.data.totalCandidateCount}
-              </strong>
-            </p>
-
-            <p>
-              Bỏ qua vì đã qua thời gian:{' '}
-              {previewMutation.data.skippedPastCount}
-            </p>
-
-            <p>
-              Slot dự kiến còn lại:{' '}
-              {previewMutation.data.slots.length}
-            </p>
-
-            <p className="mt-2 text-xs text-slate-500">
-              Xem trước chưa ghi dữ liệu vào MongoDB.
-            </p>
-
-            <div className="mt-3 max-h-52 space-y-2 overflow-y-auto">
-              {previewMutation.data.slots.slice(0, 30).map(
-                (slot, index) => (
-                  <div key={index} className="border-b py-2">
-                    {formatInZone(
-                      slot.startAt,
-                      previewMutation.data.timeZone,
-                    )}
-                    {' · '}
-                    {slot.mode}
-                    {' · '}
-                    {slot.capacity} chỗ
-                  </div>
-                ),
-              )}
-            </div>
-          </div>
-        )}
-
-        {generateMutation.isError && (
-          <p role="alert" className="mt-3 text-sm text-rose-600">
-            {schedulingError(generateMutation.error)}
-          </p>
-        )}
-
-        {generateMutation.data && (
-          <div className="mt-4 rounded-lg bg-emerald-50 p-4 text-sm text-emerald-800">
-            <p>
-              Đã tạo: {generateMutation.data.data.createdCount}
-            </p>
-
-            <p>
-              Đã tồn tại: {generateMutation.data.data.existingCount}
-            </p>
-
-            <p>
-              Yêu cầu được phát lại:{' '}
-              {generateMutation.data.replayed ? 'Có' : 'Không'}
-            </p>
-
-            <p className="mt-2 text-xs">
-              Generation ID:{' '}
-              {generateMutation.data.data.generationId}
-            </p>
-          </div>
-        )}
-      </Panel>
+      {/* [S2.9: GENERATE SLOTS] — separate state from list filters */}
+      <SlotGenerationPanel schedules={schedules} options={hierarchyOptions}
+        loading={schedulesQuery.isPending} error={schedulesQuery.error}
+        onRefresh={() => { void schedulesQuery.refetch(); }} />
 
       {/* [S2.9: SLOT FILTERS] */}
-      <div className="mt-5">
+      <div id="slot-list-filters" className="mt-5">
         <Panel title="Tìm kiếm slot">
           <div className="grid gap-4 md:grid-cols-3">
+            <SchedulingHierarchyFields value={filters} onChange={value => setFilters(current => ({ ...current, ...value, scheduleId: '' }))} options={hierarchyOptions} />
             <Field label="Từ ngày">
               <input
                 type="date"
@@ -714,9 +396,9 @@ export function AppointmentSlotsPage() {
                 }
                 options={[
                   { value: '', label: 'Tất cả lịch' },
-                  ...schedules.map(item => ({
+                  ...sourceSchedules.map(item => ({
                     value: item.id,
-                    label: `${item.id.slice(-8)} · ${item.status}`,
+                    label: scheduleLabel(item),
                   })),
                 ]}
               />
@@ -739,13 +421,11 @@ export function AppointmentSlotsPage() {
             </Field>
           </div>
 
-          <button
-            type="button"
-            className="btn-primary mt-4"
-            onClick={applyFilters}
-          >
-            Áp dụng bộ lọc
-          </button>
+          {hierarchyOptions.error && <p role="alert" className="mt-2 text-sm text-rose-600">{hierarchyOptions.error}</p>}
+          <div className="flex flex-wrap gap-2 mt-4">
+            <button type="button" className="btn-primary" onClick={applyFilters}>Áp dụng bộ lọc</button>
+            <button type="button" className="btn-ghost" onClick={() => { const next = initialFilters(); setFilters(next); setAppliedFilters(next); setPage(1); setNotice(null); }}>Đặt lại bộ lọc</button>
+          </div>
         </Panel>
       </div>
 
@@ -777,6 +457,8 @@ export function AppointmentSlotsPage() {
                 <thead>
                   <tr className="border-b text-slate-500">
                     <th className="p-3">Bắt đầu</th>
+                    <th className="p-3">Bác sĩ</th>
+                    <th className="p-3">Chuyên khoa</th>
                     <th className="p-3">Hình thức</th>
                     <th className="p-3">Chỗ còn lại</th>
                     <th className="p-3">Trạng thái</th>
@@ -794,6 +476,8 @@ export function AppointmentSlotsPage() {
                         )}
                       </td>
 
+                      <td className="p-3">{doctorName(slot.practitionerId)}</td>
+                      <td className="p-3">{specialtyName(slot.specialtyId)}</td>
                       <td className="p-3">
                         {slot.mode === 'ONLINE'
                           ? 'Trực tuyến'

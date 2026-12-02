@@ -41,6 +41,25 @@ export class DoctorScheduleUseCases {
     return {scheduleId:schedule.id,version:schedule.version,status:schedule.status,timeZone:schedule.timeZone,
       ...range,bookable:false as const,intervals:expandSchedule(schedule,schedule.timeZone,range)};
   }
+  async review(token: string, body: unknown) {
+    const b = strictObject(body,['kind','scheduleId','input']);
+    if (b.kind === 'CREATE') {
+      const actor = await this.scope(token,'apt.schedule.create');
+      if (b.scheduleId !== undefined) throw new CatalogError('INVALID_INPUT','CREATE không nhận scheduleId');
+      const command = parseScheduleCreate(b.input);
+      const doctor = await this.practitioners.check(token,actor,'apt.schedule.create',command.practitionerId,command.specialtyId);
+      return this.repository.review(actor,command,doctor);
+    }
+    if (b.kind === 'UPDATE') {
+      const actor = await this.scope(token,'apt.schedule.update');
+      const command = {operation:'UPDATE' as const,id:mutationId(b.scheduleId),...parseScheduleUpdate(b.input)};
+      const current = await this.load(actor.facilityId,command.id);
+      if (current.version !== command.expectedVersion) throw new CatalogError('VERSION_CONFLICT','Lịch đã thay đổi; tải lại phiên bản mới');
+      const doctor = await this.practitioners.check(token,actor,'apt.schedule.update',current.practitionerId,current.specialtyId);
+      return this.repository.review(actor,command,doctor);
+    }
+    throw new CatalogError('INVALID_INPUT','kind phải là CREATE hoặc UPDATE');
+  }
   async create(token: string, body: unknown, correlationId: string) {
     const actor = await this.scope(token,'apt.schedule.create'), command = parseScheduleCreate(body);
     const doctor = await this.practitioners.check(token,actor,'apt.schedule.create',command.practitionerId,command.specialtyId);

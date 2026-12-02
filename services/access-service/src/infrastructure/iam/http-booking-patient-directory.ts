@@ -3,8 +3,12 @@ import type { CatalogActor } from '../../application/ports/catalog-authorization
 import type { IamCatalogConfig } from './http-catalog-authorization.js';
 import { CatalogError } from '../../application/errors/catalog.error.js';
 function object(v: unknown): v is Record<string, unknown> { return !!v && typeof v === 'object' && !Array.isArray(v); }
+import { searchAppointmentPatientDirectory } from './http-appointment-patient-search.js';
 export class HttpBookingPatientDirectory implements BookingPatientDirectory {
   constructor(private readonly config: IamCatalogConfig) {}
+  searchForAppointments(token: string, actor: CatalogActor, term: string) {
+    return searchAppointmentPatientDirectory(this.config, token, actor, term);
+  }
   async check(token: string, actor: CatalogActor, patientId: string, permission: BookingPatientPermission = 'apt.appointment.create'): Promise<BookingPatient> {
     try {
       const response = await fetch(`${this.config.baseUrl}/internal/s2/scheduling/patients/check`, {

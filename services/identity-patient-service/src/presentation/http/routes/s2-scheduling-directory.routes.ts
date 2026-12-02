@@ -21,6 +21,7 @@ export function createS2SchedulingDirectoryRouter(useCase: SchedulingPractitione
   });
   register('/practitioners', (token, body) => useCase.execute(token, body));
   register('/patients/check', (token, body) => patients.execute(token, body));
+  register('/patients/appointment-search', (token, body) => patients.searchForAppointments(token, body));
   const errors: ErrorRequestHandler = (e: unknown,_req,res,next)=>{
     if (res.headersSent) {next(e);return;}
     if (e instanceof AccessAuthenticationError) {res.status(401).json({error:{code:e.code,message:e.message}});return;}

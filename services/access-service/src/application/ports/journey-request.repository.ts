@@ -45,6 +45,6 @@ export interface JourneyRegistrationScope {
 }
 
 export interface JourneyRequestRepository {
-  find(facilityId: string, visitId: string): Promise<JourneyRequestRecord | null>;
+  find(facilityId: string, visitId: string, doctorId?: string): Promise<JourneyRequestRecord | null>;
   transaction<T>(actor: CatalogActor, work: (scope: JourneyRegistrationScope) => Promise<T>): Promise<T>;
 }

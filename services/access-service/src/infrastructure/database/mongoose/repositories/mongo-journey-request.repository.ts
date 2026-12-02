@@ -40,7 +40,8 @@ function toView(row: StoredJourneyRequest): JourneyRequestRecord {
 }
 export class MongoJourneyRequestRepository implements JourneyRequestRepository {
   constructor(private readonly connection: Connection, private readonly clock: () => Date = () => new Date()) {}
-  async find(facilityId: string, visitId: string): Promise<JourneyRequestRecord | null> {
+  async find(facilityId: string, visitId: string, doctorId?: string): Promise<JourneyRequestRecord | null> {
+    if(doctorId && !await s2JourneyDatabase(this.connection).collection('visits').findOne({_id:O(visitId),facilityId:O(facilityId),'assignment.doctorId':O(doctorId)},{projection:{_id:1},maxTimeMS:2000})) return null;
     const row = await s2JourneyDatabase(this.connection).collection<StoredJourneyRequest>('patient_journey_requests')
       .findOne({ facilityId: O(facilityId), visitId: O(visitId) }, { maxTimeMS: 3000 });
     return row ? toView(row) : null;

@@ -6,7 +6,9 @@ export interface BookingPatient {
   patientId: string; patientCode: string; fullName: string; patientVersion: number;
 }
 export type BookingPatientPermission = 'apt.appointment.create' | 'apt.appointment.reschedule' | 'apt.appointment.check-in';
+export interface AppointmentPatientMatch { patientId: string; fullName: string; phoneHint: string | null; }
 export interface BookingPatientDirectory {
+  searchForAppointments?(token: string, actor: CatalogActor, term: string): Promise<AppointmentPatientMatch[]>;
   check(token: string, actor: CatalogActor, patientId: string, permission?: BookingPatientPermission): Promise<BookingPatient>;
 }
 export interface CreateAppointmentCommand {
@@ -14,6 +16,7 @@ export interface CreateAppointmentCommand {
 }
 export interface CancelAppointmentCommand { appointmentId: string; expectedVersion: number; reason: string; }
 export interface AppointmentView {
+  searchMatch?: { fullName: string; phoneHint: string | null };
   id: string; facilityId: string; appointmentCode: string;
   patientId: string; slotId: string; practitionerId: string; specialtyId: string; serviceId: string;
   startAt: string; endAt: string; mode: 'IN_PERSON' | 'ONLINE'; timeZone: string;
@@ -33,7 +36,7 @@ export interface BookingResult { booking: BookingSummary; replayed: boolean; }
 export interface AppointmentQuery {
   fromAt: Date; toAt: Date; page: number; limit: number;
   patientId?: string; practitionerId?: string; slotId?: string;
-  status?: AppointmentStatus; appointmentCode?: string;
+  status?: AppointmentStatus; appointmentCode?: string; appointmentCodeContains?: string; search?: string; searchPatientIds?: string[];
 }
 export interface AppointmentRepository {
   replay(actor: BookingActor, command: CreateAppointmentCommand): Promise<BookingResult | null>;

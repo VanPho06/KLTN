@@ -5,6 +5,7 @@ import type { AppointmentSlotRepository } from '../ports/appointment-slot.reposi
 import type { AppointmentRepository, BookingPatientDirectory } from '../ports/appointment.repository.js';
 import type { S2CatalogPermission } from '../../domain/catalog/catalog-permisstion.js';
 import { CatalogError } from '../errors/catalog.error.js';
+import { assertAssignedDoctor, scopeAppointmentQuery } from './front-desk-scope.js';
 import { mutationId } from '../validation/catalog-mutation.js';
 import { strictObject } from '../validation/doctor-schedule-input.js';
 import { parseAppointmentCreate, parseAppointmentCancel, parseAppointmentQuery } from '../validation/appointment-input.js';
@@ -19,7 +20,7 @@ export class AppointmentUseCases {
   ) {}
   private async scope(token: string, permission: S2CatalogPermission) {
     const a = await this.authorization.authorize(token, permission);
-    const actor = { accountId: mutationId(a.accountId), staffId: mutationId(a.staffId), facilityId: mutationId(a.facilityId) };
+    const actor = { accountId: mutationId(a.accountId), staffId: mutationId(a.staffId), facilityId: mutationId(a.facilityId), ...(a.jobType?{jobType:a.jobType}:{}) };
     const facility = await this.facilities.findFacility(actor.facilityId);
     if (!facility || facility.status !== 'ACTIVE' || !facility.timezone) throw new CatalogError('FACILITY_NOT_AVAILABLE', 'Cơ sở chưa hoạt động');
     return { actor, timeZone: facility.timezone };
@@ -47,10 +48,20 @@ export class AppointmentUseCases {
     const { actor } = await this.scope(token, 'apt.appointment.read'); strictObject(query, []);
     const item = await this.appointments.findById(actor.facilityId, mutationId(id));
     if (!item) throw new CatalogError('APPOINTMENT_NOT_FOUND', 'Không tìm thấy lịch hẹn trong cơ sở');
+    assertAssignedDoctor(actor, item.practitionerId);
     return item;
   }
   async list(token: string, query: unknown) {
     const { actor, timeZone } = await this.scope(token, 'apt.appointment.read');
-    return { ...await this.appointments.list(actor.facilityId, parseAppointmentQuery(query, timeZone)), timeZone };
+    const parsed = scopeAppointmentQuery(actor, parseAppointmentQuery(query, timeZone));
+    if (!parsed.search) return { ...await this.appointments.list(actor.facilityId, parsed), timeZone };
+    if (!this.patients.searchForAppointments) throw new CatalogError('IAM_UNAVAILABLE', 'Chưa thể tìm hồ sơ người bệnh');
+    const matches = await this.patients.searchForAppointments(token, actor, parsed.search);
+    const byId = new Map(matches.map(m => [m.patientId, m]));
+    const result = await this.appointments.list(actor.facilityId, { ...parsed, searchPatientIds: [...byId.keys()] });
+    return { ...result, items: result.items.map(item => {
+      const match = byId.get(item.patientId);
+      return match ? { ...item, searchMatch: { fullName: match.fullName, phoneHint: match.phoneHint } } : item;
+    }), timeZone };
   }
 }

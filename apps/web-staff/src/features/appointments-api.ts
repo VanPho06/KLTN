@@ -16,6 +16,7 @@ export type AppointmentStatus =
   | 'RESCHEDULED';
 
 export interface Appointment {
+  searchMatch?: { fullName: string; phoneHint: string | null };
   id: string;
   facilityId: string;
   appointmentCode: string;
@@ -112,6 +113,8 @@ export interface AppointmentFilters {
   limit?: number;
   status?: AppointmentStatus;
   appointmentCode?: string;
+  appointmentCodeContains?: string;
+  search?: string;
   patientId?: string;
   practitionerId?: string;
 }
@@ -179,6 +182,19 @@ export async function getAppointment(
 // ============================================================
 // [STEP-10: ADDED] Kiểm tra bệnh nhân
 // ============================================================
+
+export interface BookingPatientSearchItem {
+  patientId: string;
+  patientCode: string;
+  fullName: string;
+  dateOfBirth: string | null;
+  phoneHint: string | null;
+}
+
+export async function searchBookingPatients(q: string): Promise<{items: BookingPatientSearchItem[]; hasMore: boolean}> {
+  const response = await authenticatedGateway.post<DataResponse<{items: BookingPatientSearchItem[]; hasMore: boolean}>>('/auth/patients/search', { q });
+  return response.data.data;
+}
 
 export async function checkBookingEligibility(
   patientId: string
