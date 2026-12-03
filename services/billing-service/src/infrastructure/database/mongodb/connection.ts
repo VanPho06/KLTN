@@ -13,6 +13,12 @@ catch (e) {
     throw e;
 } }
 export async function createIndexes(db: Db) {
+    await db.collection('diagnostic_cancellations').createIndex({facilityId:1,sourceId:1,sourceLineId:1},{unique:true});
+    await db.collection('diagnostic_cancellations').createIndexes([{key:{facilityId:1,invoiceId:1,status:1}},{key:{facilityId:1,chargeId:1}},{key:{facilityId:1,status:1,createdAt:-1}}]);
+    await db.collection('invoices').createIndex({facilityId:1,counterCheckoutKey:1},{unique:true,partialFilterExpression:{counterCheckoutKey:{$type:'string'}}});
+    await db.collection('invoice_adjustments').createIndex({facilityId:1,adjustmentNo:1},{unique:true,partialFilterExpression:{adjustmentNo:{$type:'string'}}});
+    await db.collection('refunds').createIndex({facilityId:1,refundTransactionNo:1},{unique:true,partialFilterExpression:{refundTransactionNo:{$type:'string'}}});
+    await db.collection('payments').createIndex({facilityId:1,receiptNo:1},{unique:true,partialFilterExpression:{receiptNo:{$type:'string'}}});
     await db.collection('price_lists').createIndexes([{ key: { facilityId: 1, priceListCode: 1 }, unique: true }, { key: { facilityId: 1, status: 1, effectiveFrom: -1 } }, { key: { facilityId: 1, 'items.serviceId': 1, status: 1 } }]);
     await db.collection('charges').createIndexes([{ key: { facilityId: 1, chargeCode: 1 }, unique: true }, { key: { facilityId: 1, sourceType: 1, sourceId: 1, sourceLineId: 1 }, unique: true }, { key: { facilityId: 1, visitId: 1, status: 1 } }, { key: { facilityId: 1, invoiceId: 1 } }]);
     await db.collection('invoices').createIndexes([{ key: { facilityId: 1, invoiceNo: 1 }, unique: true }, { key: { facilityId: 1, visitId: 1, createdAt: -1 } }, { key: { facilityId: 1, patientId: 1, createdAt: -1 } }, { key: { facilityId: 1, status: 1, issuedAt: -1 } }, { key: { facilityId: 1, 'items.chargeId': 1 }, unique: true, partialFilterExpression: { activeBinding: true } }]);
@@ -28,7 +34,7 @@ export async function createIndexes(db: Db) {
     await db.collection('facility_write_guards').createIndex({ updatedAt: 1 });
 }
 export async function assertBillingIndexes(db: Db) {
-    const required: Record<string, string[]> = { price_lists: ['facilityId_1_priceListCode_1'], charges: ['facilityId_1_sourceType_1_sourceId_1_sourceLineId_1'], invoices: ['facilityId_1_items.chargeId_1', 'facilityId_1_invoiceNo_1'], payment_intents: ['facilityId_1_idempotencyKey_1'], payments: ['facilityId_1_idempotencyKey_1', 'facilityId_1_intentId_1'], refunds: ['facilityId_1_idempotencyKey_1'], discount_requests: ['facilityId_1_idempotencyKey_1'], invoice_adjustments: ['facilityId_1_idempotencyKey_1'], inbox_events: ['eventId_1_consumerName_1'], outbox_events: ['eventId_1'] };
+    const required: Record<string, string[]> = { diagnostic_cancellations:['facilityId_1_sourceId_1_sourceLineId_1'], price_lists: ['facilityId_1_priceListCode_1'], charges: ['facilityId_1_sourceType_1_sourceId_1_sourceLineId_1'], invoices: ['facilityId_1_items.chargeId_1', 'facilityId_1_invoiceNo_1','facilityId_1_counterCheckoutKey_1'], payment_intents: ['facilityId_1_idempotencyKey_1'], payments: ['facilityId_1_idempotencyKey_1', 'facilityId_1_intentId_1','facilityId_1_receiptNo_1'], refunds: ['facilityId_1_idempotencyKey_1','facilityId_1_refundTransactionNo_1'], discount_requests: ['facilityId_1_idempotencyKey_1'], invoice_adjustments: ['facilityId_1_idempotencyKey_1','facilityId_1_adjustmentNo_1'], inbox_events: ['eventId_1_consumerName_1'], outbox_events: ['eventId_1'] };
     for (const [collection, names] of Object.entries(required)) {
         const indexes = await db.collection(collection).listIndexes().toArray();
         for (const name of names) {

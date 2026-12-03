@@ -36,6 +36,7 @@ export function decodeContext(
       (intent === 'NURSING_READ' ? 'cln.nursing.read'
         : intent === 'NURSING_WRITE' ? 'cln.nursing.write'
         : intent === 'NURSING_DOCTOR_READ' ? 'cln.nursing.review'
+        : intent === 'DIAGNOSTIC_CANCEL' ? 'cln.diagnostic.cancel'
         : intent === 'DIAGNOSTIC_ISSUE'
         ? 'cln.diagnostic.issue'
         : intent === 'DIAGNOSTIC_READ'

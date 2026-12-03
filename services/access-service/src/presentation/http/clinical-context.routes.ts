@@ -37,6 +37,7 @@ export function createClinicalContextRouter(
         req.query.intent !== 'NURSING_WRITE' &&
         req.query.intent !== 'NURSING_DOCTOR_READ' &&
         req.query.intent !== 'DIAGNOSTIC_ISSUE' &&
+        req.query.intent !== 'DIAGNOSTIC_CANCEL' &&
         req.query.intent !== 'DIAGNOSTIC_READ' &&
         req.query.intent !== 'DIAGNOSTIC_WRITE' &&
         req.query.intent !== 'PRESCRIPTION_REPLACE' &&

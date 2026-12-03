@@ -1,7 +1,7 @@
 import { fail } from '../errors.js';
 import type { ObjectIdString } from '../value-objects/object-id.vo.js';
 import type { DiagnosticType } from '../value-objects/diagnostic-status.vo.js';
-export type DiagnosticOrderStatus = 'SUBMITTED'|'PARTIALLY_COMPLETED'|'COMPLETED';
+export type DiagnosticOrderStatus = 'SUBMITTED'|'PARTIALLY_COMPLETED'|'COMPLETED'|'CANCELLED';
 export interface DiagnosticOrderItemSnapshot {
   itemId:string; serviceId:ObjectIdString; serviceCode:string;
   serviceType:DiagnosticType;

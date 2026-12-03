@@ -41,6 +41,7 @@ export interface DiagnosticDeliveryView {
   lastError: string | null;
 }
 export interface DiagnosticIssueRepository {
+  cancel?(c:ClinicalContext,orderId:string,itemId:string,reason:unknown):Promise<unknown>;
   replay(c: ClinicalContext, x: IssueDiagnosticCommand): Promise<DiagnosticIssueResult | null>;
   draftForIssue(c: ClinicalContext, x: IssueDiagnosticCommand): Promise<DiagnosticDraftView>;
   issue(

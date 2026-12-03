@@ -20,6 +20,7 @@ export interface HttpDependencies {
  tasks:DiagnosticTaskUseCases;results:DiagnosticResultUseCases;
  billing:ConfirmBillingPaymentUseCase;evidence:ReadDiagnosticEvidenceUseCase;
  files:AttachmentRepository;isReady:()=>Promise<boolean>;
+ cancelDiagnosticTask?:(raw:unknown)=>Promise<unknown>;
 }
 export function createApp(c:HttpDependencies){
  const app=express();app.disable('x-powered-by');app.set('query parser','simple');
@@ -71,6 +72,11 @@ export function createApp(c:HttpDependencies){
   if(!keyMatches(process.env.BILLING_S4_SHARED_KEY,req.get('x-shms-billing-key')))
    throw new DiagnosticError('INTERNAL_CALLER_UNAUTHORIZED','Service key không hợp lệ',401);
   res.json({data:await c.billing.execute(req.body)});
+ });
+ app.post('/internal/s3/diagnostic-cancellations',express.json({limit:'8kb',strict:true,inflate:false}),async(req,res)=>{
+  if(!keyMatches(process.env.DIAGNOSTIC_CANCEL_S3_S4_KEY,req.get('x-shms-cancellation-key')))throw new DiagnosticError('INTERNAL_CALLER_UNAUTHORIZED','Service key không hợp lệ',401);
+  if(!c.cancelDiagnosticTask)throw new DiagnosticError('CANCELLATION_DISABLED','Hủy CLS chưa được cấu hình',503);
+  res.json({data:await c.cancelDiagnosticTask(req.body)});
  });
  app.use((_req,res)=>res.status(404).json({error:{code:'NOT_FOUND',message:'Endpoint không tồn tại'}}));
  app.use((e:unknown,_req:Request,res:Response,_next:NextFunction)=>{

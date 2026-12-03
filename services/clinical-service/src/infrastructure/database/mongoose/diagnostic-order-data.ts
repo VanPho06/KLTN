@@ -1,4 +1,6 @@
 import { Types, type ClientSession, type mongo } from 'mongoose';
+import type { CancellationRow } from './diagnostic-cancellation.js';
+import { parseProof, sameCommand, cancellationId, proofMatches } from '../../../domain/diagnostic-cancellation.contract.js';
 import { parseDiagnosticSnapshot, diagnosticContentHash } from '@shms/diagnostic-events';
 import type { ClinicalContext } from '../../../application/ports/clinical-context.port.js';
 import { ClinicalError } from '../../../application/errors/clinical.error.js';
@@ -155,7 +157,16 @@ export async function pendingDiagnosticOrderCount(
       );
     }
 
+    const cancelled = await db.collection<CancellationRow>('diagnostic_cancellations').find({facilityId,visitId,orderId:order._id,patientId:order.patientId,status:'CANCELLED'},options).limit(view.items.length+1).toArray();
+    const cancelledItems=new Set<string>();
+    for(const row of cancelled){
+      try{const p=parseProof(row.proof);const item=view.items.find(i=>i.itemId===row.orderItemId);
+        if(!item||cancelledItems.has(row.orderItemId)||byItemId.has(row.orderItemId)||!sameCommand(row.command,p)||p.facilityId!==c.actor.facilityId||p.visitId!==c.visit.id||p.patientId!==view.patientId||p.orderId!==view.orderId||p.orderItemId!==item.itemId||p.serviceId!==item.serviceId||p.doctorId!==view.doctorId||row._id.toHexString()!==cancellationId(p.facilityId,p.orderId,p.orderItemId)||!proofMatches(p,process.env.DIAGNOSTIC_CANCEL_PROOF_KEY,row.mac))throw Error('binding');
+        cancelledItems.add(item.itemId);
+      }catch{throw new ClinicalError('DIAGNOSTIC_DATA_INCONSISTENT','Bằng chứng hủy CLS không hợp lệ hoặc mâu thuẫn kết quả');}
+    }
     const allResolved = view.items.every(item => {
+      if(cancelledItems.has(item.itemId))return true;
       const result = byItemId.get(item.itemId);
 
       if (!result) {

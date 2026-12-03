@@ -3,6 +3,11 @@ import { check } from '../errors.js';
 import { Money } from '../value-objects/money.vo.js';
 export interface Refund extends RecordBase {
     refundNo: string;
+    diagnosticCancellationId?: string;
+    refundMethod?: import('./base.js').CounterMethod;
+    refundTransactionNo?: string;
+    completedBy?: string;
+    completionNote?: string | null;
     paymentId: string;
     invoiceId: string;
     amount: number;

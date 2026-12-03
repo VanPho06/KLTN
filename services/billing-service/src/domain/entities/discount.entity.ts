@@ -15,11 +15,13 @@ export interface Discount extends RecordBase {
     idempotencyKey: string;
 }
 export interface Adjustment extends RecordBase {
+    adjustmentNo?: string;
     invoiceId: string;
     adjustmentType: 'DEBIT' | 'CREDIT';
     amount: number;
     reason: string;
-    sourceType: 'MANUAL';
+    sourceType: 'MANUAL' | 'DIAGNOSTIC_CANCELLATION';
+    diagnosticCancellationId?: string;
     sourceId: null;
     createdBy: string;
     approvedBy: string;

@@ -12,6 +12,10 @@ export class ChargeUseCases {
         const charges: Charge[] = [];
         const pending: Charge[] = [];
         for (const i of b.items) {
+            if(b.sourceType==='DIAGNOSTIC'&&i.sourceLineId!==null){
+                const cancelled=(await s.find('diagnostic_cancellations',{sourceId:b.sourceId,sourceLineId:i.sourceLineId},{limit:1}))[0];
+                if(cancelled){check(cancelled.patientId===b.patientId&&cancelled.visitId===b.visitId&&cancelled.serviceId===i.serviceId,'SOURCE_CONFLICT','Bằng chứng hủy không khớp nguồn CLS');continue;}
+            }
             const existing = (await s.find('charges', { sourceType: b.sourceType, sourceId: b.sourceId, sourceLineId: i.sourceLineId }, { limit: 1 }))[0];
             if (existing) {
                 check(existing.patientId === b.patientId && existing.visitId === b.visitId && existing.serviceId === i.serviceId && existing.quantity === i.quantity && existing.descriptionSnapshot === i.description, 'SOURCE_CONFLICT', 'Nguồn đã tồn tại với dữ liệu khác');

@@ -12,7 +12,7 @@ export async function enqueue(s: BillingSession, c: ClockIds, facilityId: string
 export async function settlement(s: BillingSession, c: ClockIds, before: Invoice, after: Invoice, paymentId: string | null) {
     if (before.status === 'PAID' || after.status !== 'PAID')
         return;
-    const ds = after.items.filter(i => i.sourceType === 'DIAGNOSTIC');
+    const ds = after.items.filter(i => i.sourceType === 'DIAGNOSTIC'&&!after.diagnosticCredits?.some(c=>c.chargeId===i.chargeId));
     if (ds.length) {
         check(paymentId !== null, 'DIAGNOSTIC_SETTLEMENT_REQUIRES_PAYMENT', 'CLS phải được tất toán qua thao tác thu tiền');
         for (const i of ds) {

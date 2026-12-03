@@ -3,7 +3,8 @@ import { authenticatedGateway } from '../lib/auth.api';
 export interface Base { id:string; facilityId:string; version:number; }
 export interface PriceList extends Base { priceListCode:string;name:string;effectiveFrom:string;effectiveTo:string|null;status:'DRAFT'|'ACTIVE'|'EXPIRED'|'CANCELLED';items:{itemId:string;serviceId:string;price:number;currency:'VND'}[]; }
 export interface Charge extends Base { chargeCode:string; patientId:string;visitId:string;serviceId:string;descriptionSnapshot:string;quantity:number;unitPrice:number;amount:number;currency:'VND';invoiceId:string|null;status:'ACTIVE'|'INVOICED'|'VOIDED';sourceType:string; }
-export interface Invoice extends Base { invoiceNo:string;patientId:string;visitId:string;items:{itemId:string;chargeId:string;serviceId:string;descriptionSnapshot:string;quantity:number;unitPrice:number;amount:number;sourceType:string}[];grossTotal:number;discountTotal:number;adjustmentTotal:number;netTotal:number;collectedAmount:number;refundedAmount:number;balanceDue:number;currency:'VND';status:'DRAFT'|'ISSUED'|'PARTIALLY_PAID'|'PAID'|'CANCELLED';issuedAt:string|null; }
+export interface Invoice extends Base { diagnosticCancellation?:{cancellationId:string;chargeId:string;amount:number;requestedAmount:number;refundedAmount:number;status:'WAITING_REFUND'|'RECONCILIATION_REQUIRED'}|null;diagnosticCredits?:{cancellationId:string;chargeId:string;amount:number;refundedAmount:number}[]; invoiceNo:string;patientId:string;visitId:string;items:{itemId:string;chargeId:string;serviceId:string;descriptionSnapshot:string;quantity:number;unitPrice:number;amount:number;sourceType:string}[];grossTotal:number;discountTotal:number;adjustmentTotal:number;netTotal:number;collectedAmount:number;refundedAmount:number;balanceDue:number;currency:'VND';status:'DRAFT'|'ISSUED'|'PARTIALLY_PAID'|'PAID'|'CANCELLED';issuedAt:string|null; }
+export interface DiagnosticCancellation extends Base {sourceId:string;sourceLineId:string;patientId:string;visitId:string;serviceId:string;chargeId:string|null;invoiceId:string|null;reason:string;status:'WAITING_REFUND'|'COMPLETED'|'RECONCILIATION_REQUIRED';amount:number;requestedAmount:number;refundedAmount:number;lastError:string|null;}
 export interface DiagnosticChargeEvent {id:string;orderId:string;status:'PENDING'|'PROCESSED'|'FAILED';attempts:number;lastError:string|null;issuedAt:string;receivedAt:string;processedAt:string|null;services:{serviceId:string;description:string}[]}
 export interface Page<T> {items:T[];page:number;limit:number;hasMore:boolean}
 export interface PriceInput {name:string;effectiveFrom:string;effectiveTo:string|null;items:{serviceId:string;price:number}[]}
@@ -12,7 +13,11 @@ async function get<T>(url:string, params?:Record<string,string|number>,signal?:A
 async function post<T>(url:string, body:object):Promise<T>{return (await authenticatedGateway.post<{data:T}>('/billing'+url,body,{headers:{'Content-Type':'application/json'}})).data.data;}
 export interface BillingInbox extends Base {status:string;attempts:number;lastError:string|null;batch:{visitId:string;sourceId:string;occurredAt:string;items:{serviceId:string;description:string}[]}}
 export interface BillingOutbox extends Base {status:string;target:string;eventType:string;attempts:number;lastError:string|null;nextAttemptAt:string;payload:{invoiceId?:string;orderId?:string;orderItemId?:string}}
+export interface CounterQueueRow {visitId:string;patientId:string;unbilled:number;due:number;draftCount:number;partial:boolean;locked:boolean}
 export const billingApi={
+  workSummary:(signal?:AbortSignal)=>get<{requestedRefunds:number;approvedRefunds:number;pendingDiscounts:number;cancellations:number;reconcile:number}>('/work-summary',undefined,signal),
+  counterQueue:(signal?:AbortSignal)=>get<CounterQueueRow[]>('/counter-queue',undefined,signal),
+  diagnosticCancellations:(page:number,status:string,signal?:AbortSignal)=>get<Page<DiagnosticCancellation>>('/diagnostic-cancellations',{page,limit:25,...(status?{status}:{})},signal),
   filteredInvoices:(page:number,filters:Record<string,string>,signal?:AbortSignal)=>get<Page<Invoice>>('/invoices',{page,limit:50,...filters},signal),
   filteredPayments:(page:number,filters:Record<string,string>,signal?:AbortSignal)=>get<Page<import('./settlement-api').Payment>>('/payments',{page,limit:50,...filters},signal),
   filteredRefunds:(page:number,filters:Record<string,string>,signal?:AbortSignal)=>get<Page<import('./settlement-api').Refund>>('/refunds',{page,limit:50,...filters},signal),
@@ -31,7 +36,7 @@ export const billingApi={
   invoices:(page:number,invoiceNo:string,signal?:AbortSignal)=>get<Page<Invoice>>('/invoices',{page,limit:25,...(invoiceNo?{invoiceNo}:{})},signal),
   charge:(id:string,signal?:AbortSignal)=>get<Charge>('/charges/'+path(id),undefined,signal),
   invoice:(id:string,signal?:AbortSignal)=>get<Invoice>('/invoices/'+path(id),undefined,signal),
-  createPrice:(body:PriceInput&{priceListCode:string})=>post<PriceList>('/price-lists',body),
+  createPrice:(body:PriceInput&{priceListCode?:string})=>post<PriceList>('/price-lists',body),
   updatePrice:(id:string,body:PriceInput&{expectedVersion:number})=>post<PriceList>('/price-lists/'+path(id)+'/update',body),
   priceAction:(id:string,action:'activate'|'close',expectedVersion:number)=>post<PriceList>('/price-lists/'+path(id)+'/'+action,{expectedVersion}),
   examCharge:(visitId:string)=>post<Charge[]>('/visits/'+path(visitId)+'/exam-charge',{}),

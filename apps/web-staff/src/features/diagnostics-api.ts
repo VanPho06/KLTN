@@ -1,6 +1,6 @@
 import axios from 'axios';
 import { authenticatedGateway as gateway } from '../lib/auth.api';
-export type TaskStatus='REQUESTED'|'ACCEPTED'|'IN_PROGRESS'|'RESULT_READY'|'RELEASED';
+export type TaskStatus='REQUESTED'|'ACCEPTED'|'IN_PROGRESS'|'RESULT_READY'|'RELEASED'|'CANCELLED';
 export type Flag='NORMAL'|'HIGH'|'LOW'|'CRITICAL'|'UNKNOWN';
 export interface ResultItem {code:string;name:string;value:string;unit:string;referenceRange:string;flag:Flag}
 export interface ResultContent {conclusion:string;notes:string;items:ResultItem[]}
@@ -12,7 +12,7 @@ export interface ConfigInput {expectedVersion?:number;roomIds:string[];preparati
 export interface Config extends ConfigInput {id:string;serviceId:string;serviceCode:string;name:string;serviceType:'LAB'|'IMAGING';version:number}
 export interface ShiftInput {roomId:string;staffId:string;role:'DOCTOR'|'TECHNICIAN';startAt:string;endAt:string}
 export interface Shift extends ShiftInput {id:string;version:number}
-export interface DoctorProgress {taskId:string;orderId:string;orderItemId:string;serviceName:string;serviceCode:string;status:TaskStatus;requiresPayment:boolean;paymentStatus:Task['paymentStatus'];acceptedAt:string|null;startedAt:string|null;releasedAt:string|null;}
+export interface DoctorProgress {taskId:string;orderId:string;orderItemId:string;serviceName:string;serviceCode:string;status:TaskStatus;requiresPayment:boolean;paymentStatus:Task['paymentStatus'];acceptedAt:string|null;startedAt:string|null;releasedAt:string|null;cancellationReason?:string|null;}
 export interface DoctorResult {resultId:string;taskId:string;orderId:string;status:string;criticalFlag:boolean;doctorAcknowledgedAt:string|null;versionNumber:number;resultVersion:number;content:ResultContent;releasedAt:string;attachmentIds:string[]}
 export interface Attachment {attachmentId:string;filename:string;mime:string;size:number}
 const base='/diagnostics';
@@ -21,6 +21,7 @@ async function read<T>(p:string,params?:Record<string,string|number>){return (aw
 async function post<T>(p:string,b:object){return (await gateway.post<{data:T}>(base+p,b)).data.data;}
 async function put<T>(p:string,b:object){return (await gateway.put<{data:T}>(base+p,b)).data.data;}
 export const diagnosticsApi={
+ cancelItem:async(visitId:string,orderId:string,itemId:string,reason?:string)=>(await gateway.post<{data:{cancellationId:string;status:string;settlementStatus:string;requiredRefundAmount?:number;completedRefundAmount?:number;message?:string}}>('/clinical/visits/'+id(visitId)+'/diagnostic-orders/'+id(orderId)+'/items/'+id(itemId)+'/cancel',reason===undefined?{}:{reason})).data.data,
  tasks:(params:Record<string,string|number>={})=>read<Task[]>('/tasks',params),
  task:(taskId:string)=>read<TaskDetail>('/tasks/'+id(taskId)),
  orders:(params:Record<string,string|number>={})=>read<{items:Order[];page:number;limit:number;hasMore:boolean}>('/orders',params),

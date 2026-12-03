@@ -34,7 +34,7 @@ export async function receiveOrder(e: DiagnosticOrderIssuedData) {
     });
 }
 export async function listOrders(a: Actor, query: Record<string, unknown>) { const page = Math.min(1000, Math.max(1, Number(query.page) || 1)), limit = Math.min(50, Math.max(1, Number(query.limit) || 20)); const filter: D = { ...scope(a) }; if (typeof query.visitId === 'string')
-    filter.visitId = oid(query.visitId); if (typeof query.status === 'string' && ['SUBMITTED', 'PARTIALLY_COMPLETED', 'COMPLETED'].includes(query.status))
+    filter.visitId = oid(query.visitId); if (typeof query.status === 'string' && ['SUBMITTED', 'PARTIALLY_COMPLETED', 'COMPLETED', 'CANCELLED'].includes(query.status))
     filter.status = query.status; const rows = await col('diagnostic_orders').find(filter, { projection: { snapshot: 0 } }).sort({ submittedAt: -1 }).skip((page - 1) * limit).limit(limit + 1).toArray(); return { items: rows.slice(0, limit).map(d=>orderView(d as unknown as DiagnosticOrderDocument)), page, limit, hasMore: rows.length > limit }; }
 
 export async function orderDetail(a: Actor, id: string) { const order = requireRow(await col('diagnostic_orders').findOne({ ...scope(a), _id: oid(id) })); const tasks = await col('diagnostic_tasks').find({ ...scope(a), orderId: order._id }).sort({ createdAt: 1 }).toArray(); return { order: orderView(order as unknown as DiagnosticOrderDocument), snapshot: order.snapshot, tasks: tasks.map(d=>taskView(d as unknown as DiagnosticTaskDocument)) }; }

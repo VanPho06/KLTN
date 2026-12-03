@@ -1,3 +1,4 @@
+import { cancelDiagnosticItem } from './diagnostic-cancellation.js';
 import { assertRoomWorkflowWritable } from './clinical-room-workflow-guard.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { Types, mongo, type Connection, type ClientSession } from 'mongoose';
@@ -53,6 +54,7 @@ export class MongoDiagnosticIssueRepository implements DiagnosticIssueRepository
     private readonly connection: Connection,
     private readonly clock: () => Date = () => new Date(),
   ) {}
+  cancel(c:ClinicalContext,orderId:string,itemId:string,reason:unknown){return cancelDiagnosticItem(this.connection,c,orderId,itemId,reason);}
   private db() {
     const db = this.connection.db;
     if (!db || db.databaseName !== 'shms_clinical')

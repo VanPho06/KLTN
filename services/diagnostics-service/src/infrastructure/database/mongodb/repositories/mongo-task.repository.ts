@@ -6,7 +6,7 @@ import {taskView} from '../mappers/diagnostic-task.mapper.js';
 import {
   lockFacilityConfig
 } from '../facility-config-guard.js';
-export async function listTasks(a: Actor, query: Record<string, unknown>) { const filter: D = { ...scope(a) }; if (typeof query.status === 'string' && ['REQUESTED', 'ACCEPTED', 'IN_PROGRESS', 'RESULT_READY', 'RELEASED'].includes(query.status))
+export async function listTasks(a: Actor, query: Record<string, unknown>) { const filter: D = { ...scope(a) }; if (typeof query.status === 'string' && ['REQUESTED', 'ACCEPTED', 'IN_PROGRESS', 'RESULT_READY', 'RELEASED', 'CANCELLED'].includes(query.status))
     filter.status = query.status; if (typeof query.roomId === 'string')
     filter.roomId = oid(query.roomId); if (typeof query.visitId === 'string')
     filter.visitId = oid(query.visitId); const rows = await col('diagnostic_tasks').find(filter).sort({ createdAt: -1 }).limit(500).toArray(); return rows.map(d=>taskView(d as unknown as DiagnosticTaskDocument)); }

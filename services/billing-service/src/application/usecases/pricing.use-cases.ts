@@ -11,7 +11,7 @@ export class PricingUseCases {
         const b = obj(raw, ['priceListCode', 'name', 'effectiveFrom', 'effectiveTo', 'items']);
         check(Array.isArray(b.items) && b.items.length > 0 && b.items.length <= 1000, 'INVALID_ITEMS', 'Danh sách giá 1–1000 dòng', 400);
         const items = b.items.map(raw => { const i = obj(raw, ['serviceId', 'price']); return { itemId: this.c.uuid(), serviceId: id(i.serviceId), price: amount(i.price), currency: 'VND' as const }; });
-        const p: PriceList = { ...base(a.facilityId, this.c), priceListCode: text(b.priceListCode, 1, 40), name: text(b.name), effectiveFrom: instant(b.effectiveFrom), effectiveTo: b.effectiveTo === null || b.effectiveTo === undefined ? null : instant(b.effectiveTo), items, status: 'DRAFT' };
+        const p: PriceList = { ...base(a.facilityId, this.c), priceListCode: b.priceListCode===undefined?'PL-'+this.c.id():text(b.priceListCode, 1, 40), name: text(b.name), effectiveFrom: instant(b.effectiveFrom), effectiveTo: b.effectiveTo === null || b.effectiveTo === undefined ? null : instant(b.effectiveTo), items, status: 'DRAFT' };
         PriceListEntity.validate(p);
         for (const i of items) {
             const service = await this.directory.service(token, i.serviceId);

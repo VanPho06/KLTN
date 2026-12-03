@@ -1,7 +1,7 @@
 import type { ObjectId, Decimal128 } from 'mongodb';
 import type { Table, Tables } from '../../../../application/ports/store.port.js';
 // Persistence shape is separate from domain. IDs, timestamps and money have explicit BSON types.
-type IdField = 'facilityId' | 'patientId' | 'visitId' | 'invoiceId' | 'chargeId' | 'serviceId' | 'paymentId' | 'intentId' | 'priceListId' | 'createdBy' | 'issuedBy' | 'receivedBy' | 'requestedBy' | 'approvedBy' | 'actorId' | 'sourceId';
+type IdField = 'facilityId' | 'patientId' | 'visitId' | 'invoiceId' | 'chargeId' | 'serviceId' | 'paymentId' | 'intentId' | 'priceListId' | 'createdBy' | 'issuedBy' | 'receivedBy' | 'requestedBy' | 'approvedBy' | 'actorId' | 'sourceId' | 'cancellationId' | 'diagnosticCancellationId' | 'completedBy';
 type DateField = 'createdAt' | 'updatedAt' | 'issuedAt' | 'effectiveFrom' | 'effectiveTo' | 'pricedAt' | 'confirmedAt' | 'expiresAt' | 'completedAt' | 'decidedAt' | 'occurredAt' | 'processedAt' | 'receivedAt' | 'nextAttemptAt' | 'leaseUntil' | 'publishedAt';
 type MoneyField = 'price' | 'amount' | 'unitPrice' | 'quantity' | 'grossTotal' | 'discountTotal' | 'adjustmentTotal' | 'netTotal' | 'collectedAmount' | 'refundedAmount' | 'balanceDue' | 'requestedAmount' | 'calculatedAmount' | 'value';
 // sourceId is intentionally opaque (string), including diagnostic order/visit IDs. Embedded event payload is transport JSON.

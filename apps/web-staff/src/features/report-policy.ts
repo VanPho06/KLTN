@@ -7,6 +7,7 @@ export interface CashflowReport extends ReportRange {
   currency:'VND'; collected:number; refunded:number; netCash:number; balanceDueCurrent:number;
   paymentCount:number; refundCount:number;
   byMethod:{method:Method;amount:number}[];
+  refundByMethod?:{method:Method|'UNKNOWN';amount:number}[];
   grossBilledByService:{serviceId:string;description:string;grossBilled:number}[];
 }
 const DAY = 86400000, VN_OFFSET = 7 * 3600000;
@@ -41,12 +42,13 @@ export function parseCashflow(raw:unknown,range:ReportRange):CashflowReport {
   if(byMethod.reduce((s,m)=>s+m.amount,0)!==r.collected)return invalid();
   const services:CashflowReport['grossBilledByService']=[],ids=new Set<string>();
   for(const s of r.grossBilledByService){if(!object(s)||typeof s.serviceId!=='string'||! /^[a-f0-9]{24}$/i.test(s.serviceId)||ids.has(s.serviceId)||typeof s.description!=='string'||!s.description.trim()||!money(s.grossBilled))return invalid();ids.add(s.serviceId);services.push({serviceId:s.serviceId,description:s.description,grossBilled:s.grossBilled});}
-  return {...range,currency:'VND',collected:r.collected,refunded:r.refunded,netCash:r.netCash,balanceDueCurrent:r.balanceDueCurrent,paymentCount:r.paymentCount,refundCount:r.refundCount,byMethod,grossBilledByService:services};
+  let refundByMethod:CashflowReport['refundByMethod'];if(r.refundByMethod!==undefined){if(!Array.isArray(r.refundByMethod)||r.refundByMethod.length!==4)return invalid();const seenRefund=new Set<string>();refundByMethod=[];for(const m of r.refundByMethod){if(!object(m)||!['CASH','CARD','BANK_TRANSFER','UNKNOWN'].includes(String(m.method))||seenRefund.has(String(m.method))||!money(m.amount))return invalid();seenRefund.add(String(m.method));refundByMethod.push({method:m.method as Method|'UNKNOWN',amount:m.amount});}if(refundByMethod.reduce((n,m)=>n+m.amount,0)!==r.refunded)return invalid();}
+  return {...(refundByMethod?{refundByMethod}:{}),...range,currency:'VND',collected:r.collected,refunded:r.refunded,netCash:r.netCash,balanceDueCurrent:r.balanceDueCurrent,paymentCount:r.paymentCount,refundCount:r.refundCount,byMethod,grossBilledByService:services};
 }
 export const formatVnd=(v:number)=>new Intl.NumberFormat('vi-VN').format(v)+' ₫';
 export function sortedServices(r:CashflowReport){return [...r.grossBilledByService].sort((a,b)=>b.grossBilled-a.grossBilled||a.serviceId.localeCompare(b.serviceId));}
 export function reportRows(r:CashflowReport,dates:DateRange,observedAt:string):(string|number)[][] {
-  return [ ['Báo cáo tài chính S6','', '', ''],['Từ ngày (Việt Nam)',dates.start],['Đến ngày (Việt Nam, bao gồm)',dates.end],['Từ UTC (bao gồm)',r.from],['Đến UTC (không bao gồm)',r.to],['Tải dữ liệu lúc UTC',observedAt],['Đơn vị','VND'],['Chỉ tiêu','Giá trị','Phạm vi'],['Tổng tiền đã thu',r.collected,'Trong kỳ'],['Tổng tiền hoàn trả',r.refunded,'Trong kỳ'],['Thực thu',r.netCash,'Trong kỳ'],['Công nợ hiện tại',r.balanceDueCurrent,'Toàn cơ sở, không giới hạn kỳ'],['Số giao dịch thanh toán',r.paymentCount,'Trong kỳ'],['Số giao dịch hoàn tiền',r.refundCount,'Trong kỳ'],[],['Phương thức','Tiền thu (VND)'],...r.byMethod.map(m=>[METHOD_LABEL[m.method],m.amount]),[],['Service ID','Dịch vụ','Giá trị lập hóa đơn gộp (VND)'],...sortedServices(r).map(s=>[s.serviceId,s.description,s.grossBilled])];
+  return [ ['Báo cáo tài chính S6','', '', ''],['Từ ngày (Việt Nam)',dates.start],['Đến ngày (Việt Nam, bao gồm)',dates.end],['Từ UTC (bao gồm)',r.from],['Đến UTC (không bao gồm)',r.to],['Tải dữ liệu lúc UTC',observedAt],['Đơn vị','VND'],['Chỉ tiêu','Giá trị','Phạm vi'],['Tổng tiền đã thu',r.collected,'Trong kỳ'],['Tổng tiền hoàn trả',r.refunded,'Trong kỳ'],['Thực thu',r.netCash,'Trong kỳ'],['Công nợ hiện tại',r.balanceDueCurrent,'Toàn cơ sở, không giới hạn kỳ'],['Số giao dịch thanh toán',r.paymentCount,'Trong kỳ'],['Số giao dịch hoàn tiền',r.refundCount,'Trong kỳ'],[],['Phương thức','Tiền thu (VND)'],...r.byMethod.map(m=>[METHOD_LABEL[m.method],m.amount]),[],['Phương thức hoàn','Tiền hoàn (VND)'],...(r.refundByMethod??[]).map(m=>[m.method==='UNKNOWN'?'Dữ liệu cũ chưa rõ':METHOD_LABEL[m.method],m.amount]),[],['Service ID','Dịch vụ','Giá trị lập hóa đơn gộp (VND)'],...sortedServices(r).map(s=>[s.serviceId,s.description,s.grossBilled])];
 }
 // CSV injection prevention for strings only; preserve negative monetary numbers as numbers.
 export function encodeCsv(rows:(string|number)[][]):string {

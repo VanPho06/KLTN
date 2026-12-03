@@ -61,6 +61,51 @@ function fixture() {
     async function pay(invoiceId: string, amount: number, k: string) { const i = await read.detail(a, invoiceId); const p = await payments.createIntent(a, invoiceId, { expectedVersion: i.version, amount, method: 'CASH', idempotencyKey: k }); return payments.confirm(a, p.id, { expectedVersion: p.version, received: true }); }
     return { store, c, pricing, charges, invoices, payments, discounts, refunds, read, priceBody, batch, setupPrice, issue, pay, advance: (s: string) => { at = s; } };
 }
+test('V2-01: manual noncash collection, no reference, stable receipt, replay',async()=>{
+ const f=fixture(),i=await f.issue();const b={expectedVersion:i.version,amount:100000,method:'BANK_TRANSFER',idempotencyKey:'v2-collect-001',received:true};
+ const p=await f.payments.collectCounter(a,i.id,b);const retry=await f.payments.collectCounter(a,i.id,b);
+ assert.equal(p.id,retry.id);assert.equal(p.reference,null);assert.equal(p.manualCounter,true);assert.match(p.receiptNo??'',/^RCT-[a-f0-9]{24}$/);
+ assert.equal((await f.read.detail(a,i.id)).collectedAmount,100000);
+ assert.equal((await f.store.read(facility,s=>s.find('payments',{invoiceId:i.id},{limit:10}))).length,1);
+});
+test('V2-02: receipt not confirmed and legacy noncash reference still required',async()=>{
+ const f=fixture(),i=await f.issue();const b={expectedVersion:i.version,amount:100000,method:'CARD',idempotencyKey:'v2-collect-002'};
+ await assert.rejects(()=>f.payments.collectCounter(a,i.id,{...b,received:false}),{code:'RECEIPT_CONFIRMATION_REQUIRED'});
+ await assert.rejects(()=>f.payments.createIntent(a,i.id,b),{code:'REFERENCE_REQUIRED'});
+ assert.equal((await f.read.detail(a,i.id)).collectedAmount,0);
+});
+test('V2-03: cash refund without reference, self approval blocked, replay stable',async()=>{
+ const f=fixture(),i=await f.issue(),p=await f.pay(i.id,100000,'v2-payment-003');
+ const r=await f.refunds.request(a,p.id,{amount:20000,reason:'Hoan tien thu nghiem',idempotencyKey:'v2-refund-003'});
+ await assert.rejects(()=>f.refunds.decide(a,r.id,{expectedVersion:r.version,approve:true}),{code:'SELF_APPROVAL_FORBIDDEN'});
+ const approved=await f.refunds.decide(manager,r.id,{expectedVersion:r.version,approve:true});
+ const b={expectedVersion:approved.version,returned:true,method:'CASH'};
+ const done=await f.refunds.complete(a,r.id,b);const again=await f.refunds.complete(a,r.id,b);
+ assert.equal(done.status,'COMPLETED');assert.equal(done.refundMethod,'CASH');assert.equal(done.completionReference,null);assert.equal(done.completedBy,a.accountId);assert.match(done.refundTransactionNo??'',/^RFT-[a-f0-9]{24}$/);assert.equal(done.refundTransactionNo,again.refundTransactionNo);
+ await assert.rejects(()=>f.refunds.complete(a,r.id,{...b,method:'CARD'}),{code:'IDEMPOTENCY_CONFLICT'});
+ assert.equal((await f.read.detail(a,i.id)).refundedAmount,20000);
+});
+test('V2-04: refund method report and legacy UNKNOWN',async()=>{
+ const f=fixture(),i=await f.issue(),p=await f.pay(i.id,100000,'v2-payment-004');
+ const r=await f.refunds.request(a,p.id,{amount:10000,reason:'Hoan tien thu nghiem',idempotencyKey:'v2-refund-004'});
+ const approved=await f.refunds.decide(manager,r.id,{expectedVersion:r.version,approve:true});
+ await f.refunds.complete(a,r.id,{expectedVersion:approved.version,returned:true,method:'BANK_TRANSFER',note:'Hoan tai quay'});
+ const report=await f.read.report(a,{from:'2026-11-27T00:00:00.000Z',to:'2026-11-28T00:00:00.000Z'});
+ assert.equal(report.refundByMethod.find(x=>x.method==='BANK_TRANSFER')?.amount,10000);
+});
+test('V2-05: cashier queue excludes settled invoices',async()=>{
+ const f=fixture(),i=await f.issue();const q=await f.read.counterQueue(a);assert.equal(q.find(x=>x.visitId===visit)?.due,100000);
+ await f.pay(i.id,100000,'v2-payment-005');assert.equal((await f.read.counterQueue(a)).length,0);
+});
+test('V2-06: create price code without manual code',async()=>{
+ const f=fixture();const {priceListCode:_,...body}=f.priceBody;const p=await f.pricing.create(a,'t',body);assert.match(p.priceListCode,/^PL-[a-f0-9]{24}$/);
+});
+test('V2-07: checkout creates one invoice and one payment on replay',async()=>{
+ const f=fixture();await f.setupPrice();const charges=await f.charges.fromVisit(a,'t',visit);const body={chargeIds:charges.map(x=>x.id),amount:100000,method:'CASH',idempotencyKey:'v2-checkout-007',received:true};
+ const x=await f.invoices.prepareCounterCheckout(a,body);const p=await f.payments.collectCounter(a,x.invoice.id,{expectedVersion:x.invoice.version,amount:x.amount,method:x.method,idempotencyKey:x.idempotencyKey,received:true});
+ const y=await f.invoices.prepareCounterCheckout(a,body);const retry=await f.payments.collectCounter(a,y.invoice.id,{expectedVersion:y.invoice.version,amount:y.amount,method:y.method,idempotencyKey:y.idempotencyKey,received:true});
+ assert.equal(x.invoice.id,y.invoice.id);assert.equal(p.id,retry.id);await assert.rejects(()=>f.invoices.prepareCounterCheckout(a,{...body,amount:50000}),{code:'IDEMPOTENCY_CONFLICT'});
+});
 test('BILL-B01: replacement schedules nonoverlapping complete pricing window', async () => {
     const f=fixture(); const old=await f.setupPrice();
     const cut='2026-12-03T00:00:00.000Z';

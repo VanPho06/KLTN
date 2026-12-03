@@ -7,7 +7,7 @@ export const adjustable=(status:string)=>status==='DRAFT'||collectible(status);
 export const openIntent=(i:{status:string;expiresAt:string},now:number)=>['CREATED','PENDING'].includes(i.status)&&Date.parse(i.expiresAt)>now;
 export const unsettledRefund=(r:{status:string})=>['REQUESTED','APPROVED','PROCESSING'].includes(r.status);
 export const refundHolds=(r:{status:string})=>unsettledRefund(r)||r.status==='COMPLETED';
-export const refundable=(i:{status:string;items:readonly {sourceType:string}[]})=>(collectible(i.status)||i.status==='PAID')&&!(i.status==='PAID'&&i.items.some(x=>x.sourceType==='DIAGNOSTIC'));
+export const refundable=(i:{status:string;items:readonly {sourceType:string}[];diagnosticCancellation?:{status:string}|null;diagnosticCredits?:readonly unknown[]})=>i.diagnosticCancellation?i.diagnosticCancellation.status==='WAITING_REFUND':!i.diagnosticCredits?.length&&(collectible(i.status)||i.status==='PAID')&&!(i.status==='PAID'&&i.items.some(x=>x.sourceType==='DIAGNOSTIC'));
 export const availableRefund=(p:{id:string;amount:number},rows:readonly {paymentId:string;status:string;amount:number}[])=>Math.max(0,p.amount-rows.filter(x=>x.paymentId===p.id&&refundHolds(x)).reduce((a,x)=>a+x.amount,0));
 export const mayDecide=(status:string,expected:string,requestedBy:string,account:string)=>status===expected&&requestedBy!==account;
 export interface RetryEntry {signature:string;key:string}

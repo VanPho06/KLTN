@@ -12,6 +12,7 @@ import * as configs from '../infrastructure/database/mongodb/repositories/mongo-
 import * as orders from '../infrastructure/database/mongodb/repositories/mongo-order.repository.js';
 import * as tasks from '../infrastructure/database/mongodb/repositories/mongo-task.repository.js';
 import * as results from '../infrastructure/database/mongodb/repositories/mongo-result.repository.js';
+import {cancelDiagnosticTask} from '../infrastructure/database/mongodb/repositories/mongo-diagnostic-cancellation.repository.js';
 import {confirmPayment} from '../infrastructure/database/mongodb/repositories/mongo-billing.repository.js';
 import {aiResources} from '../infrastructure/database/mongodb/repositories/mongo-ai.repository.js';
 import {upload,download} from '../infrastructure/storage/gridfs-attachments.repository.js';
@@ -38,6 +39,7 @@ export function createContainer(){
   billing:new ConfirmBillingPaymentUseCase({confirmPayment}),
   evidence:new ReadDiagnosticEvidenceUseCase({read:aiResources}),
   files:{upload,download},
+  cancelDiagnosticTask,
   isReady:async()=>{await db().command({ping:1});return true;},
  };
 }

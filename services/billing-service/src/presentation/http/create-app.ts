@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import express, { type Request, type ErrorRequestHandler } from 'express';
 import {registerS5DrugInvoice} from './s5-drug-invoice.routes.js';
+import {registerDiagnosticCancellation} from './diagnostic-cancellation.routes.js';
 import type {BillingStore,ClockIds} from '../../application/ports/store.port.js';
 import type { Actor, Permission } from '../../application/dto/contracts.js';
 import type { AuthorizationPort } from '../../application/ports/directory.port.js';
@@ -24,6 +25,7 @@ export interface Dependencies {
     read: ReadUseCases;
     integration: IntegrationUseCase;
     diagnosticPriceKey?: string;
+    diagnosticCancellation?: {store:BillingStore;clock:ClockIds};
     drugBilling?: {store:BillingStore;clock:ClockIds;key:string};
 }
 export function createApp(c: Dependencies) {
@@ -39,16 +41,21 @@ export function createApp(c: Dependencies) {
     route('post', '/price-lists/:id/activate', 'bil.price.manage', (a, t, q) => c.pricing.activate(a, t, q.params.id, q.body));
     route('post', '/price-lists/:id/replace', 'bil.price.manage', (a, t, q) => c.pricing.replacePriceList(a,t,q.params.id,q.body));
     route('post', '/price-lists/:id/close', 'bil.price.manage', (a, t, q) => c.pricing.close(a, q.params.id, q.body));
+    route('get', '/work-summary','bil.invoice.read',a=>c.read.workSummary(a));
+    route('get', '/counter-queue', 'bil.charge.read', async(a,t)=>{const other=await c.auth.authorize(t,'bil.invoice.read');check(other.accountId===a.accountId&&other.facilityId===a.facilityId,'FORBIDDEN','Sai phạm vi',403);return c.read.counterQueue(a);});
     route('get', '/charges', 'bil.charge.read', (a, t, q) => c.read.list(a, 'charges', q.query));
     route('get', '/visits/:id/diagnostic-charge-status', 'bil.charge.read', (a, t, q) => c.charges.diagnosticStatus(a, t, q.params.id, q.query));
     route('get', '/charges/:id', 'bil.charge.read', (a, t, q) => c.read.chargeDetail(a, q.params.id));
     route('post', '/visits/:id/exam-charge', 'bil.charge.create', (a, t, q) => c.charges.fromVisit(a, t, q.params.id));
+    route('get', '/diagnostic-cancellations', 'bil.invoice.read', (a,t,q)=>c.read.list(a,'diagnostic_cancellations',q.query));
     route('get', '/invoices', 'bil.invoice.read', (a, t, q) => c.read.list(a, 'invoices', q.query));
     route('get', '/invoices/:id', 'bil.invoice.read', (a, t, q) => c.read.detail(a, q.params.id));
     route('post', '/invoices', 'bil.invoice.manage', (a, t, q) => c.invoices.create(a, q.body));
     route('post', '/invoices/:id/issue', 'bil.invoice.manage', (a, t, q) => c.invoices.issue(a, q.params.id, q.body));
     route('post', '/invoices/:id/cancel', 'bil.invoice.manage', (a, t, q) => c.invoices.cancel(a, q.params.id, q.body));
     route('get', '/payment-intents', 'bil.invoice.read', (a, t, q) => c.read.list(a, 'payment_intents', q.query));
+    route('post','/counter-checkout','bil.invoice.manage',async(a,t,q)=>{const cashier=await c.auth.authorize(t,'bil.payment.collect');check(cashier.accountId===a.accountId&&cashier.facilityId===a.facilityId,'FORBIDDEN','Sai phạm vi',403);const x=await c.invoices.prepareCounterCheckout(a,q.body);const payment=await c.payments.collectCounter(cashier,x.invoice.id,{expectedVersion:x.expectedVersion,amount:x.amount,method:x.method,idempotencyKey:x.idempotencyKey,received:true});return {invoiceId:x.invoice.id,payment};});
+    route('post', '/invoices/:id/collect-counter', 'bil.payment.collect', (a,t,q)=>c.payments.collectCounter(a,q.params.id,q.body));
     route('post', '/invoices/:id/payment-intents', 'bil.payment.collect', (a, t, q) => c.payments.createIntent(a, q.params.id, q.body));
     route('post', '/payment-intents/:id/confirm', 'bil.payment.collect', (a, t, q) => c.payments.confirm(a, q.params.id, q.body));
     route('post', '/payment-intents/:id/cancel', 'bil.payment.collect', (a, t, q) => c.payments.cancel(a, q.params.id, q.body));
@@ -83,6 +90,7 @@ export function createApp(c: Dependencies) {
             r.json({data:await c.pricing.checkDiagnosticPrices(b.facilityId,{serviceIds:b.serviceIds})});
         });
     }
+    if(c.diagnosticCancellation)registerDiagnosticCancellation(app,c.diagnosticCancellation.store,c.diagnosticCancellation.clock);
     if(c.drugBilling)registerS5DrugInvoice(app,c.drugBilling.store,c.drugBilling.clock,c.drugBilling.key);
     app.use((_q, r) => r.status(404).json({ error: { code: 'ROUTE_NOT_FOUND' } }));
     const errors: ErrorRequestHandler = (e: unknown, _q, r, _next) => { if (e instanceof BillingError) {

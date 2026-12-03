@@ -36,7 +36,14 @@ export interface Audit extends RecordBase {
     targetId: string;
     occurredAt: string;
 }
+export interface DiagnosticCancellationSettlement extends RecordBase {
+    sourceId:string;sourceLineId:string;patientId:string;visitId:string;serviceId:string;
+    chargeId:string|null;invoiceId:string|null;actorId:string;reason:string;proofHash:string;
+    status:'WAITING_REFUND'|'COMPLETED'|'RECONCILIATION_REQUIRED';
+    amount:number;requestedAmount:number;refundedAmount:number;lastError:string|null;
+}
 export interface Tables {
+    diagnostic_cancellations:DiagnosticCancellationSettlement;
     price_lists: PriceList;
     charges: Charge;
     invoices: Invoice;

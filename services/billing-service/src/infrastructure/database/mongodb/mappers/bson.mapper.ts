@@ -1,7 +1,7 @@
 import { Decimal128, ObjectId, type Document } from 'mongodb';
 import type { Table, Tables } from '../../../../application/ports/store.port.js';
 import type { BillingDocument } from '../models/documents.js';
-const ids = new Set(['facilityId', 'patientId', 'visitId', 'invoiceId', 'chargeId', 'serviceId', 'paymentId', 'intentId', 'priceListId', 'createdBy', 'issuedBy', 'receivedBy', 'requestedBy', 'approvedBy', 'actorId']);
+const ids = new Set(['facilityId', 'patientId', 'visitId', 'invoiceId', 'chargeId', 'serviceId', 'paymentId', 'intentId', 'priceListId', 'createdBy', 'issuedBy', 'receivedBy', 'requestedBy', 'approvedBy', 'actorId', 'cancellationId', 'diagnosticCancellationId','completedBy']);
 const dates = new Set(['createdAt', 'updatedAt', 'issuedAt', 'effectiveFrom', 'effectiveTo', 'pricedAt', 'confirmedAt', 'expiresAt', 'completedAt', 'decidedAt', 'occurredAt', 'processedAt', 'receivedAt', 'nextAttemptAt', 'leaseUntil', 'publishedAt']);
 const money = new Set(['price', 'amount', 'unitPrice', 'quantity', 'grossTotal', 'discountTotal', 'adjustmentTotal', 'netTotal', 'collectedAmount', 'refundedAmount', 'balanceDue', 'requestedAmount', 'calculatedAmount', 'value']);
 function encode(k: string, v: unknown): unknown {

@@ -2,6 +2,8 @@ export const billingTabs = [
   { id: 'overview', label: 'Tổng quan', permission: 'bil.report.read' },
   { id: 'charges', label: 'Thu ngân', permission: 'bil.charge.read' },
   { id: 'invoices', label: 'Hóa đơn', permission: 'bil.invoice.read' },
+  { id: 'refunds', label: 'Hoàn tiền', permission: 'bil.invoice.read' },
+  { id: 'approvals', label: 'Phê duyệt', permission: 'bil.invoice.read' },
   { id: 'transactions', label: 'Giao dịch', permission: 'bil.invoice.read' },
   { id: 'prices', label: 'Bảng giá', permission: 'bil.price.read' },
   { id: 'integration', label: 'Đối soát & đồng bộ', permission: 'bil.integration.manage' },

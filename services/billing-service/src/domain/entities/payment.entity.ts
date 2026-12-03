@@ -16,9 +16,11 @@ export interface PaymentIntent extends RecordBase {
     createdBy: string;
     note: string | null;
     reference: string | null;
+    manualCounter?: boolean;
 }
 export interface Payment extends RecordBase {
     paymentNo: string;
+    receiptNo?: string;
     invoiceId: string;
     intentId: string;
     amount: number;
@@ -32,6 +34,7 @@ export interface Payment extends RecordBase {
     confirmedAt: string;
     note: string | null;
     reference: string | null;
+    manualCounter?: boolean;
 }
 export class PaymentIntentEntity {
     static assertOpen(i: PaymentIntent, at: string) { check(i.status === 'CREATED' || i.status === 'PENDING', 'INTENT_NOT_OPEN'); check(at < i.expiresAt, 'INTENT_EXPIRED'); }

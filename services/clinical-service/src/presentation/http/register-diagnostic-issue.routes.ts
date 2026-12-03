@@ -24,6 +24,7 @@ export function registerDiagnosticIssueRoutes(
         .json({ data: r.summary, replayed: r.replayed });
     },
   );
+  router.post('/visits/:id/diagnostic-orders/:orderId/items/:itemId/cancel',requireJson,json({limit:'4kb',inflate:false,strict:true}),async(req,res)=>res.json({data:await useCases.cancel(bearer(req),req.params.id,req.params.orderId,req.params.itemId,req.body,req.query)}));
   router.get('/visits/:id/diagnostic-orders', async (req, res) => {
     const r = await useCases.list(bearer(req), req.params.id, req.query);
     res.json({
