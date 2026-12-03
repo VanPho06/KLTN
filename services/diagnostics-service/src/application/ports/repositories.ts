@@ -27,7 +27,7 @@ export interface DiagnosticTaskRepository {
 }
 export interface DiagnosticResultRepository {
   saveDraft(actor:Actor,id:string,input:DraftResultInput):Promise<unknown>;
-  finalize(actor:Actor,id:string,expectedVersion:number):Promise<TaskView>;
+  finalize(actor:Actor,id:string,expectedVersion:number,expectedResultVersion?:number):Promise<TaskView>;
   release(actor:Actor,id:string,expectedVersion:number):Promise<TaskView>;
   amend(actor:Actor,id:string,expectedVersion:number,reason:string,content:ResultContent):Promise<unknown>;
   doctorRead(actor:Actor,visitId:string):Promise<unknown>;
@@ -39,5 +39,6 @@ export interface AiEvidenceRepository { read(actor:Actor,date:string):Promise<un
 export interface AttachmentRepository {
   upload(actor:Actor,taskId:string,bytes:Buffer,mime:string,fileName:string):Promise<unknown>;
   download(actor:Actor,id:string):Promise<{file:{mime:string;filename:string};stream:NodeJS.ReadableStream}>;
+  downloadForTask?(actor:Actor,taskId:string,id:string,versionId?:string):Promise<{file:{mime:string;filename:string};stream:NodeJS.ReadableStream}>;
 }
 // SHMS Clinical Workspace B patch: 1ef178b997e526948b453e57febb5fc961d5dd8b

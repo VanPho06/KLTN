@@ -2,7 +2,7 @@ import { useActionAccess } from '../lib/action-access';
 // [S2.7 ROOMS - NEW FILE]
 
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import {AuthorizedLink as Link} from '../components/WorkspaceTools';
 import {
     useMutation,
     useQuery,

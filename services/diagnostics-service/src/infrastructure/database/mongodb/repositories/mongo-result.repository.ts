@@ -30,24 +30,28 @@ export async function saveDraft(a: Actor, id: string, input: DraftResultInput) {
                 throw new AppError('ATTACHMENT_NOT_READY', 'Tệp chưa sẵn sàng', 409);
         }
         let result = await col('diagnostic_results').findOne({ ...scope(a), taskId: t._id }, { session: s });
+        if (b.expectedResultVersion!==undefined && (result?.version??null)!==b.expectedResultVersion) throw new AppError('VERSION_CONFLICT','Bản nháp đã thay đổi. Tải lại và đối chiếu trước khi lưu.',409);
         if (!result) {
             result = { _id: new ObjectId(), ...scope(a), taskId: t._id, orderId: t.orderId, orderItemId: t.orderItemId, visitId: t.visitId, patientId: t.patientId, status: 'DRAFT', contentDraft: content, attachmentIds: ids, criticalFlag, latestVersionId: null, releasedAt: null, releasedBy: null, doctorAcknowledgedAt: null, doctorAcknowledgedBy: null, version: 0, createdAt: now(), updatedAt: now() };
             await col('diagnostic_results').insertOne(result, { session: s });
         }
         else {
             resultEntity(result as unknown as DiagnosticResultDocument).assertEditable();
-            await col('diagnostic_results').updateOne({ _id: result._id, version: result.version }, { $set: { contentDraft: content, attachmentIds: ids, criticalFlag, updatedAt: now() }, $inc: { version: 1 } }, { session: s });
+            const updated=await col('diagnostic_results').updateOne({ _id: result._id, version: result.version, status:'DRAFT' }, { $set: { contentDraft: content, attachmentIds: ids, criticalFlag, updatedAt: now() }, $inc: { version: 1 } }, { session: s });
+            if(updated.modifiedCount!==1)throw new AppError('VERSION_CONFLICT','Bản nháp đã thay đổi',409);
+            result={...result,version:result.version+1};
         }
         await audit(s, a, 'DIAGNOSTIC_RESULT_DRAFT_SAVED', id);
-        return { resultId: hex(result._id) };
+        return { resultId: hex(result._id), resultVersion:result.version, content, criticalFlag, attachmentIds:ids.map(hex) };
     });
 }
-export async function finalize(a: Actor, id: string, version: number) {
+export async function finalize(a: Actor, id: string, version: number, expectedResultVersion?:number) {
     return transaction(async (s) => {
         const t = await getStoredTask(s, a, id); if (t.status !== 'IN_PROGRESS' || t.version !== version)
             throw new AppError('VERSION_CONFLICT', 'Tác vụ không còn IN_PROGRESS'); if (!t.assignedTo?.equals(N(a.staffId)))
             throw new AppError('FORBIDDEN', 'Không phải người thực hiện', 403); const r = requireRow(await col('diagnostic_results').findOne({ ...scope(a), taskId: t._id }, { session: s }), 'RESULT_NOT_FOUND'); if (r.status !== 'DRAFT' || !r.contentDraft)
             throw new AppError('RESULT_NOT_READY', 'Cần lưu nháp kết quả trước');
+        if(expectedResultVersion!==undefined&&r.version!==expectedResultVersion)throw new AppError('VERSION_CONFLICT','Bản nháp đã thay đổi trước khi hoàn thiện',409);
         const v = {
             _id: new ObjectId(),
             ...scope(a),

@@ -6,8 +6,10 @@ import {useActionAccess} from '../../lib/action-access';
 import {attachmentFilename,attachmentHttpError,validateAttachment,type AttachmentMime} from '../../features/diagnostic-attachment-policy';
 
 type Preview={url:string;mime:AttachmentMime;name:string};
+type Purpose='write'|'release'|'amend';
 const PERMISSION='dia.result.doctor-read';
-function Viewer({assetId,label,close}:{assetId:string;label:string;close:()=>void}){
+const permissionFor=(purpose?:Purpose)=>purpose==='write'?'dia.result.write':purpose==='release'?'dia.result.release':purpose==='amend'?'dia.result.amend':PERMISSION;
+function Viewer({assetId,label,close,taskId,purpose,versionId}:{assetId:string;label:string;close:()=>void;taskId?:string;purpose?:Purpose;versionId?:string}){
  const [preview,setPreview]=useState<Preview|null>(null);
  const [error,setError]=useState('');
  const [attempt,setAttempt]=useState(0);
@@ -26,7 +28,8 @@ function Viewer({assetId,label,close}:{assetId:string;label:string;close:()=>voi
   void (async()=>{
    try{
     if(!/^[a-f0-9]{24}$/i.test(assetId))throw Error('ID tệp kết quả không hợp lệ.');
-    const response=await authenticatedGateway.get<Blob>('/diagnostics/attachments/'+encodeURIComponent(assetId),{responseType:'blob',signal:controller.signal});
+    const urlPath=taskId&&purpose?'/diagnostics/tasks/'+encodeURIComponent(taskId)+'/attachments/'+encodeURIComponent(assetId):'/diagnostics/attachments/'+encodeURIComponent(assetId);
+    const response=await authenticatedGateway.get<Blob>(urlPath,{responseType:'blob',signal:controller.signal,...(taskId&&purpose?{params:{purpose,...(versionId?{versionId}:{})}}:{})});
     const file=await validateAttachment(response.data);
     if(disposed)return;
     const name=attachmentFilename(assetId,file.mime);
@@ -39,10 +42,10 @@ function Viewer({assetId,label,close}:{assetId:string;label:string;close:()=>voi
    }
   })();
   return ()=>{disposed=true;controller.abort();if(url)URL.revokeObjectURL(url);};
- },[assetId,attempt]);
+ },[assetId,attempt,taskId,purpose,versionId]);
  return createPortal(<div className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-900/60 p-3" onClick={e=>{if(e.target===e.currentTarget)close();}}>
   <section role="dialog" aria-modal="true" aria-label={'Xem '+label} className="bg-white rounded-xl shadow-xl w-full max-w-6xl max-h-[94vh] flex flex-col overflow-hidden">
-   <header className="flex flex-wrap items-center gap-2 justify-between p-4 border-b"><div><h2 className="font-bold text-lg">{label}</h2><p className="text-xs text-slate-500">Kết quả đã công bố · S4</p></div><button ref={closeRef} type="button" className="btn-soft" onClick={close}>Đóng</button></header>
+   <header className="flex flex-wrap items-center gap-2 justify-between p-4 border-b"><div><h2 className="font-bold text-lg">{label}</h2><p className="text-xs text-slate-500">{taskId?'Tệp tác vụ CLS · S4':'Kết quả đã công bố · S4'}</p></div><button ref={closeRef} type="button" className="btn-soft" onClick={close}>Đóng</button></header>
    {error?<div className="p-5 space-y-3"><p role="alert" className="text-rose-700">{error}</p><button type="button" className="btn-soft" onClick={()=>setAttempt(v=>v+1)}>Thử tải lại tệp</button></div>:!preview?<p role="status" className="p-5">Đang tải tệp kết quả…</p>:<>
     <div className="flex flex-wrap gap-2 p-3 border-b"><a className="btn-primary" href={preview.url} download={preview.name}>Tải xuống</a><a className="btn-soft" href={preview.url} target="_blank" rel="noopener noreferrer">Mở trong tab mới</a><span className="self-center text-xs text-slate-500 break-all">{preview.name}</span></div>
     <div className="overflow-auto bg-slate-100 p-2" style={{height:'min(70vh, 820px)'}}>{preview.mime==='application/pdf'?<iframe className="w-full h-full bg-white" title={label} src={preview.url} referrerPolicy="no-referrer"/>:<img className="mx-auto max-w-full h-auto" src={preview.url} alt={label}/>}</div>
@@ -51,8 +54,8 @@ function Viewer({assetId,label,close}:{assetId:string;label:string;close:()=>voi
   </section>
  </div>,document.body);
 }
-export function DiagnosticAttachmentPreview({assetId,label,disabled=false}:{assetId:string;label:string;disabled?:boolean}){
- const access=useActionAccess();const allowed=access.can(PERMISSION);const [open,setOpen]=useState(false);
+export function DiagnosticAttachmentPreview({assetId,label,disabled=false,taskId,purpose,versionId}:{assetId:string;label:string;disabled?:boolean;taskId?:string;purpose?:Purpose;versionId?:string}){
+ const access=useActionAccess();const permission=permissionFor(purpose);const allowed=access.can(permission)&&(Boolean(taskId)===Boolean(purpose));const [open,setOpen]=useState(false);
  useEffect(()=>{if(!allowed)setOpen(false);},[allowed]);
- return <><button type="button" className="btn-soft" data-testid={'preview-'+assetId} disabled={disabled||!allowed} onClick={access.protect(PERMISSION,()=>setOpen(true))}>Xem {label.toLowerCase()}</button>{open&&allowed&&<Viewer key={assetId} assetId={assetId} label={label} close={()=>setOpen(false)}/>}</>;
+ return <><button type="button" className="btn-soft" data-testid={'preview-'+assetId} disabled={disabled||!allowed} onClick={access.protect(permission,()=>setOpen(true))}>Xem {label.toLowerCase()}</button>{open&&allowed&&<Viewer key={`${assetId}:${taskId??""}:${versionId??""}`} assetId={assetId} label={label} taskId={taskId} purpose={purpose} versionId={versionId} close={()=>setOpen(false)}/>}</>;
 }

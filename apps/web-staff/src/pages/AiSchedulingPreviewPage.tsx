@@ -425,10 +425,10 @@ export function AiSchedulingPreviewPage() {
   }
 
   return (
-    <div className="p-5 md:p-7 space-y-5">
+    <div className="space-y-5">
       <div>
         <h1 className="text-2xl font-extrabold text-slate-800">
-          AI lập lịch khám
+          AI lập lịch khám – mô phỏng
         </h1>
         <p className="text-sm text-slate-500 mt-1">
           So sánh FCFS và CP-SAT trên dữ liệu mô phỏng

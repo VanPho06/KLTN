@@ -104,7 +104,7 @@ export function LoginPage(){
             <p className="mt-3 text-[13px] leading-6 text-[#738793] sm:text-sm">Đăng nhập tài khoản nhân viên để tiếp tục công việc.</p>
           </div>
 
-          <form noValidate onSubmit={submit} className="space-y-5">
+          <form noValidate onSubmit={submit} aria-busy={busy} className="space-y-5">
             <fieldset disabled={busy}>
               <legend className="mb-3 text-[12px] font-bold text-[#28495a]">Đăng nhập bằng</legend>
               <div className="grid grid-cols-2 rounded-xl bg-[#EFF5F5] p-1">
@@ -120,7 +120,7 @@ export function LoginPage(){
               <div className="relative">
                 <span className="pointer-events-none absolute inset-y-0 left-4 flex items-center text-[#9aabb4]">{kind==='EMAIL'?<Mail size={18}/>:<Phone size={18}/>}</span>
                 <input id="staff-identifier" type={kind==='EMAIL'?'email':'tel'} inputMode={kind==='EMAIL'?'email':'tel'}
-                  autoComplete="username" required value={identifier} onChange={e=>{setIdentifier(e.target.value);setError(null);}}
+                  autoComplete="username" aria-describedby={error?"staff-login-error":undefined} required value={identifier} onChange={e=>{setIdentifier(e.target.value);setError(null);}}
                   placeholder={kind==='EMAIL'?'name@hospital.vn':'0901234567'} maxLength={254} disabled={busy}
                   className="h-[54px] w-full rounded-xl border border-[#DFEAEB] bg-[#FCFDFD] pl-12 pr-4 text-[13px] text-[#17384c] outline-none transition-colors placeholder:text-[#a8bac1] hover:border-[#9ecbca] focus:border-[#0c9692] focus:bg-white focus:ring-[3px] focus:ring-[#e0f5f2] disabled:opacity-60"/>
               </div>
@@ -140,7 +140,7 @@ export function LoginPage(){
               </div>
             </div>
 
-            {error&&<div role="alert" aria-live="polite" className="flex items-start gap-2.5 rounded-xl border border-[#f6d5d5] bg-[#fff5f4] px-4 py-3 text-[12px] leading-5 text-[#a9444f]">
+            {error&&<div id="staff-login-error" role="alert" className="flex items-start gap-2.5 rounded-xl border border-[#f6d5d5] bg-[#fff5f4] px-4 py-3 text-[12px] leading-5 text-[#a9444f]">
               <AlertCircle size={17} className="mt-0.5 shrink-0"/><span>{error}</span>
             </div>}
             <button type="submit" disabled={busy} className="group mt-2 flex h-[55px] w-full items-center justify-center gap-3 rounded-xl bg-[#087F80] text-[13px] font-bold text-white shadow-[0_12px_25px_-12px_rgba(5,132,127,.7)] transition hover:bg-[#076d6e] hover:shadow-[0_15px_30px_-12px_rgba(5,132,127,.8)] disabled:cursor-wait disabled:opacity-70">

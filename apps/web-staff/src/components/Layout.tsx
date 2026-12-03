@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   NavLink,
   Outlet,
@@ -203,464 +203,92 @@ export function RequireModule({ path }: { path: string }) {
 // STAFF LAYOUT
 // ============================================================
 
-export function StaffLayout() {
-  const {
-    notify,
-  } = useStore();
+export const menuGroups: { label: string; ids: ModuleKey[] }[] = [
+  {label:'Không gian làm việc', ids:['dashboard']},
+  {label:'Tiếp đón & điều phối', ids:['appointments','schedules','reception','queue']},
+  {label:'Chuyên môn', ids:['nursing','examinations','laboratory','consultations','journeys']},
+  {label:'Tài chính & nhà thuốc', ids:['payments','pharmacy','reports']},
+  {label:'Quản trị', ids:['accounts','settings']},
+];
 
-  const [open, setOpen] = useState(false);
-  const [profile, setProfile] = useState(false);
-
-  const nav = useNavigate();
-  const location = useLocation();
-
-  const { signOut } = useAuth();
-  const access = useStaffAccess();
-
-
-  // ==========================================================
-  // [S2-SCHEDULING: ADDED]
-  // Kiểm tra người dùng có đang ở module Scheduling không
-  // ==========================================================
-
-  const isSchedulingRoute =
-    location.pathname === '/scheduling' ||
-    location.pathname.startsWith('/scheduling/');
-
-
-  // ==========================================================
-  // [S2-SCHEDULING: ADDED]
-  // Trạng thái mở/đóng dropdown "Lịch"
-  // ==========================================================
-
-  const [schedulingExpanded, setSchedulingExpanded] = useState(
-    isSchedulingRoute
-  );
-
-
-  // ==========================================================
-  // [S2-SCHEDULING: ADDED]
-  // Tự động mở dropdown khi truy cập trang Scheduling
-  // bằng URL trực tiếp hoặc sau khi F5.
-  // ==========================================================
-
-  useEffect(() => {
-    if (isSchedulingRoute) {
-      setSchedulingExpanded(true);
-    }
-  }, [isSchedulingRoute]);
-
-
-  // ==========================================================
-  // [S2-SCHEDULING: MODIFIED]
-  // Tạm sử dụng module "settings" cho Scheduling vì các route
-  // ở bước 9 đang dùng RequireModule("settings").
-  //
-  // Sau này sẽ thay bằng phân quyền IAM thực tế.
-  // ==========================================================
-
-  const allowedScheduling = schedulingMenuItems.filter(item => access.canOpen(item.path));
-  const settingsEntry = settingsPaths.find(path => access.canOpen(path));
-  const available = menuItems.flatMap(item => {
-    if (item.id === 'schedules') return allowedScheduling.length ? [item] : [];
-    if (item.id === 'settings') return settingsEntry ? [{...item, path: settingsEntry}] : [];
-    return access.canOpen(item.path) ? [item] : [];
+export function visibleMenuItems(canOpen: (path:string)=>boolean) {
+  const allowedScheduling = schedulingMenuItems.filter(item=>canOpen(item.path));
+  const settingsEntry = settingsPaths.find(path=>canOpen(path));
+  return menuItems.flatMap(item=>{
+    if(item.id==='schedules') return allowedScheduling.length?[{...item,path:allowedScheduling[0]!.path}]:[];
+    if(item.id==='settings') return settingsEntry?[{...item,path:settingsEntry}]:[];
+    return canOpen(item.path)?[item]:[];
   });
-  // Do not expose navigation until the server has supplied the initial rights.
-  if (access.loading) return <div role="status" className="p-8">Đang tải quyền IAM...</div>;
+}
 
-  return (
-    <div className="min-h-screen bg-canvas flex text-ink">
-
-      {/* MOBILE OVERLAY */}
-
-      {open && (
-        <button
-          aria-label="Đóng menu"
-          className="fixed inset-0 bg-black/40 z-30 lg:hidden"
-          onClick={() => setOpen(false)}
-        />
-      )}
-
-
-      {/* ======================================================
-          SIDEBAR
-      ====================================================== */}
-
-      <aside
-        className={cn(
-          'w-[239px] shrink-0 bg-white border-r border-[#e4eaf4] fixed lg:sticky left-0 top-0 h-screen z-40 flex flex-col transition-transform lg:translate-x-0',
-          open ? 'translate-x-0' : '-translate-x-full'
-        )}
-      >
-
-        {/* LOGO */}
-
-        <div className="h-[75px] flex items-center px-6 gap-3 border-b border-slate-100">
-
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#36c4b3] to-primary-600 text-white grid place-items-center shadow-sm">
-            <Hospital size={23} strokeWidth={2.7} />
-          </div>
-
-          <div>
-            <div className="text-[23px] font-extrabold tracking-tight text-[#215083] leading-7">
-              SHMS
-            </div>
-
-            <div className="text-[10px] text-slate-500">
-              Hệ thống khám ngoại trú
-            </div>
-          </div>
-
-          <button
-            className="ml-auto lg:hidden"
-            onClick={() => setOpen(false)}
-          >
-            <X size={19} />
-          </button>
-
+export function StaffLayout() {
+  const {notify}=useStore();
+  const [open,setOpen]=useState(false);
+  const [profile,setProfile]=useState(false);
+  const nav=useNavigate(), location=useLocation();
+  const {signOut}=useAuth();
+  const access=useStaffAccess();
+  const drawer=useRef<HTMLDialogElement>(null);
+  const profileBox=useRef<HTMLDivElement>(null);
+  const profileButton=useRef<HTMLButtonElement>(null);
+  const isSchedulingRoute=location.pathname==='/scheduling'||location.pathname.startsWith('/scheduling/');
+  const [schedulingExpanded,setSchedulingExpanded]=useState(isSchedulingRoute);
+  const available=visibleMenuItems(access.canOpen);
+  const allowedScheduling=schedulingMenuItems.filter(item=>access.canOpen(item.path));
+  const current=allowedScheduling.find(item=>location.pathname===item.path)?.label??
+    available.find(item=>location.pathname===item.path||location.pathname.startsWith(item.path+'/'))?.label??
+    (location.pathname.startsWith('/settings')?'Cấu hình':'Không gian làm việc');
+  useEffect(()=>{if(isSchedulingRoute)setSchedulingExpanded(true)},[isSchedulingRoute]);
+  useEffect(()=>{setOpen(false);setProfile(false)},[location.pathname]);
+  useEffect(()=>{
+    const mq=window.matchMedia('(min-width:1024px)');
+    const change=()=>{if(mq.matches)setOpen(false)};
+    mq.addEventListener('change',change);return()=>mq.removeEventListener('change',change);
+  },[]);
+  useEffect(()=>{
+    const d=drawer.current;if(!d)return;
+    if(open&&!d.open)d.showModal();else if(!open&&d.open)d.close();
+    return()=>{if(d.open)d.close()};
+  },[open,access.loading]);
+  useEffect(()=>{
+    if(!profile)return;
+    const onKey=(e:KeyboardEvent)=>{if(e.key==='Escape'){setProfile(false);profileButton.current?.focus()}};
+    const onOutside=(e:PointerEvent)=>{if(e.target instanceof Node&&!profileBox.current?.contains(e.target))setProfile(false)};
+    document.addEventListener('keydown',onKey);document.addEventListener('pointerdown',onOutside);
+    return()=>{document.removeEventListener('keydown',onKey);document.removeEventListener('pointerdown',onOutside)};
+  },[profile]);
+  const brand=<div className="flex gap-3 items-center min-w-0"><div className="w-10 h-10 shrink-0 rounded-xl bg-primary-600 text-white grid place-items-center"><Hospital size={23} aria-hidden="true"/></div><div className="min-w-0"><div className="font-bold text-xl tracking-tight text-ink">SHMS</div><div className="text-xs text-slate-600">Quản lý khám ngoại trú</div></div></div>;
+  const navigation=(mobile:boolean)=><nav className="flex-1 min-h-0 overflow-y-auto px-3 py-3 space-y-5" aria-label={mobile?'Điều hướng di động':'Điều hướng nhân viên'}>
+    {menuGroups.map(group=>{const rows=available.filter(item=>group.ids.includes(item.id));if(!rows.length)return null;return <div key={group.label}>
+      <h2 className="px-3 mb-1.5 text-[11px] tracking-wide uppercase font-semibold text-slate-600">{group.label}</h2>
+      <div className="space-y-1">{rows.map(item=>{const Icon=item.icon;return item.id==='schedules'?<div key={item.id}>
+        <button type="button" className="shms-nav-link w-full text-left" data-active={isSchedulingRoute} aria-expanded={schedulingExpanded} aria-controls={mobile?'mobile-schedule-nav':'desktop-schedule-nav'} onClick={()=>setSchedulingExpanded(v=>!v)}><Icon size={18} aria-hidden="true"/><span className="flex-1">Lịch làm việc</span><ChevronDown size={16} aria-hidden="true" className={schedulingExpanded?'rotate-180':''}/></button>
+        <div id={mobile?'mobile-schedule-nav':'desktop-schedule-nav'} hidden={!schedulingExpanded} className="ml-4 pl-2 border-l border-slate-200 space-y-1">{allowedScheduling.map(sub=><NavLink key={sub.path} to={sub.path} className="shms-nav-link" onClick={()=>setOpen(false)}><sub.icon size={16} aria-hidden="true"/><span>{sub.label}</span></NavLink>)}</div>
+      </div>:<NavLink key={item.id} to={item.path} className="shms-nav-link" onClick={()=>setOpen(false)}><Icon size={18} aria-hidden="true"/><span>{item.label}</span></NavLink>})}</div>
+    </div>})}
+    {!available.length&&<p className="px-3 text-sm text-slate-600">Chưa có chức năng được cấp quyền.</p>}
+  </nav>;
+  if(access.loading)return <div className="grid min-h-screen place-items-center" role="status">Đang tải quyền truy cập...</div>;
+  return <div className="shms-workspace min-h-screen bg-canvas flex text-ink">
+    <a className="shms-skip" href="#shms-main">Chuyển đến nội dung chính</a>
+    <aside className="hidden lg:flex sticky top-0 h-screen h-[100dvh] w-[248px] shrink-0 flex-col bg-white border-r border-slate-200 no-print">
+      <div className="px-5 py-4 border-b border-slate-200">{brand}</div>{navigation(false)}
+      <div className="border-t border-slate-200 px-5 py-3 text-xs text-slate-600">SHMS · Môi trường khóa luận</div>
+    </aside>
+    <dialog ref={drawer} className="shms-dialog fixed m-0 inset-y-0 left-0 right-auto w-[min(86vw,320px)] h-[100dvh] max-h-none rounded-none no-print" aria-label="Menu nhân viên" onCancel={e=>{e.preventDefault();setOpen(false)}} onClick={e=>{if(e.target===e.currentTarget)setOpen(false)}}>
+      <div className="flex flex-col h-full"><div className="flex items-center justify-between gap-2 p-4 border-b border-slate-200">{brand}<button type="button" className="btn-ghost" aria-label="Đóng menu" onClick={()=>setOpen(false)}><X size={20}/></button></div>{navigation(true)}</div>
+    </dialog>
+    <div className="flex-1 min-w-0 flex flex-col">
+      <header className="sticky top-0 z-20 bg-white border-b border-slate-200 px-3 sm:px-6 py-3 flex justify-between items-center gap-3 no-print">
+        <div className="flex items-center gap-3 min-w-0"><button type="button" className="btn-ghost lg:hidden" aria-label="Mở menu" aria-expanded={open} onClick={()=>setOpen(true)}><Menu size={20}/></button><div className="min-w-0"><div className="text-xs text-slate-600 hidden sm:block">Không gian làm việc nhân viên</div><div className="font-semibold text-sm sm:text-base break-words">{current}</div></div></div>
+        <div ref={profileBox} className="relative flex items-center gap-3 shrink-0"><span className="hidden md:inline text-xs text-slate-600">Môi trường demo</span><button ref={profileButton} type="button" className="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-slate-100" aria-label="Tài khoản nhân viên" aria-expanded={profile} aria-controls="staff-profile-panel" onClick={()=>setProfile(v=>!v)}><span className="grid place-items-center w-9 h-9 bg-primary-50 text-primary-700 rounded-full"><Users size={18} aria-hidden="true"/></span><span className="hidden sm:block text-left"><span className="block text-sm font-semibold">Nhân viên</span><span className="block text-xs text-slate-600">{access.ready?'Đã xác minh quyền':'Chưa xác minh quyền'}</span></span><ChevronDown size={15} aria-hidden="true"/></button>
+        {profile&&<div id="staff-profile-panel" className="absolute right-0 top-full mt-2 panel w-[min(260px,85vw)] p-4 z-30"><p className="text-sm text-slate-600 mb-3">Quyền được quản lý theo cơ sở.</p><button type="button" className="btn-ghost w-full" onClick={async()=>{try{await signOut();setProfile(false);nav('/login',{replace:true})}catch{notify('Không thể đăng xuất. Vui lòng thử lại.')}}}><LogOut size={16}/> Đăng xuất</button></div>}
         </div>
-
-
-        {/* ==================================================
-            NAVIGATION MENU
-        ================================================== */}
-
-        <nav
-          className="flex-1 overflow-y-auto py-5 px-2 space-y-1"
-          aria-label="Điều hướng nhân viên"
-        >
-
-          {available.map((item) => {
-
-            // ==================================================
-            // [S2-SCHEDULING: ADDED]
-            // Render dropdown riêng cho menu "Lịch"
-            // ==================================================
-
-            if (item.id === 'schedules') {
-              const ParentIcon = item.icon;
-
-              return (
-                <div key={item.id}>
-
-                  {/* MENU CHA */}
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setSchedulingExpanded((prev) => !prev)
-                    }
-                    aria-expanded={schedulingExpanded}
-                    aria-controls="scheduling-submenu"
-                    className={cn(
-                      'w-full flex items-center gap-3 rounded-lg px-4 py-3 text-[13px] font-medium transition-colors border-l-[3px] text-left',
-
-                      isSchedulingRoute
-                        ? 'bg-[#e9f3ff] text-primary-700 border-primary-600'
-                        : 'text-[#547099] border-transparent hover:bg-slate-50'
-                    )}
-                  >
-
-                    <ParentIcon size={18} />
-
-                    <span className="flex-1">
-                      {item.label}
-                    </span>
-
-                    <ChevronDown
-                      size={15}
-                      className={cn(
-                        'transition-transform duration-200',
-                        schedulingExpanded && 'rotate-180'
-                      )}
-                    />
-
-                  </button>
-
-
-                  {/* MENU CON */}
-
-                  {schedulingExpanded && (
-
-                    <div
-                      id="scheduling-submenu"
-                      className="ml-5 mt-1 pl-3 border-l border-slate-200 space-y-1"
-                    >
-
-                      {allowedScheduling.map((subItem) => {
-
-                        const SubIcon = subItem.icon;
-
-                        return (
-                          <NavLink
-                            key={subItem.path}
-                            to={subItem.path}
-                            onClick={() => setOpen(false)}
-                            className={({ isActive }) =>
-                              cn(
-                                'flex items-center gap-2 rounded-lg px-3 py-2.5 text-[12px] font-medium transition-colors',
-
-                                isActive
-                                  ? 'bg-[#e9f3ff] text-primary-700 font-semibold'
-                                  : 'text-[#547099] hover:bg-slate-50 hover:text-primary-700'
-                              )
-                            }
-                          >
-
-                            <SubIcon size={15} />
-
-                            <span>
-                              {subItem.label}
-                            </span>
-
-                          </NavLink>
-                        );
-                      })}
-
-                    </div>
-                  )}
-
-                </div>
-              );
-            }
-
-
-            // ==================================================
-            // Các menu thông thường giữ nguyên
-            // ==================================================
-
-            const ItemIcon = item.icon;
-
-            return (
-              <NavLink
-                key={item.id}
-                to={item.path}
-                onClick={() => setOpen(false)}
-                className={({ isActive }) =>
-                  cn(
-                    'flex items-center gap-3 rounded-lg px-4 py-3 text-[13px] font-medium transition-colors border-l-[3px]',
-
-                    isActive
-                      ? 'bg-[#e9f3ff] text-primary-700 border-primary-600'
-                      : 'text-[#547099] border-transparent hover:bg-slate-50'
-                  )
-                }
-              >
-
-                <ItemIcon size={18} />
-
-                {item.label}
-
-              </NavLink>
-            );
-          })}
-
-        </nav>
-
-
-        {/* SIDEBAR FOOTER */}
-
-        <div className="border-t border-slate-100 py-4 px-4 text-center">
-
-          <Hospital
-            size={32}
-            className="mx-auto mb-2 text-primary-300"
-          />
-
-          <div className="text-[10px] font-bold text-slate-600">
-            BỆNH VIỆN ĐA KHOA THÀNH PHỐ
-          </div>
-
-          <div className="text-[10px] text-slate-400 mt-1">
-            SHMS · Staff Prototype v1.0
-          </div>
-
-        </div>
-
-      </aside>
-
-
-      {/* ======================================================
-          MAIN CONTENT
-      ====================================================== */}
-
-      <div className="flex-1 min-w-0 flex flex-col">
-
-        {/* HEADER */}
-
-        <header className="h-[75px] shrink-0 border-b border-[#e4eaf4] bg-white flex items-center justify-between gap-4 px-4 sm:px-7 sticky top-0 z-20 no-print">
-
-          <div className="flex gap-3 items-center min-w-0">
-
-            <button
-              className="lg:hidden p-2 rounded-md hover:bg-slate-100"
-              onClick={() => setOpen(true)}
-              aria-label="Mở menu"
-            >
-              <Menu size={22} />
-            </button>
-
-            <div className="hidden sm:flex bg-[#f5f8fc] border border-[#e6edf5] items-center rounded-lg gap-2 px-4 w-[min(36vw,500px)] h-10">
-
-              <Search
-                size={16}
-                className="text-slate-400"
-              />
-
-              <input
-                placeholder="Tìm kiếm bệnh nhân, mã hồ sơ..."
-                aria-label="Tìm kiếm toàn cục"
-                className="w-full bg-transparent outline-none text-[12px] placeholder:text-slate-400"
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    nav('/appointments');
-
-                    notify(
-                      'Sử dụng thanh tìm kiếm tại trang nghiệp vụ.'
-                    );
-                  }
-                }}
-              />
-
-            </div>
-
-          </div>
-
-
-          {/* HEADER RIGHT */}
-
-          <div className="flex items-center gap-3 relative">
-
-            <span className="hidden md:inline-flex px-2 py-1 rounded-md bg-amber-50 text-amber-700 border border-amber-100 text-[10px] font-semibold">
-              CHẾ ĐỘ DEMO
-            </span>
-
-            <button
-              aria-label="Thông báo"
-              title="Thông báo demo"
-              onClick={() =>
-                notify(
-                  'Không có thông báo mới trong dữ liệu demo.'
-                )
-              }
-              className="relative p-2 text-slate-500 hover:bg-slate-100 rounded"
-            >
-
-              <Bell size={19} />
-
-              <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-rose-500" />
-
-            </button>
-
-            <span className="h-7 w-px bg-slate-200" />
-
-
-            {/* PROFILE BUTTON */}
-
-            <button
-              className="flex items-center gap-2 text-left"
-              aria-label="Tài khoản nhân viên"
-              onClick={() => setProfile((v) => !v)}
-            >
-
-              <div className="w-9 h-9 grid place-items-center rounded-full bg-gradient-to-br from-sky-200 to-blue-100 text-blue-700 font-extrabold">
-                NV
-              </div>
-
-              <div className="hidden sm:block">
-
-                <div className="text-[12px] font-bold">
-                  Tài khoản nhân viên
-                </div>
-
-                <div className="text-[11px] text-slate-500">
-                  {access.ready ? 'Quyền từ IAM' : 'Chưa xác minh quyền'}
-                </div>
-
-              </div>
-
-              <ChevronDown
-                size={14}
-                className="text-slate-500"
-              />
-
-            </button>
-
-
-            {/* PROFILE DROPDOWN */}
-
-            {profile && (
-
-              <div className="absolute right-0 top-14 bg-white panel w-64 p-4 shadow-xl z-30">
-
-                <p className="text-xs text-slate-500 mb-3">Quyền được quản lý bởi IAM của cơ sở.</p>
-
-                {/* LOGOUT */}
-
-                <button
-                  className="btn-ghost mt-2 w-full"
-                  onClick={async () => {
-
-                    try {
-
-                      await signOut();
-
-                      setProfile(false);
-
-                      nav('/login', {
-                        replace: true,
-                      });
-
-                    } catch {
-
-                      notify(
-                        'Không thể đăng xuất. Vui lòng thử lại.'
-                      );
-
-                    }
-
-                  }}
-                >
-
-                  <LogOut size={15} />
-
-                  Đăng xuất
-
-                </button>
-
-              </div>
-
-            )}
-
-          </div>
-
-        </header>
-
-
-        {/* PAGE CONTENT */}
-
-        <main className="flex-1 w-full max-w-[1710px] mx-auto p-4 md:p-6 lg:p-7">
-          <Outlet />
-        </main>
-
-
-        {/* FOOTER */}
-
-        <footer className="px-7 py-4 text-[11px] text-slate-400 border-t border-slate-200 flex flex-wrap gap-2 justify-between">
-
-          <span>
-            © SHMS · Hệ thống quản lý khám ngoại trú (không BHYT)
-          </span>
-
-          <span>
-            Giao diện nguyên mẫu · Dữ liệu giả lập · Không dùng cho vận hành y tế thực tế
-          </span>
-
-        </footer>
-
-      </div>
-
+      </header>
+      <main id="shms-main" tabIndex={-1} className="flex-1 w-full max-w-[1710px] mx-auto p-3 sm:p-5 lg:p-6">
+        <Outlet/>
+      </main>
+      <footer className="px-4 sm:px-6 py-3 text-xs text-slate-600 border-t border-slate-200 flex flex-wrap gap-2 justify-between no-print"><span>© SHMS · Hệ thống quản lý khám ngoại trú</span><span>Khóa luận · Không dùng cho vận hành y tế thực tế</span></footer>
     </div>
-  );
+  </div>;
 }

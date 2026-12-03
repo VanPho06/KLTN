@@ -1,20 +1,13 @@
 import { Link } from 'react-router-dom';
-import { PageHead, Panel } from '../components/UI';
-import { menuItems } from '../components/Layout';
+import { ArrowRight } from 'lucide-react';
+import { PageHead, Panel, Empty } from '../components/UI';
+import { menuGroups, visibleMenuItems } from '../components/Layout';
 import { useStaffAccess } from '../lib/staff-access';
 
-/** Until real dashboard metrics are integrated, do not display mock clinical/financial figures. */
-export function DashboardPage() {
-  const access = useStaffAccess();
-  const quick = menuItems.filter(item => item.path !== '/dashboard' && item.id !== 'schedules' && access.canOpen(item.path));
-  return <>
-    <PageHead title="Tổng quan nhân viên" desc="Chọn chức năng được cấp quyền từ IAM." />
-    <Panel title="Thao tác nhanh">
-      {quick.length === 0 ? <p>Chưa có chức năng được cấp quyền ở phạm vi cơ sở.</p> :
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
-          {quick.map(item => <Link key={item.path} to={item.path} className="btn-soft flex items-center gap-2 p-4"><item.icon size={20} />{item.label}</Link>)}
-        </div>}
-      <p className="muted mt-4">Số liệu tổng quan thực tế sẽ được tích hợp ở giai đoạn báo cáo.</p>
-    </Panel>
-  </>;
+export function DashboardPage(){
+ const access=useStaffAccess();
+ const quick=visibleMenuItems(access.canOpen).filter(item=>item.id!=='dashboard');
+ return <><PageHead title="Tổng quan nhân viên" desc="Chọn công việc cần thực hiện trong phạm vi quyền của bạn."/>
+ {!access.ready?<Panel>{access.loading?<p role="status">Đang xác minh quyền truy cập...</p>:<div role="alert"><p>Không thể xác minh quyền. Vui lòng thử lại.</p><button type="button" className="btn-soft mt-3" onClick={()=>void access.reload()}>Tải lại quyền</button></div>}</Panel>:quick.length===0?<Panel><Empty label="Chưa có chức năng được cấp quyền ở cơ sở này."/></Panel>:<div className="space-y-4">{menuGroups.map(g=>{const rows=quick.filter(x=>g.ids.includes(x.id));return rows.length?<Panel key={g.label} title={g.label}><div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-3">{rows.map(item=><Link key={item.id} to={item.path} className="group flex items-center gap-3 p-4 min-h-[72px] rounded-xl border border-slate-200 hover:border-primary-600 hover:bg-primary-50"><span className="grid place-items-center w-10 h-10 rounded-lg bg-primary-50 text-primary-700 shrink-0"><item.icon size={20} aria-hidden="true"/></span><span className="font-semibold min-w-0 flex-1">{item.label}</span><ArrowRight size={17} className="text-primary-700 shrink-0" aria-hidden="true"/></Link>)}</div></Panel>:null})}</div>}
+ <p className="muted mt-4">Chưa hiển thị số liệu tổng quan nếu chưa có nguồn dữ liệu thực. Xem báo cáo và công việc tại phân hệ tương ứng.</p></>;
 }

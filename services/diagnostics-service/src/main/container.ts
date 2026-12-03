@@ -15,7 +15,7 @@ import * as results from '../infrastructure/database/mongodb/repositories/mongo-
 import {cancelDiagnosticTask} from '../infrastructure/database/mongodb/repositories/mongo-diagnostic-cancellation.repository.js';
 import {confirmPayment} from '../infrastructure/database/mongodb/repositories/mongo-billing.repository.js';
 import {aiResources} from '../infrastructure/database/mongodb/repositories/mongo-ai.repository.js';
-import {upload,download} from '../infrastructure/storage/gridfs-attachments.repository.js';
+import {upload,download,downloadForTask} from '../infrastructure/storage/gridfs-attachments.repository.js';
 import {db} from '../infrastructure/database/mongodb/connection.js';
 import type {Actor} from '../application/dto/actor.dto.js';
 export function createContainer(){
@@ -38,7 +38,7 @@ export function createContainer(){
   results:new DiagnosticResultUseCases(resultRepo,taskRepo),
   billing:new ConfirmBillingPaymentUseCase({confirmPayment}),
   evidence:new ReadDiagnosticEvidenceUseCase({read:aiResources}),
-  files:{upload,download},
+  files:{upload,download,downloadForTask},
   cancelDiagnosticTask,
   isReady:async()=>{await db().command({ping:1});return true;},
  };

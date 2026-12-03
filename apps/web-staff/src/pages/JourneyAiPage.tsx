@@ -1,3 +1,5 @@
+import {VisitLookup,WorkSteps,WorkHint} from '../components/WorkspaceTools';
+import {visitStatusLabel,sameWorkspaceVisit} from '../features/workspace-ux-policy';
 import { useActionAccess } from '../lib/action-access';
 /**
  * One-stop physician UI for SHMS multi-specialty AI Journey pilot.
@@ -12,7 +14,7 @@ import { listServiceCatalog, type ServiceCatalog } from '../features/service-cat
 
 const ID = /^[a-f\d]{24}$/i;
 const FIELD = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm';
-const P = 'rounded-xl border border-slate-200 bg-white p-5';
+const P = 'panel p-4 sm:p-5 space-y-3';
 function message(error: unknown): string {
   if (axios.isAxiosError(error)) {
     const data = error.response?.data as { error?: { code?: string; message?: string } } | undefined;
@@ -52,6 +54,7 @@ export function JourneyAiPage() {
   const [info, setInfo] = useState('');
   const requestKey = useRef<string | null>(null);
   const clean = visitId.trim().toLowerCase();
+  const sameLoadedVisit=sameWorkspaceVisit(snapshot?.request.visitId,clean);
   const extra = snapshot?.steps.filter(s => s.kind === 'ADDITIONAL') ?? [];
   const hasToday = snapshot?.serviceDate === localToday();
   const canApprove = !!snapshot && plan?.status !== 'APPROVED' &&
@@ -205,7 +208,7 @@ function handleLoadClick() {
 
   async function approve() {
     if (!actionAccess.canNow("cln.record.sign")) return;
-    if (!canApprove || !confirm) return;
+    if (!sameLoadedVisit || !canApprove || !confirm || busy) return;
     setError(''); setInfo(''); setBusy('approve');
     try {
       const steps: ApprovedStep[] = extra.map((step, index) => {
@@ -226,6 +229,7 @@ function handleLoadClick() {
     finally { setBusy(''); }
   }
   async function checkEvidence() {
+    if(!sameLoadedVisit||busy)return;
     setError(''); setInfo(''); setBusy('evidence');
     try {
       const [a, b] = await Promise.all([journeyAiApi.clinicalProof(clean), journeyAiApi.occupancy(clean)]);
@@ -235,6 +239,7 @@ function handleLoadClick() {
     finally { setBusy(''); }
   }
   async function solve() {
+    if(!sameLoadedVisit||busy)return;
     if (!actionAccess.canNow(["vis.visit.read","cln.record.read"])) return;
     setError(''); setInfo(''); setBusy('preview'); setPreview(null);
     try {
@@ -247,6 +252,7 @@ function handleLoadClick() {
     finally { setBusy(''); }
   }
   async function apply() {
+    if(!sameLoadedVisit||busy)return;
     if (!actionAccess.canNow(["vis.visit.read","apt.appointment.create"])) return;
     if (!proposal || proposal.status !== 'PROPOSED') return;
     if (!window.confirm('Xác nhận đặt TẤT CẢ lịch khám bổ sung vào S2? Nếu dữ liệu thay đổi hệ thống sẽ từ chối toàn bộ.')) return;
@@ -262,11 +268,12 @@ function handleLoadClick() {
     finally { setBusy(''); }
   }
   async function refreshExecution() {
+    if(!sameLoadedVisit||busy)return;
     setBusy('refresh'); setError('');
     try { setExecution(await journeyAiApi.execution(clean)); setProposal(await journeyAiApi.latest(clean)); }
     catch (e) { setError(message(e)); } finally { setBusy(''); }
   }
-  return <div className="mx-auto max-w-6xl space-y-5 p-4 md:p-7">
+  return <div className="mx-auto max-w-6xl space-y-5">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div><h1 className="text-2xl font-bold text-slate-800">AI tối ưu hành trình khám nhiều khoa</h1>
         <p className="mt-2 text-sm text-slate-500">CP-SAT đề xuất lịch khám. Bước Apply riêng dùng giao dịch đặt chỗ S2, không tự động cập nhật khi chỉ Preview.</p></div>
@@ -274,28 +281,30 @@ function handleLoadClick() {
     </div>
     {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
     {info && <div role="status" className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800">{info}</div>}
-    <section className={P}><h2 className="font-semibold text-slate-800">1. Tải Journey Request từ lượt khám</h2>
-      <p className="mb-3 mt-1 text-sm text-slate-500">Lễ tân đã check-in và đăng ký khám nhiều khoa ở trang Tiếp nhận. Nhập Visit ID vừa tạo.</p>
-      <div className="flex flex-wrap gap-2"><input aria-label="Visit ID" className={`${FIELD} min-w-[250px] flex-1 font-mono`} placeholder="Visit ID (24 ký tự)" value={visitId} onChange={e => setVisitId(e.target.value)} />
+    <WorkSteps steps={['Chọn lượt khám','Duyệt kế hoạch','Xác minh khám chính','Tối ưu / xem trước','Áp dụng']} current={!sameLoadedVisit?0:execution&&execution.status!=='NOT_APPLIED'?4:preview?3:clinicalProof?3:plan?.status==='APPROVED'?2:1}/>
+    <WorkHint>AI chỉ đề xuất thứ tự và thời gian dự kiến. Nhân viên có thẩm quyền kiểm tra ràng buộc và xác nhận áp dụng riêng; không tự tạo lượt khám khi xem trước.</WorkHint>
+    <section className={P}><h2 className="font-semibold text-slate-800">1. Chọn lượt khám cần tối ưu</h2>
+      <p className="mb-3 mt-1 text-sm text-slate-500">Lễ tân đã tiếp nhận và ghi nhu cầu khám nhiều khoa. Chọn bệnh nhân theo ngày hoặc dùng ID kỹ thuật, sau đó tải yêu cầu.</p>
+      <VisitLookup value={visitId} onPick={setVisitId} disabled={!!busy}/><div className="flex flex-wrap gap-2"><input aria-label="Visit ID" className={`${FIELD} min-w-0 flex-1 font-mono`} disabled={!!busy} placeholder="Visit ID (24 ký tự)" value={visitId} onChange={e => setVisitId(e.target.value)} />
         <button
           className="btn-primary rounded-lg px-5 py-2 disabled:opacity-50"
           disabled={!!busy}
           onClick={handleLoadClick}
         >
-          Tải Journey
+          Tải yêu cầu hành trình
         </button>
       </div>
-      {snapshot && <div className="mt-3 grid gap-2 text-sm sm:grid-cols-3">
+      {snapshot&&!sameLoadedVisit&&<WorkHint tone="warning">Lượt khám đã thay đổi. Tải yêu cầu mới trước khi thao tác để tránh xử lý nhầm bệnh nhân.</WorkHint>}{snapshot && sameLoadedVisit && <div className="mt-3 grid gap-2 text-sm sm:grid-cols-3">
         <div>Ngày khám: <strong>{snapshot.serviceDate}</strong></div>
-        <div>Visit: <strong>{snapshot.primaryVisit.status}</strong></div>
+        <div>Lượt khám: <strong>{visitStatusLabel(snapshot.primaryVisit.status)}</strong></div>
         <div> Chuyên khoa : <strong>{snapshot.steps.length}</strong></div>
       </div>}
-      {snapshot && !hasToday && <p className="mt-2 text-sm text-amber-700">Visit không thuộc hôm nay ({localToday()}). Chức năng AI thời gian thực sẽ không chạy cho ca cũ.</p>}
+      {snapshot && sameLoadedVisit && !hasToday && <p className="mt-2 text-sm text-amber-700">Visit không thuộc hôm nay ({localToday()}). Chức năng AI thời gian thực sẽ không chạy cho ca cũ.</p>}
     </section>
-    {snapshot && <section className={P}><h2 className="font-semibold text-slate-800">2. Bác sĩ phê duyệt kế hoạch khám bổ sung (S3)</h2>
+    {snapshot && sameLoadedVisit && <section className={P}><h2 className="font-semibold text-slate-800">2. Bác sĩ phê duyệt kế hoạch khám bổ sung (S3)</h2>
       <p className="mt-1 text-sm text-slate-500">Chỉ bác sĩ đang được phân công Visit và có quyền S3 mới được duyệt. Thao tác duyệt không tự kê đơn, tạo Visit hay xếp hàng.</p>
       <div className="my-3 flex flex-wrap gap-2">{snapshot.steps.map(s => <span key={s.specialtyId} className="rounded-lg bg-slate-100 px-3 py-1.5 text-sm">{s.kind === 'PRIMARY' ? 'Khám chính' : 'Bổ sung'}: {s.specialtyName}</span>)}</div>
-      {plan?.status === 'APPROVED' ? <div className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">Đã APPROVED · phiên bản {plan.plan?.clinicalVersion}. Không được phê duyệt lần hai để đổi ngầm kế hoạch.
+      {plan?.status === 'APPROVED' ? <div className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">Đã phê duyệt · phiên bản {plan.plan?.clinicalVersion}. Không được phê duyệt lần hai để đổi ngầm kế hoạch.
         <div className="mt-2">{plan.plan?.steps.map(s => <div key={s.stepId}>{s.serviceCode} — {s.durationMinutes} phút</div>)}</div></div>
         : <div className="space-y-3">
           {extra.map(s => <div key={s.specialtyId} className="rounded-lg border border-slate-100 p-3">
@@ -313,7 +322,7 @@ function handleLoadClick() {
           {snapshot.primaryVisit.status !== 'IN_EXAMINATION' && <p className="text-sm text-amber-700">Chỉ phê duyệt khi Visit đang IN_EXAMINATION. Nếu đã ký mà chưa có kế hoạch, phải tạo ca demo mới theo đúng quy trình.</p>}
         </div>}
     </section>}
-    {snapshot && <section className={P}><h2 className="font-semibold text-slate-800">3. Hoàn tất khám chính và xác minh bằng chứng</h2>
+    {snapshot && sameLoadedVisit && <section className={P}><h2 className="font-semibold text-slate-800">3. Hoàn tất khám chính và xác minh bằng chứng</h2>
       <p className="mt-2 text-sm text-slate-600">Tại trang Khám bệnh: hoàn thiện phiếu, chẩn đoán đúng ca demo và ký. S3 Clinical Outbox và S2 Clinical Inbox phải xử lý xong để Visit thành <code>CLINICALLY_COMPLETED</code>.</p>
       <button className="mt-3 rounded-lg border border-blue-300 px-4 py-2 text-sm text-blue-700 disabled:opacity-50" onClick={() => void checkEvidence()} disabled={!!busy}>Kiểm tra Clinical + Occupancy</button>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -321,7 +330,7 @@ function handleLoadClick() {
         <div className="rounded-lg bg-slate-50 p-3 text-sm">Resource Occupancy: <strong>{occupancy?.status ?? 'Chưa kiểm tra'}</strong>{!!occupancy?.blockers?.length && <p className="mt-1 text-amber-800">{occupancy.blockers.join(', ')}</p>}</div>
       </div>
     </section>}
-    {snapshot && <section className={P}><h2 className="font-semibold text-slate-800">4. Chạy AI tối ưu lịch khám bổ sung</h2>
+    {snapshot && sameLoadedVisit && <section className={P}><h2 className="font-semibold text-slate-800">4. Chạy AI tối ưu lịch khám bổ sung</h2>
       <p className="mt-1 text-sm text-slate-500">Chỉ sử dụng slot tương lai còn chỗ, cùng bác sĩ/phòng hợp lệ. Không làm thay đổi lịch hẹn đã xác nhận.</p>
       <button className="btn-primary mt-3 rounded-lg px-5 py-2 disabled:opacity-50" onClick={actionAccess.protect(["vis.visit.read","cln.record.read"], () => void solve())} disabled={(!!busy || !hasToday || plan?.status !== 'APPROVED') || !actionAccess.can(["vis.visit.read","cln.record.read"])} data-required-permission={String((["vis.visit.read","cln.record.read"]))}>
         {busy === 'preview' ? 'Đang tính toán...' : 'Chạy CP-SAT và lưu đề xuất'}</button>
@@ -336,7 +345,7 @@ function handleLoadClick() {
         <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Đây là đề xuất, chưa giữ chỗ. Chỉ Apply sau khi kiểm tra lại thông tin bệnh nhân, bác sĩ và phòng.</p>
       </div>}
     </section>}
-    {snapshot && <section className={P}>
+    {snapshot && sameLoadedVisit && <section className={P}>
       <h2 className="font-semibold text-slate-800">5. Xác nhận áp dụng và theo dõi hành trình</h2>
       <p className="mt-2 text-sm text-slate-600">Bác sĩ phê duyệt chuyên môn; nhân viên có quyền <code>apt.appointment.create</code> xác nhận đặt lịch. Tất cả bước được commit cùng nhau trong S2.</p>
       {proposal && <div className="mt-3 rounded-lg border border-slate-200 p-3 text-sm space-y-2">
@@ -344,11 +353,11 @@ function handleLoadClick() {
         <p>Trạng thái: <strong>{proposal.status}</strong> · Hết hạn: <strong>{new Date(proposal.expiresAt).toLocaleTimeString('vi-VN')}</strong></p>
         {proposal.steps.map(s => <div key={s.stepId} className="text-slate-600">{s.stepId} · {new Date(s.startAt).toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit' })} · Slot {s.slotId}</div>)}
         <button className="btn-primary rounded-lg px-4 py-2 disabled:opacity-50" disabled={(!!busy || proposal.status !== 'PROPOSED' || Date.parse(proposal.expiresAt) <= Date.now()) || !actionAccess.can(["vis.visit.read","apt.appointment.create"])}
-          onClick={actionAccess.protect(["vis.visit.read","apt.appointment.create"], () => void apply())} data-required-permission={String((["vis.visit.read","apt.appointment.create"]))}>{busy === 'apply' ? 'Đang đặt lịch...' : 'Xác nhận Apply vào S2'}</button>
+          onClick={actionAccess.protect(["vis.visit.read","apt.appointment.create"], () => void apply())} data-required-permission={String((["vis.visit.read","apt.appointment.create"]))}>{busy === 'apply' ? 'Đang đặt lịch...' : 'Xác nhận đặt lịch bổ sung'}</button>
         {proposal.status === 'EXPIRED' && <p className="text-amber-700">Proposal đã hết hạn. Bác sĩ cần chạy CP-SAT lại trước khi Apply.</p>}
       </div>}
       {!proposal && <p className="mt-3 text-sm text-slate-500">Chưa có proposal. Bác sĩ hãy chạy CP-SAT trước; sau đó nhân viên điều phối tải lại Visit để Apply.</p>}
-      <button className="mt-3 rounded-lg border px-4 py-2 text-sm text-blue-700 disabled:opacity-50" disabled={!!busy} onClick={() => void refreshExecution()}>Tải trạng thái hành trình đã Apply</button>
+      <button className="mt-3 rounded-lg border px-4 py-2 text-sm text-blue-700 disabled:opacity-50" disabled={!!busy} onClick={() => void refreshExecution()}>Tải trạng thái hành trình đã áp dụng</button>
       {execution?.status === 'NOT_APPLIED' && <p className="mt-2 text-sm text-slate-500">Chưa có lịch bổ sung được xác nhận.</p>}
       {execution && execution.status !== 'NOT_APPLIED' && <div className="mt-3 space-y-2 text-sm">
         <p><strong>Journey: {execution.status}</strong></p>

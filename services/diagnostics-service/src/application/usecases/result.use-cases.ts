@@ -12,9 +12,9 @@ export class DiagnosticResultUseCases{
     return this.repo.saveDraft(actor,taskId,input);
   }
   async finalize(actor:Actor,id:unknown,raw:unknown){
-    const b=object(raw);keys(b,['expectedVersion']);const taskId=identifier(id,'taskId'),version=integer(b.expectedVersion,'expectedVersion');
+    const b=object(raw);keys(b,['expectedVersion','expectedResultVersion']);const taskId=identifier(id,'taskId'),version=integer(b.expectedVersion,'expectedVersion');
     DiagnosticTask.restore(await this.tasks.getTask(actor,taskId)).assertTransition(version,'IN_PROGRESS',actor.staffId);
-    return this.repo.finalize(actor,taskId,version);
+    return b.expectedResultVersion===undefined?this.repo.finalize(actor,taskId,version):this.repo.finalize(actor,taskId,version,integer(b.expectedResultVersion,'expectedResultVersion'));
   }
   async release(actor:Actor,id:unknown,raw:unknown){
     const b=object(raw);keys(b,['expectedVersion']);const taskId=identifier(id,'taskId'),version=integer(b.expectedVersion,'expectedVersion');

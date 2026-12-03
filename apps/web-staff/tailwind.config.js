@@ -2,9 +2,9 @@
 export default {
   content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
   theme: { extend: {
-    colors: { primary: {50:'#eff6ff',100:'#dbeafe',200:'#bfdbfe',500:'#2584f7',600:'#0b6eea',700:'#0959bf'}, ink: '#12264a', muted:'#627494', canvas:'#f4f7fc' },
+    colors: { primary: {50:'#ecfeff',100:'#cffafe',200:'#a5f3fc',300:'#67e8f9',400:'#22d3ee',500:'#0891b2',600:'#0e7490',700:'#155e75',800:'#164e63',900:'#164e63'}, ink: '#0f172a', muted:'#475569', canvas:'#f8fafc' },
     fontFamily: { sans: ['Inter', 'ui-sans-serif', 'system-ui','sans-serif'] },
-    boxShadow: { soft:'0 5px 24px rgba(41,76,127,.055)' },
-    borderRadius: { card:'16px' }
+    boxShadow: { soft:'0 1px 3px rgba(15,23,42,.06)' },
+    borderRadius: { card:'12px' }
   } }, plugins: []
 };

@@ -237,7 +237,7 @@ export function StaffActivationPage() {
                 )}
 
                 {phase === 'REQUEST' ? (
-                  <form onSubmit={sendOtp} className="space-y-5" noValidate>
+                  <form onSubmit={sendOtp} aria-busy={pending} className="space-y-5" noValidate>
                     <div>
                       <label htmlFor="activation-phone" className="mb-2 block text-sm font-bold">Số điện thoại <span className="text-red-500">*</span></label>
                       <div className="relative">
@@ -252,7 +252,7 @@ export function StaffActivationPage() {
                     </button>
                   </form>
                 ) : (
-                  <form onSubmit={submitActivation} className="space-y-4" noValidate>
+                  <form onSubmit={submitActivation} aria-busy={pending} className="space-y-4" noValidate>
                     {expired ? (
                       <div role="alert" className="rounded-xl border border-[#f0d5b0] bg-[#fff9ed] p-4">
                         <p className="text-sm font-bold text-[#895b1e]">Mã kích hoạt đã hết hạn hoặc không còn hợp lệ</p>

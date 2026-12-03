@@ -1,3 +1,4 @@
+import {rxScheduleError} from './prescription-schedule-policy.js';
 export interface PrescriptionItemInput {
   itemId: string;
   drugId: string;
@@ -77,7 +78,7 @@ export function normalizePrescriptionItems(value: unknown): PrescriptionItemInpu
       new Set(x.timesOfDay).size !== x.timesOfDay.length
     )
       bad('timesOfDay gồm tối đa 24 mốc HH:mm, không trùng');
-    return {
+    const item = {
       itemId,
       drugId,
       dose: decimalText(x.dose),
@@ -87,6 +88,8 @@ export function normalizePrescriptionItems(value: unknown): PrescriptionItemInpu
       prescribedQuantity: decimalText(x.prescribedQuantity),
       instruction: prescriptionText(x.instruction, 1000),
     };
+    const scheduleError=rxScheduleError(item);if(scheduleError)bad(scheduleError);
+    return item;
   });
 }
 export function canonicalPrescriptionItems(items: readonly PrescriptionItemInput[]): unknown[][] {

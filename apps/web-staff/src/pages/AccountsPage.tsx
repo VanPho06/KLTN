@@ -320,6 +320,7 @@ export function AccountsPage() {
                 void staffQuery.refetch();
               }}
               title="Làm mới"
+              aria-label="Làm mới danh sách nhân viên"
             >
               <RefreshCw size={16} />
             </button>

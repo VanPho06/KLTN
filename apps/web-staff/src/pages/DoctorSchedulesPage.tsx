@@ -313,6 +313,7 @@ export function DoctorSchedulesPage() {
       )}
 
       <Panel title="Bộ lọc lịch">
+        <p className="muted mb-3">Chọn khoa, chuyên khoa hoặc bác sĩ để tìm lịch làm việc. Kiểm tra ngày và trạng thái trước khi chỉnh sửa.</p>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <SchedulingHierarchyFields value={hierarchy} onChange={value => { setHierarchy(value); setPage(1); }} options={hierarchyOptions} />
           <Field label="Trạng thái">

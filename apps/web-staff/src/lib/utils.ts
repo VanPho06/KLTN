@@ -1,11 +1,12 @@
 import type { ReactNode } from 'react';
 export const cn=(...items:(string|false|null|undefined)[])=>items.filter(Boolean).join(' ');
 export const statusTone=(s:string):'green'|'orange'|'red'|'blue'|'purple'|'gray'=>{
-  const v=s.toLowerCase();
-  if(/đã (xác nhận|thanh toán|cấp phát|có kết quả)|hoàn tất|active|đang hoạt động|ổn định/.test(v))return 'green';
-  if(/chờ|pending|một phần/.test(v))return 'orange';
-  if(/khóa|locked|hủy|vắng|ưu tiên cao|thu phí|inactive/.test(v))return 'red';
-  if(/đang thực hiện|đang khám|đang gọi/.test(v))return 'blue';
+  const v=s.trim().toLowerCase();
+  if(/^(inactive|cancelled|canceled|revoked|failed|rejected|locked|entered_in_error)$/.test(v)||/khóa|hủy|thất bại|từ chối|thu hồi|ngừng hoạt động|vắng/.test(v))return 'red';
+  if(/^(pending|requested|waiting|waiting_refund|reconciliation_required|partially_paid|partially_completed)$/.test(v)||/chờ|một phần|cần đối soát/.test(v))return 'orange';
+  if(/^(chưa|không)s/.test(v))return 'gray';
+  if(/^(active|paid|completed|signed|dispensed|verified)$/.test(v)||/đã (xác nhận|thanh toán|cấp phát|có kết quả|công bố|ký)|hoàn tất|hoàn thành|đang hoạt động|ổn định/.test(v))return 'green';
+  if(/^(in_progress|in_examination|accepted|result_ready|approved)$/.test(v)||/đang thực hiện|đang khám|đang gọi|đã tiếp nhận|đã duyệt|có kết quả/.test(v))return 'blue';
   if(/ưu tiên/.test(v))return 'purple';
   return 'gray';
 };

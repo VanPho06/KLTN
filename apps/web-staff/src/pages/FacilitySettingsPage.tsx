@@ -16,7 +16,7 @@ import {
     type FacilityAddress,
     type UpdateFacilityInput,
 } from '../features/facility-api';
-import { Link } from 'react-router-dom';
+import {AuthorizedLink as Link} from '../components/WorkspaceTools';
 
 // =====================================================
 // 1. Kiểu dữ liệu dành cho form

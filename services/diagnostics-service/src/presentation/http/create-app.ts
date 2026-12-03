@@ -59,6 +59,18 @@ export function createApp(c:HttpDependencies){
   const result=await c.files.upload(actor,identifier(req.params.taskId),req.body,req.get('content-type')??'',req.get('x-file-name')??'attachment');
   res.status(201).json({data:result});
  });
+ // Separate staff workflow endpoint; the existing doctor endpoint remains released-only.
+ app.get('/diagnostics/tasks/:taskId/attachments/:id',async(req,res)=>{
+  const purpose=req.query.purpose;
+  const permission:Permission=purpose==='write'?'dia.result.write':purpose==='release'?'dia.result.release':purpose==='amend'?'dia.result.amend':(()=>{throw new DiagnosticError('INVALID_INPUT','Mục đích xem tệp không hợp lệ',400);})();
+  const actor=await c.auth.authorize(bearer(req),permission);
+  if(!c.files.downloadForTask)throw new DiagnosticError('NOT_AVAILABLE','Xem tệp tác vụ chưa sẵn sàng',503);
+  const {file,stream}=await c.files.downloadForTask(actor,identifier(req.params.taskId),identifier(req.params.id),req.query.versionId===undefined?undefined:identifier(req.query.versionId));
+  res.set('Content-Type',file.mime);res.set('X-Content-Type-Options','nosniff');
+  res.set('Content-Disposition',`attachment; filename*=UTF-8''${encodeURIComponent(file.filename)}`);
+  stream.on('error',()=>{if(res.headersSent)res.destroy();else res.status(500).end();});
+  stream.pipe(res);
+ });
  app.get('/diagnostics/attachments/:id',async(req,res)=>{
   const actor=await c.auth.authorize(bearer(req),'dia.result.doctor-read');
   const {file,stream}=await c.files.download(actor,identifier(req.params.id));

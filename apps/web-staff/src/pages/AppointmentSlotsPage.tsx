@@ -319,6 +319,7 @@ export function AppointmentSlotsPage() {
       {/* [S2.9: SLOT FILTERS] */}
       <div id="slot-list-filters" className="mt-5">
         <Panel title="Tìm kiếm slot">
+          <p className="muted mb-3">Lọc theo lịch làm việc và ngày khám. Khung giờ được sinh từ lịch nguồn; thay đổi trạng thái không tự dời lịch hẹn.</p>
           <div className="grid gap-4 md:grid-cols-3">
             <SchedulingHierarchyFields value={filters} onChange={value => setFilters(current => ({ ...current, ...value, scheduleId: '' }))} options={hierarchyOptions} />
             <Field label="Từ ngày">

@@ -271,10 +271,10 @@ export default function AiSchedulingPage() {
     ).length;
 
     return (
-        <main className="space-y-6 p-6">
+        <div className="space-y-5">
             <header className="space-y-2">
                 <h1 className="text-2xl font-bold">
-                    AI Scheduling
+                    AI đề xuất lịch khám
                 </h1>
 
                 <p className="text-sm text-gray-500">
@@ -283,7 +283,7 @@ export default function AiSchedulingPage() {
                 </p>
             </header>
 
-            <section className="flex flex-wrap items-end gap-3">
+            <section className="panel p-4 flex flex-wrap items-end gap-3">
                 <label className="space-y-1">
                     <span className="block text-sm font-medium">
                         Ngày khám
@@ -301,7 +301,7 @@ export default function AiSchedulingPage() {
                     type="button"
                     onClick={() => void reload()}
                     disabled={loading || Boolean(busy)}
-                    className="rounded bg-slate-800 px-4 py-2 text-white disabled:opacity-50"
+                    className="btn-soft"
                 >
                     {loading ? "Đang tải..." : "Làm mới"}
                 </button>
@@ -514,6 +514,6 @@ export default function AiSchedulingPage() {
                 Chức năng tạo đề xuất mới trực tiếp từ Web Staff
                 sẽ được kết nối với Python AI Service ở bước tiếp theo.
             </p>
-        </main>
+        </div>
     );
 }

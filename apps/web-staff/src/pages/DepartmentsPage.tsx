@@ -3,7 +3,7 @@ import { useActionAccess } from '../lib/action-access';
 // Màn hình danh sách khoa - dữ liệu từ Access Service.
 
 import { useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import {AuthorizedLink as Link} from '../components/WorkspaceTools';
 
 import {
     useQuery,

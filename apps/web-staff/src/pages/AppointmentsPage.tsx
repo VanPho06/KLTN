@@ -1285,6 +1285,7 @@ export function AppointmentsPage() {
                       type="button"
                       className="btn-soft !p-2"
                       title="Xem chi tiết lịch hẹn"
+                      aria-label="Xem chi tiết lịch hẹn"
                       onClick={() => openDetail(item.id)}
                     >
                       <Eye size={16} />
@@ -1314,7 +1315,7 @@ export function AppointmentsPage() {
 
         {/* PAGINATION */}
 
-        <div className="flex items-center justify-between border-t px-5 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-4">
 
           <span className="text-xs text-slate-500">
             Trang {page} · Tối đa 50 lịch/trang

@@ -1,29 +1,63 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+@import "./workspace-complete.css";
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
-:root { font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI',sans-serif; color:#12264a; background:#f4f7fc; font-synthesis:none; }
-* {box-sizing:border-box} body{margin:0;min-width:320px;} button,input,textarea,select {font:inherit} button{cursor:pointer} button:disabled{cursor:not-allowed;opacity:.55} ::selection{background:#bcd8fe}
-@layer components{
-  .panel{@apply bg-white rounded-card border border-slate-200/80 shadow-soft;}
-  .panel-head{@apply flex items-center justify-between px-5 py-4 border-b border-slate-100 gap-3;}
-  .panel-title{@apply font-bold text-[14px] text-ink flex items-center gap-2;}
-  .btn{@apply inline-flex items-center justify-center gap-2 px-4 py-2.5 text-[13px] font-semibold rounded-lg transition-colors border border-transparent whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2;}
-  .btn-primary{@apply btn bg-primary-600 text-white hover:bg-primary-700 shadow-sm;}
-  .btn-soft{@apply btn text-primary-700 bg-primary-50 border-primary-100 hover:bg-primary-100;}
-  .btn-ghost{@apply btn text-slate-600 bg-white border-slate-200 hover:bg-slate-50;}
-  .btn-danger{@apply btn text-rose-600 bg-rose-50 border-rose-100 hover:bg-rose-100;}
-  .field{@apply block w-full h-10 border border-slate-200 rounded-lg px-3 text-[13px] text-ink bg-white focus:border-primary-500 focus:ring-2 focus:ring-primary-100 outline-none placeholder:text-slate-400;}
-  .field-label{@apply block text-[12px] font-semibold text-slate-600 mb-1.5;}
-  .textarea{@apply field h-auto py-2.5 min-h-[88px] resize-y;}
-  .table-shell{@apply w-full overflow-x-auto;}
-  .data-table{@apply w-full text-left text-[12px] whitespace-nowrap;}
-  .data-table th{@apply bg-[#f3f7fc] px-4 py-3 font-semibold text-slate-500 border-b border-slate-100;}
-  .data-table td{@apply px-4 py-3 border-b border-slate-100 text-slate-700;}
-  .data-table tbody tr{@apply hover:bg-primary-50/50 transition-colors;}
-  .pill{@apply inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md font-semibold text-[11px] whitespace-nowrap;}
-  .title-lg{@apply text-[23px] lg:text-[27px] font-extrabold tracking-tight text-[#101d43];}
-  .muted{@apply text-[13px] text-slate-500;}
+:root {
+  --shms-primary:#0e7490; --shms-primary-hover:#155e75; --shms-bg:#f8fafc;
+  --shms-surface:#fff; --shms-text:#0f172a; --shms-muted:#475569;
+  --shms-border:#e2e8f0; --shms-control-border:#64748b;
+  --shms-success:#15803d; --shms-warning:#92400e; --shms-danger:#b91c1c; --shms-info:#1d4ed8;
+  font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+  color:var(--shms-text); background:var(--shms-bg); font-synthesis:none; line-height:1.5;
 }
-input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{margin:0}
-@media print { .no-print{display:none!important} body{background:#fff!important} }
+*{box-sizing:border-box} body{margin:0;min-width:320px} button,input,textarea,select{font:inherit}
+button{cursor:pointer} button:disabled{cursor:not-allowed;opacity:.65} ::selection{background:#cffafe;color:#164e63}
+:where(button,a,input,select,textarea,summary,[tabindex]):focus-visible{outline:2px solid var(--shms-primary);outline-offset:3px}
+:where(input,select,textarea)[aria-invalid=true]{border-color:var(--shms-danger)}
+@layer components{
+ .panel{@apply min-w-0 bg-white rounded-card border border-slate-200 shadow-soft;}
+ .panel-head{@apply flex flex-wrap items-start justify-between px-4 py-3.5 sm:px-5 border-b border-slate-200 gap-3;}
+ .panel-title{@apply min-w-0 font-semibold text-base text-ink flex items-center gap-2;overflow-wrap:anywhere;}
+ .btn{@apply inline-flex items-center justify-center gap-2 px-3.5 py-2.5 text-sm font-semibold rounded-lg transition-colors border border-transparent text-center;min-height:40px;max-width:100%;white-space:normal;overflow-wrap:anywhere;}
+ .btn-primary{@apply btn bg-primary-600 text-white hover:bg-primary-700;}
+ .btn-soft{@apply btn text-primary-700 bg-primary-50 border-primary-100 hover:bg-primary-100;}
+ .btn-ghost{@apply btn text-slate-700 bg-white border-slate-300 hover:bg-slate-50;}
+ .btn-danger{@apply btn text-rose-800 bg-rose-50 border-rose-200 hover:bg-rose-100;}
+ .field{@apply block w-full rounded-lg px-3 text-sm text-ink bg-white focus:border-primary-600 focus:ring-2 focus:ring-primary-100 placeholder:text-slate-500;min-height:42px;border:1px solid var(--shms-control-border);padding-top:.5rem;padding-bottom:.5rem;}
+ .field-label{@apply block text-sm font-semibold text-slate-700 mb-1.5;overflow-wrap:anywhere;}
+ .textarea{@apply field h-auto py-2.5 min-h-[96px] resize-y;}
+ .table-shell{@apply w-full overflow-x-auto;}
+ .data-table{@apply w-full text-left text-sm;white-space:normal;border-collapse:separate;border-spacing:0;font-variant-numeric:tabular-nums;}
+ .data-table th{@apply bg-slate-50 px-3 py-3 font-semibold text-slate-700 border-b border-slate-200;vertical-align:top;}
+ .data-table td{@apply px-3 py-3 border-b border-slate-200 text-slate-700;vertical-align:top;overflow-wrap:anywhere;}
+ .data-table tbody tr:nth-child(even){background:#fafcfd}
+ .data-table tbody tr:hover{background:#ecfeff}
+ .data-table :is(td,th) :is(button,a){max-width:100%}
+ .pill{@apply inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md font-semibold text-xs;white-space:normal;max-width:100%;overflow-wrap:anywhere;}
+ .title-lg{@apply text-2xl lg:text-[28px] font-bold tracking-tight text-ink;overflow-wrap:anywhere;}
+ .muted{@apply text-sm text-slate-600;}
+ .workspace-tabs{@apply flex flex-wrap gap-1.5 mb-4 p-1.5 rounded-xl bg-white border border-slate-200;}
+ .workspace-tabs > button{@apply inline-flex items-center justify-center px-3.5 py-2.5 text-sm font-semibold rounded-lg border border-transparent text-slate-700 bg-transparent hover:bg-slate-100;min-height:40px;white-space:normal;}
+ .workspace-tabs > button[aria-pressed=true]{@apply bg-primary-50 text-primary-700 border-primary-200;}
+ .workspace-tabs > button:disabled{@apply opacity-60;}
+ .shms-nav-link{@apply flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100;min-height:42px;overflow-wrap:anywhere;}
+ .shms-nav-link[aria-current=page],.shms-nav-link[data-active=true]{@apply bg-primary-50 text-primary-700 font-semibold;box-shadow:inset 3px 0 var(--shms-primary);}
+ .shms-dialog{@apply p-0 bg-white rounded-xl border border-slate-200 shadow-xl text-ink;max-height:90dvh;width:calc(100vw - 24px);overflow:auto;}
+ .shms-dialog::backdrop{background:rgba(15,23,42,.55)}
+ .shms-skip{position:fixed;top:8px;left:8px;z-index:200;transform:translateY(-150%);background:#fff;color:#155e75;padding:12px;border-radius:8px;}
+ .shms-skip:focus{transform:none}
+}
+.shms-workspace{font-size:14px;min-height:100dvh}
+.shms-workspace main{min-width:0;scroll-margin-top:80px}
+.shms-workspace [role=alert]{overflow-wrap:anywhere}
+.shms-workspace .panel :is(p,dd){overflow-wrap:anywhere}
+.shms-workspace :is(input,textarea,select){max-width:100%}
+.shms-workspace .data-table :is(td,th) .muted{font-size:12px}
+.shms-workspace .panel .text-slate-400{color:#475569}
+.shms-workspace .panel .text-rose-500{color:#b91c1c}
+.shms-workspace .panel .text-orange-600{color:#92400e}
+.shms-workspace .panel .text-rose-600{color:#b91c1c}
+@media(max-width:639px){.shms-workspace .data-table th,.shms-workspace .data-table td{padding:.65rem .5rem}.workspace-tabs > button{flex:1 1 auto}.shms-workspace .field{font-size:16px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition-duration:.01ms!important;animation-duration:.01ms!important;animation-iteration-count:1!important}}
+@media print{.no-print{display:none!important}body{background:#fff!important}.shms-workspace main{padding:0!important;max-width:none!important}.panel{box-shadow:none!important}}

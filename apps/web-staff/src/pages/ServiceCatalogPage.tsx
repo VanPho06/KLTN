@@ -8,7 +8,7 @@ import {
   type FormEvent,
 } from 'react';
 
-import { Link } from 'react-router-dom';
+import {AuthorizedLink as Link} from '../components/WorkspaceTools';
 
 import {
   useMutation,

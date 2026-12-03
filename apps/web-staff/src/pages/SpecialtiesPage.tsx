@@ -3,7 +3,7 @@ import { useActionAccess } from '../lib/action-access';
 // Quản lý chuyên khoa - kết nối Access Service qua API Gateway.
 
 import { useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import {AuthorizedLink as Link} from '../components/WorkspaceTools';
 import {
   useQuery,
   useMutation,
