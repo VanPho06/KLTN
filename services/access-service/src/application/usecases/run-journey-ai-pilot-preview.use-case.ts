@@ -12,6 +12,7 @@ import { CatalogError } from '../errors/catalog.error.js';
 import { buildJourneyPreviewScenario } from './build-journey-preview-scenario.js';
 import type { JourneyPlanningEvidenceBatch, ResearchScenario } from './build-journey-preview-scenario.js';
 import { parseJourneyVisitId } from './journey-request.use-cases.js';
+import { mergeJourneyEvidenceV3, type CollectedJourneyEvidence } from './merge-journey-evidence-v3.js';
 
 const LOCAL = new Set(['127.0.0.1', 'localhost', '[::1]']);
 const IGNORE_LEGACY_BLOCKERS = new Set([
@@ -83,6 +84,12 @@ export class RunJourneyAiPilotPreviewUseCase {
   private busy = false;
   constructor(private readonly authorization: CatalogAuthorizationPort) { }
   async execute(token: string, rawVisitId: unknown) {
+    return this.run(token, rawVisitId, false);
+  }
+  async executeBatch(token: string, rawVisitId: unknown) {
+    return this.run(token, rawVisitId, true);
+  }
+  private async run(token: string, rawVisitId: unknown, allPending: boolean) {
     if (process.env.SHMS_JOURNEY_AI_WEB_ENABLED !== '1' || process.env.NODE_ENV === 'production')
       throw new CatalogError('FORBIDDEN', 'Journey AI Preview chưa được bật trong môi trường demo');
     const visitId = parseJourneyVisitId(rawVisitId);
@@ -100,6 +107,7 @@ export class RunJourneyAiPilotPreviewUseCase {
         const raw = record(await response.json());
         return record(raw.data ?? raw);
       };
+      const collect = async (visitId: string): Promise<CollectedJourneyEvidence & {facility: Record<string, unknown>}> => {
       const base = `/access/journeys/visits/${visitId}`;
       const snapshot = await get(`${base}/snapshot`);
       requireVerified(snapshot.facilityId === actor.facilityId, 'FACILITY_SCOPE_MISMATCH');
@@ -151,9 +159,8 @@ export class RunJourneyAiPilotPreviewUseCase {
       requireVerified(resources.length > 0, 'MISSING_ADDITIONAL_SPECIALTY_SCHEDULE');
       const available = record(occupancy.slotWindowsByScheduleId);
       for (const resource of resources) {
-        requireVerified(Array.isArray(available[resource.scheduleId]) &&
-          (available[resource.scheduleId] as unknown[]).length > 0,
-          `NO_AVAILABLE_30M_SLOT:${resource.scheduleId}`);
+        requireVerified(Array.isArray(available[resource.scheduleId]),
+          `MISSING_SLOT_EVIDENCE:${resource.scheduleId}`);
       }
       // Reject stale evidence and mismatched specialist proof through D3.3's strict compiler.
       const batch: JourneyPlanningEvidenceBatch = {
@@ -171,7 +178,7 @@ export class RunJourneyAiPilotPreviewUseCase {
             checkedInAt: record(snapshot.primaryVisit).checkedInAt as string | null,
           },
           steps: steps.map(s => ({ specialtyId: s.specialtyId, kind: s.kind })),
-          resources: resources.map(r => ({
+          resources: resources.filter(r => (available[r.scheduleId] as unknown[]).length > 0).map(r => ({
             scheduleId: r.scheduleId, scheduleVersion: Number(r.scheduleVersion),
             doctorId: String(r.doctorId), roomId: String(r.roomId),
             roomVersion: Number(r.roomVersion), specialtyId: r.specialtyId,
@@ -183,6 +190,35 @@ export class RunJourneyAiPilotPreviewUseCase {
         practitioners: practitioner.practitioners as JourneyPlanningEvidenceBatch['practitioners'],
         occupancy: occupancy.occupancy as JourneyPlanningEvidenceBatch['occupancy'],
       };
+      // Only batch mode reads the patient binding, through the existing authorized endpoint.
+      const request = allPending ? await get(`${base}/request`) : null;
+      if (allPending) requireVerified(request?.visitId === visitId && request.serviceDate === day &&
+        typeof request.patientId === 'string' && /^[a-f0-9]{24}$/.test(request.patientId), 'PATIENT_BINDING_INVALID');
+      return {batch, day, facility, facilityHash: String(facility.sourceHash ?? ''), patientId: String(request?.patientId ?? '')};
+      };
+      const first = await collect(visitId);
+      const day = first.day;
+      let batch = first.batch;
+      let visitIds = [visitId];
+      const unchanged = async () => {
+        const latest = await get(`/access/journeys/day/${day}/evidence`);
+        requireVerified(latest.facilityId === actor.facilityId && latest.sourceHash === first.facilityHash &&
+          record(latest.readiness).facilityDayEnumerationComplete === true, 'FACILITY_DAY_CHANGED');
+      };
+      if (allPending) {
+        visitIds = first.facility.pendingVisitIds as string[];
+        requireVerified(visitIds.length >= 2 && visitIds.length <= 4, 'BATCH_REQUIRES_2_TO_4_PENDING_VISITS');
+        // All visits must pass the original S3 doctor-only read. No delegation or permission bypass.
+        const others = await Promise.allSettled(visitIds.filter(id => id !== visitId).map(collect));
+        const rows: CollectedJourneyEvidence[] = [first];
+        for (const item of others) {
+          requireVerified(item.status === 'fulfilled', 'BATCH_EVIDENCE_NOT_AUTHORIZED_OR_UNAVAILABLE');
+          rows.push(item.value);
+        }
+        await unchanged();
+        try { batch = mergeJourneyEvidenceV3(rows, visitIds, localNow()); }
+        catch (error) { throw new CatalogError('INVALID_INPUT', `AI_JOURNEY_BLOCKED:${error instanceof Error ? error.message : 'BATCH_EVIDENCE_INVALID'}`); }
+      }
       const compiled = buildJourneyPreviewScenario(batch);
       requireVerified(compiled.status === 'PREVIEW_INPUT_READY',
         `D33_${compiled.status === 'BLOCKED' ? compiled.blockers.join(',') : 'UNKNOWN'}`);
@@ -190,9 +226,15 @@ export class RunJourneyAiPilotPreviewUseCase {
       requireVerified(output.scenarioId === compiled.scenario.scenarioId && output.previewOnly === true &&
         output.readyForApply === false && output.writesS2 === false, 'UNTRUSTED_SOLVER_RESULT');
       const result = record(output.result);
+      const comparison = record(output.comparison);
+      requireVerified(comparison.schemaVersion === 'shms.ai.paired-evaluation.v2' &&
+        comparison.cpSatStatus === result.status && comparison.noWrites === true &&
+        typeof comparison.scenarioSha256 === 'string' && /^[a-f0-9]{64}$/.test(comparison.scenarioSha256),
+        'UNVERIFIED_COMPARISON');
       requireVerified(result.scenarioId === compiled.scenario.scenarioId &&
         ['OPTIMAL', 'FEASIBLE', 'INFEASIBLE', 'UNKNOWN'].includes(String(result.status)),
         'UNEXPECTED_SOLVER_STATUS');
+      if (allPending) await unchanged();
       return {
         status: result.status,
         visitId, facilityId: actor.facilityId, serviceDate: day,
@@ -201,6 +243,10 @@ export class RunJourneyAiPilotPreviewUseCase {
         schedule: Array.isArray(result.schedule) ? result.schedule : [],
         patientMetrics: Array.isArray(result.patientMetrics) ? result.patientMetrics : [],
         provenance: compiled.provenance,
+        comparison,
+        scope: allPending ? 'MULTI_VISIT_READ_ONLY' as const : 'SINGLE_VISIT_REMAINING_EXAM_STEPS' as const,
+        visitIds,
+        patientCount: visitIds.length,
         note: 'Bản xem trước chỉ đọc. Không đặt chỗ hay tạo lượt khám.',
       };
     } finally { this.busy = false; }

@@ -51,7 +51,7 @@ export class JourneyAiApplyUseCase {
     // Compiler and S3 physician proof are re-run server-side; no client scenario.
     const result=await this.preview.execute(token,visitId);
     if(result.status!=='OPTIMAL'&&result.status!=='FEASIBLE')
-      throw new CatalogError('INVALID_INPUT','AI chưa tìm được lịch hợp lệ để áp dụng');
+      return {proposalId:null,expiresAt:null,proposalStatus:'NO_PROPOSAL' as const,preview:result};
     const proposal=await this.repo.prepare(actor,result as JourneyPreviewForApply);
     return {proposalId:proposal.id,expiresAt:proposal.expiresAt,proposalStatus:proposal.status,preview:result};
   }

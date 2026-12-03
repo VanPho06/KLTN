@@ -10,7 +10,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
-from shms_ai_optimization.journey import optimize_journey, ScenarioValidationError
+from shms_ai_optimization.journey import ScenarioValidationError
+from shms_ai_optimization.evaluation_v2 import solve_pair
 
 
 def main() -> int:
@@ -21,7 +22,7 @@ def main() -> int:
         scenario = json.loads(data.decode('utf-8'))
         if not isinstance(scenario, dict):
             raise ValueError('Expected scenario JSON object')
-        result = optimize_journey(scenario, max_seconds=3.0)
+        result, _, comparison = solve_pair(scenario, max_seconds=3.0)
         # Honest label: local supervised demo, NEVER a booking plan.
         print(json.dumps({
             'scenarioId': scenario.get('scenarioId'),
@@ -29,6 +30,7 @@ def main() -> int:
             'readyForApply': False,
             'writesS2': False,
             'result': result,
+            'comparison': comparison,
         }, ensure_ascii=False))
         return 0
     except (ScenarioValidationError, ValueError, RuntimeError, UnicodeError, json.JSONDecodeError) as exc:

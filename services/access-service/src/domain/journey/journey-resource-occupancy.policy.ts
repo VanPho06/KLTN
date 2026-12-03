@@ -192,7 +192,7 @@ export function buildJourneyResourceOccupancy(input:OccupancyInput):OccupancyRes
       }
       windows.push(w);
     }
-    if(!windows.length)add(`NO_AVAILABLE_30M_SLOT:${s.scheduleId}`);
+    // A verified empty schedule is unavailable, not corrupt evidence. The preview compiler must still find a bundle for every step.
     // Do NOT merge adjacent slots: each candidate window must preserve its 30-minute boundary.
     available[s.scheduleId]=windows.sort((a,b)=>a.startMinute-b.startMinute||a.endMinute-b.endMinute);
   }

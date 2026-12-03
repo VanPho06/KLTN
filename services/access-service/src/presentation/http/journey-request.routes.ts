@@ -163,6 +163,12 @@ export function createJourneyRequestRouter(
       }
     );
   }
+  if (journeyPreview) router.post('/visits/:id/ai-batch-preview', requireJson,
+    json({ limit: '256b', strict: true, inflate: false }), async (req,res) => {
+      if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body) || Object.keys(req.body).length)
+        throw new CatalogError('INVALID_INPUT','Yêu cầu body {}');
+      res.json({ data: await journeyPreview.executeBatch(bearer(req),req.params.id) });
+    });
   // =======================================================
   // D4.1 – AI JOURNEY APPLY
   // =======================================================
@@ -192,7 +198,7 @@ export function createJourneyRequestRouter(
           req.params.id
         );
 
-        res.status(201).json({ data });
+        res.status(data.proposalId ? 201 : 200).json({ data });
       }
     );
 

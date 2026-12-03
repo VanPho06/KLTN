@@ -20,10 +20,24 @@ export interface ClinicalPlan {
     confirmedAt:string;steps:ApprovedStep[]};
 }
 export interface PlanRead {status:'NOT_CONFIRMED'|'APPROVED';plan:ClinicalPlan['plan']|null}
+export interface JourneyComparisonMetrics {
+  patients:number; steps:number; constraintViolations:number; totalJourneyMinutes:number;
+  meanJourneyMinutes:number; totalNonServiceMinutes:number; meanInitialWaitMinutes:number;
+  maxInitialWaitMinutes:number; maxJourneyMinutes:number; makespanMinute:number; spanMinutes:number; objectiveValue:number;
+}
+export interface JourneyComparison {
+  schemaVersion:string; scenarioSha256:string; comparable:boolean; cpSatStatus:string; fcfsStatus:string;
+  cpSatRuntimeSeconds:number; fcfsRuntimeSeconds:number; cpSat:JourneyComparisonMetrics|null; fcfs:JourneyComparisonMetrics|null;
+  bestObjectiveBound:number|null; relativeGapPercent:number|null; totalJourneyReductionPercent:number|null;
+  reason:string|null; objectiveDefinition:string; baselinePolicy:string; noWrites:true;
+}
 export interface JourneyAiPreview {
+  comparison?:JourneyComparison;
+  scope?:'SINGLE_VISIT_REMAINING_EXAM_STEPS'|'MULTI_VISIT_READ_ONLY';
+  visitIds?:string[];patientCount?:number;
   status:string; visitId:string; serviceDate:string; previewOnly:true; readyForApply:false;
   scenarioId:string; note:string;
-  schedule: Array<{stepId:string;serviceCode:string;startMinute:number;endMinute:number;
+  schedule: Array<{patientId?:string;stepId:string;serviceCode:string;startMinute:number;endMinute:number;
     resourceIds?:string[];resourceId?:string}>;
   patientMetrics: Array<{journeyMinutes:number;initialWaitMinutes:number;finishMinute:number;
     nonServiceMinutes:number}>;
@@ -32,7 +46,7 @@ const root = (id:string) => `/access/journeys/visits/${encodeURIComponent(id)}`;
 const clinicalRoot = (id:string) => `/clinical/visits/${encodeURIComponent(id)}`;
 
 export interface AiPreparedProposal {
-  proposalId:string;expiresAt:string;proposalStatus:string;preview:JourneyAiPreview;
+  proposalId:string|null;expiresAt:string|null;proposalStatus:string;preview:JourneyAiPreview;
 }
 export interface AiProposalStatus {
   id:string;primaryVisitId:string;status:'PROPOSED'|'APPLIED'|'EXPIRED';expiresAt:string;
@@ -41,7 +55,8 @@ export interface AiProposalStatus {
 export interface AiExecution {
   status:'NOT_APPLIED'|'APPLIED'|'COMPLETED';primaryVisitId:string;
   steps:Array<{stepId:string;appointmentId:string;slotId:string;appointmentStatus:string;
-    visitId:string;visitStatus:string|null;queueStatus:string|null}>;
+    visitId:string;visitStatus:string|null;queueStatus:string|null;startAt?:string;endAt?:string;checkedInAt?:string|null;attention?:string[]}>;
+  observedAt?:string;
 }
 export interface AiApplyResult {
   data:{status:'APPLIED';executionId:string;primaryVisitId:string;
@@ -111,6 +126,10 @@ export const journeyAiApi = {
       `${root(id)}/ai-proposals/${encodeURIComponent(proposalId)}/apply`,{},
       {headers:{'Idempotency-Key':key}});
     return response.data;
+  },
+  async batchPreview(id:string):Promise<JourneyAiPreview> {
+    const response=await authenticatedGateway.post<{data:JourneyAiPreview}>(`${root(id)}/ai-batch-preview`,{});
+    return response.data.data;
   },
   async preview(id:string):Promise<JourneyAiPreview> {
     const response=await authenticatedGateway.post<{data:JourneyAiPreview}>(`${root(id)}/ai-preview`,{});

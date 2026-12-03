@@ -284,13 +284,20 @@ export class MongoJourneyAiApplyRepository implements JourneyAiApplyRepository {
     const steps=[];
     for(const s of e.steps){
       const a=await db.collection('appointments').findOne({_id:O(s.appointmentId),facilityId:F},{projection:{status:1,slotId:1}});
-      const v=await db.collection('visits').findOne({facilityId:F,appointmentId:O(s.appointmentId)},{projection:{_id:1,status:1}});
+      const v=await db.collection('visits').findOne({facilityId:F,appointmentId:O(s.appointmentId)},{projection:{_id:1,status:1,checkedInAt:1}});
       const q=v?await db.collection('queue_entries').findOne({facilityId:F,visitId:v._id},
         {sort:{createdAt:-1},projection:{status:1}}):null;
-      steps.push({...s,appointmentStatus:a?.status??'MISSING',visitId:hex(v?._id),visitStatus:v?.status??null,queueStatus:q?.status??null});
+      const appointmentStatus=a?.status??'MISSING';
+      const attention:string[]=[];
+      if(!a)attention.push('APPOINTMENT_MISSING');
+      if(['CANCELLED','NO_SHOW','RESCHEDULED'].includes(appointmentStatus))attention.push(`APPOINTMENT_${appointmentStatus}`);
+      if(a&&hex(a.slotId)!==s.slotId)attention.push('SLOT_CHANGED');
+      if(v?.status==='CANCELLED')attention.push('VISIT_CANCELLED');
+      const checkedInAt=v?.checkedInAt instanceof Date&&Number.isFinite(v.checkedInAt.getTime())?v.checkedInAt.toISOString():null;
+      steps.push({...s,appointmentStatus,visitId:hex(v?._id),visitStatus:v?.status??null,queueStatus:q?.status??null,checkedInAt,attention});
     }
-    const completed=steps.every(s=>['CLINICALLY_COMPLETED','CLOSED'].includes(s.visitStatus??''));
+    const completed=steps.length>0&&steps.every(s=>!s.attention.length&&['CLINICALLY_COMPLETED','CLOSED'].includes(s.visitStatus??''));
     return {id:e._id.toHexString(),status:completed?'COMPLETED':'APPLIED',primaryVisitId:visitId,
-      planId:e.planId.toHexString(),createdAt:e.createdAt.toISOString(),steps};
+      planId:e.planId.toHexString(),createdAt:e.createdAt.toISOString(),observedAt:new Date().toISOString(),steps};
   }
 }

@@ -1,0 +1,2 @@
+# S6 — Thanh toán
+Giữ toàn bộ Billing Workspace V2 và CLS Cancellation Pilot. Thanh tab nhóm chức năng rõ, định dạng số và bảng dùng component chung. Không sửa API, mã giao dịch hoặc trình tự phê duyệt. Nghiệm thu thu tiền nhanh, thanh toán một phần, giảm giá, hoàn tiền, in biên lai/phiếu hoàn, đối soát, và thanh toán thuốc. Không xác nhận hoàn tiền hoặc thu tiền chỉ vì giao diện thành công giả lập.

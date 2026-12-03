@@ -1,4 +1,6 @@
 import {VisitLookup,WorkSteps,WorkHint} from '../components/WorkspaceTools';
+import {JourneyEvaluation} from '../components/JourneyEvaluation';
+import {JourneyBatchPreviewV3} from '../components/JourneyBatchPreviewV3';
 import {visitStatusLabel,sameWorkspaceVisit} from '../features/workspace-ux-policy';
 import { useActionAccess } from '../lib/action-access';
 /**
@@ -43,6 +45,7 @@ export function JourneyAiPage() {
   const [services, setServices] = useState<Record<string, ServiceCatalog[]>>({});
   const [selected, setSelected] = useState<Record<string, string>>({});
   const [confirm, setConfirm] = useState(false);
+  const [dependencies,setDependencies]=useState<Record<string,string[]>>({});
   const [clinicalProof, setClinicalProof] = useState<{ status: string; blockers: string[] } | null>(null);
   const [occupancy, setOccupancy] = useState<{ status: string; blockers: string[] } | null>(null);
   const [preview, setPreview] = useState<JourneyAiPreview | null>(null);
@@ -50,9 +53,12 @@ export function JourneyAiPage() {
   const [execution, setExecution] = useState<AiExecution | null>(null);
   const applyKey = useRef<string | null>(null);
   const [busy, setBusy] = useState('');
+  const [clockNow,setClockNow]=useState(Date.now);
+  useEffect(()=>{const t=window.setInterval(()=>setClockNow(Date.now()),1000);return()=>window.clearInterval(t);},[]);
+  const expired=!!proposal&&proposal.status==='PROPOSED'&&Date.parse(proposal.expiresAt)<=clockNow;
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
-  const requestKey = useRef<string | null>(null);
+  const requestKey = useRef<{key:string;fingerprint:string}|null>(null);
   const clean = visitId.trim().toLowerCase();
   const sameLoadedVisit=sameWorkspaceVisit(snapshot?.request.visitId,clean);
   const extra = snapshot?.steps.filter(s => s.kind === 'ADDITIONAL') ?? [];
@@ -61,7 +67,9 @@ export function JourneyAiPage() {
     snapshot.primaryVisit.status === 'IN_EXAMINATION' && extra.length > 0;
 
 
+  const loadEpoch=useRef(0);
   const load = useCallback(async (targetVisitId: string) => {
+    const epoch=++loadEpoch.current;
     const id = targetVisitId.trim().toLowerCase();
 
     setError('');
@@ -73,10 +81,12 @@ export function JourneyAiPage() {
     setPlan(null);
     setServices({});
     setSelected({});
+    setDependencies({});
     setConfirm(false);
     setProposal(null);
     setExecution(null);
     applyKey.current = null;
+    requestKey.current = null;
 
     if (!ID.test(id)) {
       setError('Visit ID phải gồm 24 ký tự hex.');
@@ -94,8 +104,7 @@ export function JourneyAiPage() {
         journeyAiApi.execution(id),
       ]);
 
-      setProposal(latest);
-      setExecution(run);
+      if(epoch!==loadEpoch.current)return;
 
       if (
         r.visitId !== id ||
@@ -151,6 +160,9 @@ export function JourneyAiPage() {
         }
       }
 
+      if(epoch!==loadEpoch.current)return;
+      setProposal(latest);
+      setExecution(run);
       setSnapshot(s);
       setPlan(p);
       setServices(listing);
@@ -162,14 +174,16 @@ export function JourneyAiPage() {
           : 'Dữ liệu đã tải. Bác sĩ kiểm tra các chuyên khoa bổ sung trước khi phê duyệt.'
       );
     } catch (e) {
-      setError(message(e));
+      if(epoch===loadEpoch.current)setError(message(e));
     } finally {
-      setBusy('');
+      if(epoch===loadEpoch.current)setBusy('');
     }
   }, []);
 
 useEffect(() => {
   if (!urlVisitId) {
+    loadEpoch.current++;
+    setBusy('');
     setVisitId('');
     setSnapshot(null);
     setPlan(null);
@@ -217,11 +231,13 @@ function handleLoadClick() {
         if (service.durationMinutes !== 30) throw new Error(`Dịch vụ ${service.name} phải có thời lượng 30 phút trong demo slot hiện tại.`);
         return {
           stepId: `STEP_${index + 1}`, specialtyId: step.specialtyId, serviceCode: service.serviceCode,
-          serviceType: 'EXAM', durationMinutes: 30, resultLagMinutes: 0, dependsOn: []
+          serviceType: 'EXAM', durationMinutes: 30, resultLagMinutes: 0, dependsOn: (dependencies[step.specialtyId]??[]).map(id=>`STEP_${extra.findIndex(x=>x.specialtyId===id)+1}`)
         };
       });
-      const key = requestKey.current ?? crypto.randomUUID();
-      requestKey.current = key;
+      const fingerprint=JSON.stringify([clean,snapshot!.primaryVisit.version,steps]);
+      if(requestKey.current&&requestKey.current.fingerprint!==fingerprint)throw new Error('Yêu cầu duyệt trước chưa xác nhận. Tải lại lượt khám và đối chiếu kế hoạch trước khi thay đổi nội dung.');
+      const key=requestKey.current?.key??crypto.randomUUID();
+      requestKey.current={key,fingerprint};
       const saved = await journeyAiApi.approvePlan(clean, snapshot!.primaryVisit.version, steps, key);
       setPlan(saved); requestKey.current = null;
       setInfo('S3 đã lưu kế hoạch khám bổ sung. Đảm bảo Journey Outbox và S2 Inbox worker đang chạy.');
@@ -241,20 +257,25 @@ function handleLoadClick() {
   async function solve() {
     if(!sameLoadedVisit||busy)return;
     if (!actionAccess.canNow(["vis.visit.read","cln.record.read"])) return;
-    setError(''); setInfo(''); setBusy('preview'); setPreview(null);
+    const epoch=loadEpoch.current;
+    setError(''); setInfo(''); setBusy('preview'); setPreview(null); setProposal(null);
     try {
       const result = await journeyAiApi.prepare(clean);
+      if(epoch!==loadEpoch.current)return;
       setPreview(result.preview);
+      if(!result.proposalId){setInfo(result.preview.status==='INFEASIBLE'?'Không có lịch hợp lệ theo snapshot hiện tại. Kiểm tra tài nguyên và tải lại bằng chứng.':'Chưa tìm được lịch hợp lệ trong giới hạn chạy. Có thể thử lại; chưa có đề xuất mới.');return;}
       const latest = await journeyAiApi.latest(clean);
+      if(epoch!==loadEpoch.current)return;
+      if(!latest||latest.id!==result.proposalId){setPreview(null);throw new Error('Đề xuất mới nhất đã thay đổi. Tải lại lượt khám trước khi xác nhận.');}
       setProposal(latest); applyKey.current = null;
       setInfo('AI đã lưu đề xuất có thời hạn. Chưa đặt chỗ. Đăng nhập tài khoản điều phối có quyền đặt lịch để Apply.');
-    } catch (e) { setError(message(e)); }
-    finally { setBusy(''); }
+    } catch (e) { if(epoch===loadEpoch.current)setError(message(e)); }
+    finally { if(epoch===loadEpoch.current)setBusy(''); }
   }
   async function apply() {
     if(!sameLoadedVisit||busy)return;
     if (!actionAccess.canNow(["vis.visit.read","apt.appointment.create"])) return;
-    if (!proposal || proposal.status !== 'PROPOSED') return;
+    if (!proposal || proposal.status !== 'PROPOSED' || Date.parse(proposal.expiresAt)<=Date.now()) return;
     if (!window.confirm('Xác nhận đặt TẤT CẢ lịch khám bổ sung vào S2? Nếu dữ liệu thay đổi hệ thống sẽ từ chối toàn bộ.')) return;
     setError(''); setInfo(''); setBusy('apply');
     const key = applyKey.current ?? crypto.randomUUID(); applyKey.current = key;
@@ -270,7 +291,7 @@ function handleLoadClick() {
   async function refreshExecution() {
     if(!sameLoadedVisit||busy)return;
     setBusy('refresh'); setError('');
-    try { setExecution(await journeyAiApi.execution(clean)); setProposal(await journeyAiApi.latest(clean)); }
+    try { setExecution(await journeyAiApi.execution(clean)); setProposal(await journeyAiApi.latest(clean)); setPreview(null); }
     catch (e) { setError(message(e)); } finally { setBusy(''); }
   }
   return <div className="mx-auto max-w-6xl space-y-5">
@@ -309,14 +330,15 @@ function handleLoadClick() {
         : <div className="space-y-3">
           {extra.map(s => <div key={s.specialtyId} className="rounded-lg border border-slate-100 p-3">
             <div className="mb-2 text-sm font-semibold">{s.specialtyName}</div>
-            <select aria-label={`Dịch vụ ${s.specialtyName}`} className={FIELD} value={selected[s.specialtyId] ?? ''} onChange={e => setSelected(v => ({ ...v, [s.specialtyId]: e.target.value }))}>
+            <select aria-label={`Dịch vụ ${s.specialtyName}`} className={FIELD} value={selected[s.specialtyId] ?? ''} onChange={e => {setSelected(v => ({ ...v, [s.specialtyId]: e.target.value }));setConfirm(false);}}>
               <option value="">Chọn dịch vụ EXAM có trong danh mục</option>
               {(services[s.specialtyId] ?? []).map(service => <option key={service.id} value={service.id}>{service.name} · {service.serviceCode} · {service.durationMinutes} phút</option>)}
             </select>
+            {extra.slice(0,extra.findIndex(x=>x.specialtyId===s.specialtyId)).length>0&&<fieldset className="mt-3 space-y-1" disabled={!!busy}><legend className="text-xs font-semibold">Chỉ khám sau khi hoàn thành (tùy chọn)</legend>{extra.slice(0,extra.findIndex(x=>x.specialtyId===s.specialtyId)).map(before=><label key={before.specialtyId} className="flex gap-2 text-sm"><input type="checkbox" checked={(dependencies[s.specialtyId]??[]).includes(before.specialtyId)} onChange={e=>{const checked=e.target.checked;setDependencies(old=>({...old,[s.specialtyId]:checked?[...(old[s.specialtyId]??[]),before.specialtyId]:(old[s.specialtyId]??[]).filter(id=>id!==before.specialtyId)}));setConfirm(false);}}/>{before.specialtyName}</label>)}</fieldset>}
             {!(services[s.specialtyId] ?? []).length && <p className="mt-2 text-sm text-amber-700">Chưa có dịch vụ EXAM ACTIVE tương ứng. Cần cấu hình danh mục dịch vụ S2.</p>}
           </div>)}
           <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={confirm} onChange={e => setConfirm(e.target.checked)} />
-            Tôi là bác sĩ phụ trách, đã kiểm tra chỉ định khám bổ sung và xác nhận chuyên môn. Các bước độc lập, chưa có ràng buộc thứ tự bổ sung.</label>
+            Tôi là bác sĩ phụ trách, đã kiểm tra chỉ định khám bổ sung và xác nhận chuyên môn. Các bước chỉ phụ thuộc nhau khi bác sĩ chọn rõ ở trên. Ràng buộc này áp dụng cho lịch dự kiến; nhân viên vẫn cần kiểm tra thứ tự thực tế khi tiếp nhận.</label>
           <button className="btn-primary rounded-lg px-4 py-2 disabled:opacity-50" disabled={(!canApprove || !confirm || !!busy) || !actionAccess.can("cln.record.sign")} onClick={actionAccess.protect("cln.record.sign", () => void approve())} data-required-permission={String(("cln.record.sign"))}>
             Phê duyệt kế hoạch trong S3</button>
           {snapshot.primaryVisit.status !== 'IN_EXAMINATION' && <p className="text-sm text-amber-700">Chỉ phê duyệt khi Visit đang IN_EXAMINATION. Nếu đã ký mà chưa có kế hoạch, phải tạo ca demo mới theo đúng quy trình.</p>}
@@ -324,6 +346,7 @@ function handleLoadClick() {
     </section>}
     {snapshot && sameLoadedVisit && <section className={P}><h2 className="font-semibold text-slate-800">3. Hoàn tất khám chính và xác minh bằng chứng</h2>
       <p className="mt-2 text-sm text-slate-600">Tại trang Khám bệnh: hoàn thiện phiếu, chẩn đoán đúng ca demo và ký. S3 Clinical Outbox và S2 Clinical Inbox phải xử lý xong để Visit thành <code>CLINICALLY_COMPLETED</code>.</p>
+      <button type="button" className="btn-soft mt-3 mr-2" disabled={!!busy} onClick={handleLoadClick}>Tải lại lượt khám sau khi ký</button>
       <button className="mt-3 rounded-lg border border-blue-300 px-4 py-2 text-sm text-blue-700 disabled:opacity-50" onClick={() => void checkEvidence()} disabled={!!busy}>Kiểm tra Clinical + Occupancy</button>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <div className="rounded-lg bg-slate-50 p-3 text-sm">Clinical Proof: <strong>{clinicalProof?.status ?? 'Chưa kiểm tra'}</strong>{!!clinicalProof?.blockers?.length && <p className="mt-1 text-amber-800">{clinicalProof.blockers.join(', ')}</p>}</div>
@@ -332,7 +355,7 @@ function handleLoadClick() {
     </section>}
     {snapshot && sameLoadedVisit && <section className={P}><h2 className="font-semibold text-slate-800">4. Chạy AI tối ưu lịch khám bổ sung</h2>
       <p className="mt-1 text-sm text-slate-500">Chỉ sử dụng slot tương lai còn chỗ, cùng bác sĩ/phòng hợp lệ. Không làm thay đổi lịch hẹn đã xác nhận.</p>
-      <button className="btn-primary mt-3 rounded-lg px-5 py-2 disabled:opacity-50" onClick={actionAccess.protect(["vis.visit.read","cln.record.read"], () => void solve())} disabled={(!!busy || !hasToday || plan?.status !== 'APPROVED') || !actionAccess.can(["vis.visit.read","cln.record.read"])} data-required-permission={String((["vis.visit.read","cln.record.read"]))}>
+      <button className="btn-primary mt-3 rounded-lg px-5 py-2 disabled:opacity-50" onClick={actionAccess.protect(["vis.visit.read","cln.record.read"], () => void solve())} disabled={(!!busy || !hasToday || plan?.status !== 'APPROVED' || !['CLINICALLY_COMPLETED','CLOSED'].includes(snapshot.primaryVisit.status) || (execution!==null&&execution.status!=='NOT_APPLIED')) || !actionAccess.can(["vis.visit.read","cln.record.read"])} data-required-permission={String((["vis.visit.read","cln.record.read"]))}>
         {busy === 'preview' ? 'Đang tính toán...' : 'Chạy CP-SAT và lưu đề xuất'}</button>
       {preview && <div className="mt-4 space-y-3">
         <div className="text-sm"><strong>Solver:</strong> {preview.status} · <strong>Ngày:</strong> {preview.serviceDate} · <strong>Booking:</strong> Chưa áp dụng</div>
@@ -342,9 +365,11 @@ function handleLoadClick() {
               <td className="p-2 text-xs">{(s.resourceIds ?? (s.resourceId ? [s.resourceId] : [])).filter(x => x.startsWith('D:') || x.startsWith('R:')).join(' · ')}</td></tr>)}</tbody></table></div>
           <p className="text-sm">Thời gian còn lại dự kiến: <strong>{preview.patientMetrics[0]?.journeyMinutes ?? '—'} phút</strong> · Chờ ban đầu: <strong>{preview.patientMetrics[0]?.initialWaitMinutes ?? '—'} phút</strong>.</p>
         </>}
-        <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Đây là đề xuất, chưa giữ chỗ. Chỉ Apply sau khi kiểm tra lại thông tin bệnh nhân, bác sĩ và phòng.</p>
+        {preview.comparison&&<JourneyEvaluation comparison={preview.comparison}/>}
+        <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Kết quả tính toán chưa giữ chỗ. Chỉ xác nhận nếu có đề xuất hợp lệ và đã kiểm tra thông tin bệnh nhân, bác sĩ, phòng.</p>
       </div>}
     </section>}
+    {snapshot && sameLoadedVisit && <JourneyBatchPreviewV3 key={clean} visitId={clean} disabled={!!busy||!hasToday||plan?.status!=='APPROVED'||!actionAccess.can(["vis.visit.read","cln.record.read"])}/>}
     {snapshot && sameLoadedVisit && <section className={P}>
       <h2 className="font-semibold text-slate-800">5. Xác nhận áp dụng và theo dõi hành trình</h2>
       <p className="mt-2 text-sm text-slate-600">Bác sĩ phê duyệt chuyên môn; nhân viên có quyền <code>apt.appointment.create</code> xác nhận đặt lịch. Tất cả bước được commit cùng nhau trong S2.</p>
@@ -352,9 +377,9 @@ function handleLoadClick() {
         <p>Proposal: <strong className="font-mono">{proposal.id}</strong></p>
         <p>Trạng thái: <strong>{proposal.status}</strong> · Hết hạn: <strong>{new Date(proposal.expiresAt).toLocaleTimeString('vi-VN')}</strong></p>
         {proposal.steps.map(s => <div key={s.stepId} className="text-slate-600">{s.stepId} · {new Date(s.startAt).toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit' })} · Slot {s.slotId}</div>)}
-        <button className="btn-primary rounded-lg px-4 py-2 disabled:opacity-50" disabled={(!!busy || proposal.status !== 'PROPOSED' || Date.parse(proposal.expiresAt) <= Date.now()) || !actionAccess.can(["vis.visit.read","apt.appointment.create"])}
+        <button className="btn-primary rounded-lg px-4 py-2 disabled:opacity-50" disabled={(!!busy || proposal.status !== 'PROPOSED' || expired) || !actionAccess.can(["vis.visit.read","apt.appointment.create"])}
           onClick={actionAccess.protect(["vis.visit.read","apt.appointment.create"], () => void apply())} data-required-permission={String((["vis.visit.read","apt.appointment.create"]))}>{busy === 'apply' ? 'Đang đặt lịch...' : 'Xác nhận đặt lịch bổ sung'}</button>
-        {proposal.status === 'EXPIRED' && <p className="text-amber-700">Proposal đã hết hạn. Bác sĩ cần chạy CP-SAT lại trước khi Apply.</p>}
+        {(proposal.status === 'EXPIRED' || expired) && <p className="text-amber-700">Proposal đã hết hạn. Bác sĩ cần chạy CP-SAT lại trước khi Apply.</p>}
       </div>}
       {!proposal && <p className="mt-3 text-sm text-slate-500">Chưa có proposal. Bác sĩ hãy chạy CP-SAT trước; sau đó nhân viên điều phối tải lại Visit để Apply.</p>}
       <button className="mt-3 rounded-lg border px-4 py-2 text-sm text-blue-700 disabled:opacity-50" disabled={!!busy} onClick={() => void refreshExecution()}>Tải trạng thái hành trình đã áp dụng</button>
@@ -363,7 +388,9 @@ function handleLoadClick() {
         <p><strong>Journey: {execution.status}</strong></p>
         {execution.steps.map(step => <div key={step.stepId} className="rounded-lg bg-slate-50 p-3">
           <strong>{step.stepId}</strong> · Appointment <code>{step.appointmentId}</code>
-          <p>Appointment: {step.appointmentStatus} · Visit: {step.visitStatus ?? 'Chưa tiếp nhận'} · Queue: {step.queueStatus ?? 'Chưa có'}</p>
+          <p>Lịch hẹn: {step.appointmentStatus} · Lượt khám: {step.visitStatus?visitStatusLabel(step.visitStatus):'Chưa tiếp nhận'} · Hàng đợi: {step.queueStatus ?? 'Chưa có'}</p>
+          <p>Dự kiến: {step.startAt?new Date(step.startAt).toLocaleTimeString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit'}):'—'} – {step.endAt?new Date(step.endAt).toLocaleTimeString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit'}):'—'} · Tiếp nhận thực tế: {step.checkedInAt?new Date(step.checkedInAt).toLocaleTimeString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit'}):'Chưa có'}</p>
+          {!!step.attention?.length&&<WorkHint tone="warning">Cần điều phối kiểm tra: {step.attention.join(' · ')}. AI không tự thay đổi lịch đã xác nhận.</WorkHint>}
           {step.visitId && <Link className="text-blue-700 underline" to={`/examinations?visitId=${step.visitId}`}>Mở Visit S3</Link>}
         </div>)}
         <div className="flex flex-wrap gap-3"><Link to="/reception" className="text-blue-700 underline">Tiếp nhận Appointment bổ sung</Link><Link to="/queue" className="text-blue-700 underline">Theo dõi hàng chờ</Link></div>
