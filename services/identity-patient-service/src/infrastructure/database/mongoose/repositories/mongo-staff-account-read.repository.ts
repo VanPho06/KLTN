@@ -95,6 +95,8 @@ export class MongoStaffAccountReadRepository implements StaffAccountReadReposito
       facilityId: objectId(facilityId), userAccountId: { $type: 'objectId' },
       ...(query.staffStatus ? { status: query.staffStatus } : {}),
       ...(query.jobType ? { jobType: query.jobType } : {}),
+      ...(query.departmentId ? {departmentId:objectId(query.departmentId)} : {}),
+      ...(query.specialtyId ? {specialtyIds:objectId(query.specialtyId)} : {}),
     };
     const pipeline: PipelineStage[] = [
       { $match: initialMatch },

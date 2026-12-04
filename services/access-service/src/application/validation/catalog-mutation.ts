@@ -25,8 +25,9 @@ function version(value: unknown): number {
 export function parseCreate(kind: CatalogKind, body: unknown): CatalogCreateFields {
   const codeField = { departments: 'departmentCode', specialties: 'specialtyCode', rooms: 'roomCode' }[kind];
   const keys = kind === 'departments' ? [codeField,'name','description'] : kind === 'specialties' ? [codeField,'name','description','departmentId'] : [codeField,'name','departmentId','roomType'];
-  const b = object(body, keys), code = text(b[codeField], codeField, 40).toUpperCase();
-  if (!/^[A-Z0-9][A-Z0-9_-]{0,39}$/.test(code)) bad(`${codeField} chỉ dùng A–Z, 0–9, _ và -`);
+  const b = object(body, keys), code = b[codeField] === undefined ? '' : text(b[codeField], codeField, 40).toUpperCase();
+  if (code && !/^[A-Z0-9][A-Z0-9_-]{0,39}$/.test(code)) bad(`${codeField} chỉ dùng A–Z, 0–9, _ và -`);
+  if (new RegExp(`^${{departments:'DEP',specialties:'SPC',rooms:'ROOM'}[kind]}-[0-9]{6}$`).test(code)) bad('Dải mã này do hệ thống cấp');
   const fields: CatalogCreateFields = { code, name: text(b.name,'name',150), description: kind === 'rooms' ? null : description(b.description), departmentId: null };
   if (kind === 'specialties') fields.departmentId = mutationId(b.departmentId);
   if (kind === 'rooms') {

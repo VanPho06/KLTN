@@ -32,11 +32,7 @@ export const staffAccountErrorHandler: ErrorRequestHandler = (error: unknown, _r
     res.status(415).json({ error: { code: 'UNSUPPORTED_ENCODING', message: 'Yêu cầu phải dùng JSON UTF-8, không nén' } });
     return;
   }
-  if(error) 
-  {
-    console.log(error)
-    console.log("taiday")
-  }
+  if(error) console.error('STAFF_ACCOUNT_REQUEST_FAILED',{name:error instanceof Error?error.name:'Unknown'});
   // 401/403 do authorizationErrorHandler đã có xử lý; lỗi khác đi handler chung.
   next(error);
 };

@@ -39,7 +39,7 @@ export interface DepartmentPage {
 
 // Input tạo khoa
 export interface CreateDepartmentInput {
-  departmentCode: string;
+  departmentCode?: string;
   name: string;
   description?: string | null;
 }

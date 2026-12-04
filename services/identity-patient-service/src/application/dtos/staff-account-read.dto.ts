@@ -7,6 +7,8 @@ export interface ListStaffAccountsInput {
   page?: number;
   pageSize?: number;
   q?: string;
+  departmentId?: string;
+  specialtyId?: string;
   jobType?: StaffJobType;
   staffStatus?: StaffProfileStatus;
   accountStatus?: StaffLoginStatus;

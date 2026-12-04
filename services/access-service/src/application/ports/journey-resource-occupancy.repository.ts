@@ -1,4 +1,5 @@
 import type { OccupancyInput, OccupancySchedule } from '../../domain/journey/journey-resource-occupancy.policy.js';
+import type { PatientAvailabilityEvidence } from '../../domain/journey/patient-availability.policy.js';
 
 /** S2-only read model. Caller supplies trusted S2 snapshot candidate tuples. */
 export interface JourneyResourceOccupancyRepository {
@@ -6,5 +7,6 @@ export interface JourneyResourceOccupancyRepository {
     facilityId: string,
     serviceDate: string,
     schedules: readonly (OccupancySchedule & {roomVersion: number})[],
-  ): Promise<Pick<OccupancyInput,'slots'|'queues'|'visits'|'appointments'>>;
+    patientScope?: {visitId:string; now:string},
+  ): Promise<Pick<OccupancyInput,'slots'|'queues'|'visits'|'appointments'> & {patientAvailability?:PatientAvailabilityEvidence}>;
 }

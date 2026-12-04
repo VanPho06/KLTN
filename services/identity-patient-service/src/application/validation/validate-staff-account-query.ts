@@ -3,7 +3,7 @@ import type { ListStaffAccountsInput } from '../dtos/staff-account-read.dto.js';
 import type { StaffAccountListQuery } from '../ports/staff-account-read.repository.js';
 import { StaffAccountReadError } from '../errors/staff-account-read.error.js';
 
-const fields = new Set(['page', 'pageSize', 'q', 'jobType', 'staffStatus', 'accountStatus']);
+const fields = new Set(['page', 'pageSize', 'q', 'jobType', 'staffStatus', 'accountStatus', 'departmentId', 'specialtyId']);
 function invalid(field: string, message: string): never {
   throw new StaffAccountReadError('INVALID_STAFF_QUERY', message, field);
 }
@@ -27,8 +27,11 @@ export function validateStaffAccountQuery(input: ListStaffAccountsInput): StaffA
   if (input.accountStatus !== undefined && !['PENDING', 'ACTIVE', 'LOCKED', 'DISABLED'].includes(input.accountStatus)) {
     invalid('accountStatus', 'Trạng thái tài khoản không hợp lệ');
   }
+  for(const key of ['departmentId','specialtyId'] as const){const v=input[key];if(v!==undefined&&(typeof v!=='string'||! /^[a-f0-9]{24}$/i.test(v)))invalid(key,'ID không hợp lệ');}
   return {
     page, pageSize,
+    ...(input.departmentId===undefined?{}:{departmentId:input.departmentId.toLowerCase()}),
+    ...(input.specialtyId===undefined?{}:{specialtyId:input.specialtyId.toLowerCase()}),
     ...(q ? { q } : {}),
     ...(input.jobType === undefined ? {} : { jobType: input.jobType }),
     ...(input.staffStatus === undefined ? {} : { staffStatus: input.staffStatus }),

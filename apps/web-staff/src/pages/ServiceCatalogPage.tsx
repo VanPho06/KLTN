@@ -436,14 +436,9 @@ export function ServiceCatalogPage() {
     setErrorMessage(null);
 
     const name = createForm.name.trim();
-    const code = createForm.serviceCode.trim().toUpperCase();
     const durationMinutes =
       Number(createForm.durationMinutes);
 
-    if (!/^[A-Z0-9][A-Z0-9_-]{0,39}$/.test(code)) {
-      setErrorMessage('Mã dịch vụ không hợp lệ.');
-      return;
-    }
 
     if (!name || name.length > 200) {
       setErrorMessage('Tên dịch vụ phải có 1–200 ký tự.');
@@ -482,7 +477,6 @@ export function ServiceCatalogPage() {
     }
 
     const input: CreateServiceInput = {
-      serviceCode: code,
       name,
       serviceType: createForm.serviceType,
 
@@ -915,20 +909,7 @@ export function ServiceCatalogPage() {
         size="lg"
       >
         <form onSubmit={actionAccess.protect("cfg.service.create", submitCreate)} className="space-y-4">
-          <Field label="Mã dịch vụ" required>
-            <input
-              className="field"
-              maxLength={40}
-              value={createForm.serviceCode}
-              onChange={event =>
-                setCreateForm(form => ({
-                  ...form,
-                  serviceCode: event.target.value.toUpperCase(),
-                }))
-              }
-              required
-            />
-          </Field>
+          <Field label="Mã dịch vụ"><input className="field bg-slate-50" value="Tự động phát sinh khi lưu" readOnly /></Field>
 
           <Field label="Tên dịch vụ" required>
             <input

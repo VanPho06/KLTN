@@ -55,7 +55,7 @@ export interface RoomPage {
 
 // 4. Request tạo phòng
 export interface CreateRoomInput {
-  roomCode: string;
+  roomCode?: string;
   name: string;
   departmentId: string | null;
   roomType: RoomType;

@@ -34,9 +34,12 @@ export class StaffAccountController {
       }
 
       const data = await this.createStaffAccount.execute(
-        { accountId: account.accountId, correlationId: requestId },
+        { accountId: account.accountId, correlationId: requestId, ...((parsed.data.staffCode===undefined||parsed.data.departmentId!==undefined||parsed.data.specialtyIds!==undefined||parsed.data.licenseNo!==undefined)&&req.get('authorization') ? {authorizationHeader:req.get('authorization')!}: {}) },
         {
-          staffCode: parsed.data.staffCode, fullName: parsed.data.fullName,
+          ...(parsed.data.staffCode===undefined?{}:{staffCode:parsed.data.staffCode}), fullName: parsed.data.fullName,
+          ...(parsed.data.departmentId===undefined?{}:{departmentId:parsed.data.departmentId}),
+          ...(parsed.data.specialtyIds===undefined?{}:{specialtyIds:parsed.data.specialtyIds}),
+          ...(parsed.data.licenseNo===undefined?{}:{licenseNo:parsed.data.licenseNo}),
           jobType: parsed.data.jobType, phone: parsed.data.phone, password: parsed.data.password,
           ...(parsed.data.email === undefined ? {} : { email: parsed.data.email }),
         },

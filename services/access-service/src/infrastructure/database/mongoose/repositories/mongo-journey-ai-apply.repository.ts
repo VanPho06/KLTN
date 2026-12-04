@@ -13,6 +13,7 @@ import { journeyApplyBlockers, type ApplyStep, OBJECT_ID } from '../../../../dom
 import { CAPACITY_STATUSES } from '../../../../domain/scheduling/appointment.js';
 import { JOURNEY_CONSUMER } from '@shms/clinical-events/journey';
 import { MongoAppointmentRepository } from './mongo-appointment.repository.js';
+import { assertPatientAppointmentAvailable } from './patient-appointment-availability.js';
 
 const O = (id:string) => new Types.ObjectId(id);
 const hex=(value:unknown):string => value instanceof Types.ObjectId ? value.toHexString() : '';
@@ -108,9 +109,13 @@ export class MongoJourneyAiApplyRepository implements JourneyAiApplyRepository {
         !Number.isSafeInteger(r.startMinute)||!Number.isSafeInteger(r.endMinute))
         return fail('INVALID_AI_RESULT','AI trả bước không thuộc kế hoạch được duyệt');
       used.add(step.stepId);
-      if(!Array.isArray(r.resourceIds)||r.resourceIds.length!==3||r.resourceIds.some(x=>typeof x!=='string'))
-        return fail('INVALID_AI_RESULT','AI phải chọn đúng doctor, room và schedule');
-      const ids=r.resourceIds as string[];
+      if(!Array.isArray(r.resourceIds)||![3,4].includes(r.resourceIds.length)||r.resourceIds.some(x=>typeof x!=='string'))
+        return fail('INVALID_AI_RESULT','AI phải chọn đúng doctor, room, schedule và ràng buộc bệnh nhân');
+      const resourceIds=r.resourceIds as string[];
+      if(resourceIds.length===4&&resourceIds.filter(x=>x===`P:${preview.visitId}`).length!==1)
+        return fail('INVALID_AI_RESULT','AI trả ràng buộc bệnh nhân không khớp Visit');
+      const ids=resourceIds.filter(x=>!x.startsWith('P:'));
+      if(ids.length!==3)return fail('INVALID_AI_RESULT','AI trả tài nguyên không hợp lệ');
       const doctor=ids.find(x=>x.startsWith('D:'))?.slice(2)??'';
       const room=ids.find(x=>x.startsWith('R:'))?.slice(2)??'';
       const schedule=ids.find(x=>x.startsWith('W:'))?.slice(2)??'';
@@ -135,6 +140,8 @@ export class MongoJourneyAiApplyRepository implements JourneyAiApplyRepository {
     }
     const errors=journeyApplyBlockers(steps,now.getTime(),preview.serviceDate);
     if(errors.length)return fail('INVALID_AI_RESULT',`AI_JOURNEY_APPLY_BLOCKED:${errors.join(',')}`);
+    // Check current patient time BEFORE persisting a proposal; Apply repeats inside the transaction.
+    for(const step of steps)await assertPatientAppointmentAvailable(db,facilityId,visit.patientId,new Date(step.startAt),new Date(step.endAt),new Date());
     const p:Proposed={_id:new Types.ObjectId(),facilityId,primaryVisitId:visitId,patientId:visit.patientId,
       planId:ev.planId,clinicalVersion:ev.clinicalVersion,evidenceEventId:ev.eventId,
       serviceDate:preview.serviceDate,scenarioId:preview.scenarioId,status:'PROPOSED',steps,
@@ -199,6 +206,7 @@ export class MongoJourneyAiApplyRepository implements JourneyAiApplyRepository {
         s.reservedCount!==0||s.capacity!==1||s.mode!=='IN_PERSON'||
         +s.startAt!==Date.parse(step.startAt)||+s.endAt!==Date.parse(step.endAt))
         return fail('AI_SLOT_CHANGED','Slot đã thay đổi sau khi AI đề xuất');
+      await assertPatientAppointmentAvailable(db,F,p.patientId,new Date(step.startAt),new Date(step.endAt),now,session);
       // Check active queue before creating a new future commitment; unknown queue end is unsafe.
       const activeQueue=await db.collection('queue_entries').findOne({facilityId:F,serviceDate:p.serviceDate,active:true,
         $or:[{doctorId:O(step.doctorId)},{roomId:O(step.roomId)}]}, {session,projection:{_id:1}});
@@ -284,7 +292,7 @@ export class MongoJourneyAiApplyRepository implements JourneyAiApplyRepository {
     const steps=[];
     for(const s of e.steps){
       const a=await db.collection('appointments').findOne({_id:O(s.appointmentId),facilityId:F},{projection:{status:1,slotId:1}});
-      const v=await db.collection('visits').findOne({facilityId:F,appointmentId:O(s.appointmentId)},{projection:{_id:1,status:1,checkedInAt:1}});
+      const v=await db.collection('visits').findOne({facilityId:F,appointmentId:O(s.appointmentId)},{projection:{_id:1,status:1,reception:1}});
       const q=v?await db.collection('queue_entries').findOne({facilityId:F,visitId:v._id},
         {sort:{createdAt:-1},projection:{status:1}}):null;
       const appointmentStatus=a?.status??'MISSING';
@@ -293,7 +301,7 @@ export class MongoJourneyAiApplyRepository implements JourneyAiApplyRepository {
       if(['CANCELLED','NO_SHOW','RESCHEDULED'].includes(appointmentStatus))attention.push(`APPOINTMENT_${appointmentStatus}`);
       if(a&&hex(a.slotId)!==s.slotId)attention.push('SLOT_CHANGED');
       if(v?.status==='CANCELLED')attention.push('VISIT_CANCELLED');
-      const checkedInAt=v?.checkedInAt instanceof Date&&Number.isFinite(v.checkedInAt.getTime())?v.checkedInAt.toISOString():null;
+      const checkedInAt=v?.reception?.checkedInAt instanceof Date&&Number.isFinite(v.reception.checkedInAt.getTime())?v.reception.checkedInAt.toISOString():null;
       steps.push({...s,appointmentStatus,visitId:hex(v?._id),visitStatus:v?.status??null,queueStatus:q?.status??null,checkedInAt,attention});
     }
     const completed=steps.length>0&&steps.every(s=>!s.attention.length&&['CLINICALLY_COMPLETED','CLOSED'].includes(s.visitStatus??''));

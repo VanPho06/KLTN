@@ -1,3 +1,4 @@
+import { verifyStaffCatalog } from '../infrastructure/staff-catalog-directory.js';
 import { CreateStaffAccountUseCase } from '../application/usecases/create-staff-account.use-case.js';
 import type { RequireStaffPermissionUseCase } from '../application/usecases/require-staff-permission.use-case.js';
 import type { PasswordHasher } from '../application/ports/password-hasher.js';
@@ -24,6 +25,7 @@ export function createStaffAccountModule(dependencies: StaffAccountModuleDepende
       dependencies.requireStaffPermissionUseCase,
       dependencies.passwordHasher,
       identifiers,
+      verifyStaffCatalog,
     ),
   };
 }

@@ -1,4 +1,8 @@
 import { randomUUID } from 'node:crypto';
+import { staffProfileHandler } from '../controllers/staff-profile.controller.js';
+import { ManageStaffProfileUseCase } from '../../../application/usecases/manage-staff-profile.use-case.js';
+import { MongoStaffProfileRepository } from '../../../infrastructure/database/mongoose/repositories/mongo-staff-profile.repository.js';
+import { verifyStaffCatalog } from '../../../infrastructure/staff-catalog-directory.js';
 import { json, type Router, type RequestHandler } from 'express';
 import type { CreateStaffAccountUseCase } from '../../../application/usecases/create-staff-account.use-case.js';
 import type { ResolveStaffFacilityScopeUseCase } from '../../../application/usecases/resolve-staff-facility-scope.use-case.js';
@@ -64,6 +68,10 @@ export function registerCreateStaffAccountRoute(
   const requireStaffCreate = createRequireFacilityPermissionMiddleware(
     'iam.staff.create', useCases.resolveStaffFacilityScopeUseCase, useCases.requireStaffPermissionUseCase,
   );
+  const staffProfile=new ManageStaffProfileUseCase(new MongoStaffProfileRepository(),verifyStaffCatalog);
+  const requireStaffRead = createRequireFacilityPermissionMiddleware('iam.staff.read',useCases.resolveStaffFacilityScopeUseCase,useCases.requireStaffPermissionUseCase);
+  router.get('/staff/:staffId/profile',prepareRequest,options.limiter,authenticate,requireStaffRead,requireStaffCreate,staffProfileHandler(staffProfile,false),staffAccountErrorHandler);
+  router.patch('/staff/:staffId/profile',prepareRequest,options.limiter,authenticate,requireStaffRead,requireStaffCreate,requireJson,json({limit:'8kb',inflate:false,strict:true}),staffProfileHandler(staffProfile,true),staffAccountErrorHandler);
   const controller = new StaffAccountController(useCases.createStaffAccountUseCase);
   router.post('/staff',
     prepareRequest, options.limiter, authenticate, requireStaffCreate, requireJson,

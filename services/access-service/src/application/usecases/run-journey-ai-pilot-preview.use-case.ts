@@ -13,6 +13,7 @@ import { buildJourneyPreviewScenario } from './build-journey-preview-scenario.js
 import type { JourneyPlanningEvidenceBatch, ResearchScenario } from './build-journey-preview-scenario.js';
 import { parseJourneyVisitId } from './journey-request.use-cases.js';
 import { mergeJourneyEvidenceV3, type CollectedJourneyEvidence } from './merge-journey-evidence-v3.js';
+import { attachPatientAvailability } from './attach-patient-availability.js';
 
 const LOCAL = new Set(['127.0.0.1', 'localhost', '[::1]']);
 const IGNORE_LEGACY_BLOCKERS = new Set([
@@ -107,6 +108,7 @@ export class RunJourneyAiPilotPreviewUseCase {
         const raw = record(await response.json());
         return record(raw.data ?? raw);
       };
+      const patientProofs=new Map<string,unknown>();
       const collect = async (visitId: string): Promise<CollectedJourneyEvidence & {facility: Record<string, unknown>}> => {
       const base = `/access/journeys/visits/${visitId}`;
       const snapshot = await get(`${base}/snapshot`);
@@ -144,6 +146,8 @@ export class RunJourneyAiPilotPreviewUseCase {
         'S1_PRACTITIONER_PROOF_INVALID');
       requireVerified(occupancy.s2SourceHash === snapshot.sourceHash && occupancy.occupancyComplete === true &&
         occupancy.status === 'VERIFIED', 'S2_OCCUPANCY_NOT_VERIFIED');
+      requireVerified(occupancy.patientAvailability, 'PATIENT_AVAILABILITY_MISSING');
+      patientProofs.set(visitId,occupancy.patientAvailability);
       requireVerified(clinicalProof.status === 'VERIFIED' && Array.isArray(clinicalProof.blockers) &&
         clinicalProof.blockers.length === 0, 'S2_S3_CLINICAL_PROOF_NOT_VERIFIED');
       requireVerified(clinicalPlanRead.status === 'APPROVED', 'S3_PLAN_NOT_APPROVED');
@@ -222,8 +226,11 @@ export class RunJourneyAiPilotPreviewUseCase {
       const compiled = buildJourneyPreviewScenario(batch);
       requireVerified(compiled.status === 'PREVIEW_INPUT_READY',
         `D33_${compiled.status === 'BLOCKED' ? compiled.blockers.join(',') : 'UNKNOWN'}`);
-      const output = await solveScenario(compiled.scenario);
-      requireVerified(output.scenarioId === compiled.scenario.scenarioId && output.previewOnly === true &&
+      let scenario:ResearchScenario;
+      try{scenario=attachPatientAvailability(compiled.scenario,patientProofs,actor.facilityId,day,localNow());}
+      catch(error){throw new CatalogError('INVALID_INPUT',`AI_JOURNEY_BLOCKED:${error instanceof Error?error.message:'PATIENT_AVAILABILITY_INVALID'}`);}
+      const output = await solveScenario(scenario);
+      requireVerified(output.scenarioId === scenario.scenarioId && output.previewOnly === true &&
         output.readyForApply === false && output.writesS2 === false, 'UNTRUSTED_SOLVER_RESULT');
       const result = record(output.result);
       const comparison = record(output.comparison);
@@ -231,7 +238,7 @@ export class RunJourneyAiPilotPreviewUseCase {
         comparison.cpSatStatus === result.status && comparison.noWrites === true &&
         typeof comparison.scenarioSha256 === 'string' && /^[a-f0-9]{64}$/.test(comparison.scenarioSha256),
         'UNVERIFIED_COMPARISON');
-      requireVerified(result.scenarioId === compiled.scenario.scenarioId &&
+      requireVerified(result.scenarioId === scenario.scenarioId &&
         ['OPTIMAL', 'FEASIBLE', 'INFEASIBLE', 'UNKNOWN'].includes(String(result.status)),
         'UNEXPECTED_SOLVER_STATUS');
       if (allPending) await unchanged();
@@ -239,7 +246,7 @@ export class RunJourneyAiPilotPreviewUseCase {
         status: result.status,
         visitId, facilityId: actor.facilityId, serviceDate: day,
         previewOnly: true, readyForApply: false, writesS2: false,
-        scenarioId: compiled.scenario.scenarioId,
+        scenarioId: scenario.scenarioId,
         schedule: Array.isArray(result.schedule) ? result.schedule : [],
         patientMetrics: Array.isArray(result.patientMetrics) ? result.patientMetrics : [],
         provenance: compiled.provenance,

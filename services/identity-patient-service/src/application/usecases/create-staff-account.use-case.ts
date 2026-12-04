@@ -6,6 +6,8 @@ import type { StaffAccountRepository, CreatedStaffAccount } from '../ports/staff
 import type { StaffAuthorizationRepository } from '../ports/staff-authorization.repository.js';
 import { validateCreateStaffAccountInput } from '../validation/validate-create-staff-account.input.js';
 import type { RequireStaffPermissionUseCase } from './require-staff-permission.use-case.js';
+import type { StaffAssignment } from '../validation/staff-assignment.js';
+import { InvalidStaffAccountInputError } from '../errors/invalid-staff-account-input.error.js';
 
 const isId = (value: unknown): value is string =>
   typeof value === 'string' && /^[a-f0-9]{24}$/i.test(value);
@@ -17,6 +19,7 @@ export class CreateStaffAccountUseCase {
     private readonly permissions: Pick<RequireStaffPermissionUseCase, 'execute'>,
     private readonly passwordHasher: PasswordHasher,
     private readonly identifiers: StaffAccountIdentifierNormalizer,
+    private readonly verifyCatalog?: (facilityId:string, header:string|undefined, assignment:StaffAssignment)=>Promise<void>,
   ) {}
 
   async execute(
@@ -55,6 +58,10 @@ export class CreateStaffAccountUseCase {
     });
 
     const data = validateCreateStaffAccountInput(input, this.identifiers);
+    if (data.departmentId !== undefined) {
+      if(!this.verifyCatalog)throw new InvalidStaffAccountInputError('body','Chưa cấu hình xác minh danh mục S2');
+      await this.verifyCatalog(facilityId,actor.authorizationHeader,{departmentId:data.departmentId,specialtyIds:data.specialtyIds??[],licenseNo:data.licenseNo??null});
+    }
     const passwordHash = await this.passwordHasher.hash(data.password);
     if (typeof passwordHash !== 'string' || passwordHash.length === 0) {
       throw new Error('PasswordHasher không trả về hash hợp lệ');
@@ -73,6 +80,7 @@ export class CreateStaffAccountUseCase {
       phone: data.phone,
       email: data.email,
       passwordHash,
+      ...(data.departmentId === undefined ? {} : {departmentId:data.departmentId,specialtyIds:data.specialtyIds??[],licenseNo:data.licenseNo??null}),
     });
 
     // Chỉ xuất các trường thuộc hợp đồng, không phát tán dữ liệu thừa từ adapter.

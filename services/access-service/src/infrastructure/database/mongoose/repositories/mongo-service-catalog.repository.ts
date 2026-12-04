@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { reserveBusinessCode } from './business-code.js';
 import { Types, mongo, type Connection, type ClientSession, type QueryFilter } from 'mongoose';
 import type { CatalogActor } from '../../../../application/ports/catalog-authorization.port.js';
 import type { ServiceCatalogRepository, ServiceCatalogView, ServiceCatalogQuery, ServiceCatalogCommand, ServiceCatalogWriteResult } from '../../../../application/ports/service-catalog.repository.js';
@@ -35,6 +36,8 @@ export class MongoServiceCatalogRepository implements ServiceCatalogRepository {
     const db = this.connection.db;
     if (!db || db.databaseName !== 'shms_access') throw new CatalogError('CATALOG_STORAGE_NOT_READY','Storage S2 chưa sẵn sàng');
     const facilityId = new Types.ObjectId(actor.facilityId);
+    const generatedCode = command.operation === 'CREATE' && !command.fields.serviceCode
+      ? await reserveBusinessCode(db,facilityId,'service_catalogs','serviceCode','SVC') : null;
     try {
       return await this.connection.transaction<ServiceCatalogWriteResult>(async session=>{
         // Cùng guard với S2.3: tạo dịch vụ và ngừng khoa/chuyên khoa phải cạnh tranh cùng điểm ghi.
@@ -48,7 +51,7 @@ export class MongoServiceCatalogRepository implements ServiceCatalogRepository {
             fields.departmentId ? new Types.ObjectId(fields.departmentId) : null,
             fields.specialtyId ? new Types.ObjectId(fields.specialtyId) : null);
           const now = new Date();
-          const document = new ServiceCatalogModel({...fields,...refs,_id:new Types.ObjectId(),facilityId,status:'ACTIVE',version:0,createdAt:now,updatedAt:now});
+          const document = new ServiceCatalogModel({...fields,serviceCode:generatedCode ?? fields.serviceCode,...refs,_id:new Types.ObjectId(),facilityId,status:'ACTIVE',version:0,createdAt:now,updatedAt:now});
           await document.validate();
           const created = document.toObject();
           await collection.insertOne(created,{session});

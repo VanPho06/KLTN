@@ -1,14 +1,16 @@
 import { Buffer } from 'node:buffer';
+import { parseStaffAssignment } from './staff-assignment.js';
 import { STAFF_JOB_TYPES, type StaffJobType } from '../../domain/authorization/staff-job-type.js';
 import type { CreateStaffAccountInput } from '../ports/create-staff-account.input.js';
 import { InvalidStaffAccountInputError } from '../errors/invalid-staff-account-input.error.js';
 import type { StaffAccountIdentifierNormalizer } from '../ports/staff-account-identifier-normalizer.js';
 
-export type ValidatedStaffAccountInput = Omit<CreateStaffAccountInput, 'email'> & {
+export type ValidatedStaffAccountInput = Omit<CreateStaffAccountInput, 'email' | 'staffCode'> & {
+  staffCode: string;
   email: string | null;
 };
 
-const fields = new Set(['staffCode', 'fullName', 'jobType', 'phone', 'email', 'password']);
+const fields = new Set(['staffCode', 'fullName', 'jobType', 'phone', 'email', 'password', 'departmentId', 'specialtyIds', 'licenseNo']);
 const isJobType = (value: unknown): value is StaffJobType =>
   STAFF_JOB_TYPES.some((jobType) => jobType === value);
 
@@ -23,14 +25,15 @@ export function validateCreateStaffAccountInput(
     throw new InvalidStaffAccountInputError('body', 'Dữ liệu chứa trường không được phép');
   }
 
-  if (typeof input.staffCode !== 'string') {
+  if (input.staffCode !== undefined && typeof input.staffCode !== 'string') {
     throw new InvalidStaffAccountInputError('staffCode', 'Mã nhân viên phải là chuỗi');
   }
-  const staffCode = input.staffCode.trim().toUpperCase();
-  if (!/^[A-Z0-9][A-Z0-9_-]{0,29}$/.test(staffCode)) {
+  const staffCode = input.staffCode === undefined ? '' : input.staffCode.trim().toUpperCase();
+  if (input.staffCode !== undefined && !/^[A-Z0-9][A-Z0-9_-]{0,29}$/.test(staffCode)) {
     throw new InvalidStaffAccountInputError('staffCode', 'Mã nhân viên gồm 1–30 ký tự: chữ không dấu, số, gạch ngang hoặc gạch dưới; bắt đầu bằng chữ hoặc số');
   }
 
+  if (/^STF-[0-9]{6}$/.test(staffCode)) throw new InvalidStaffAccountInputError('staffCode','Dải STF-xxxxxx do hệ thống cấp');
   if (typeof input.fullName !== 'string' || /[\u0000-\u001f\u007f]/u.test(input.fullName)) {
     throw new InvalidStaffAccountInputError('fullName', 'Họ tên phải là chuỗi và không chứa ký tự điều khiển');
   }
@@ -81,5 +84,6 @@ export function validateCreateStaffAccountInput(
 
   // Liệt kê rõ từng trường. Không trải ...input vào lệnh ghi database.
   // Không trim/normalize mật khẩu: giữ nguyên chuỗi người dùng đã nhập.
-  return { staffCode, fullName, jobType: input.jobType, phone, email, password: input.password };
+  const assignment = input.staffCode === undefined || ['departmentId','specialtyIds','licenseNo'].some(k=>Object.prototype.hasOwnProperty.call(input,k)) ? parseStaffAssignment(input.jobType,input) : {};
+  return { staffCode, fullName, jobType: input.jobType, phone, email, password: input.password, ...assignment };
 }

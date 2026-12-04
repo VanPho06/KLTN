@@ -9,6 +9,8 @@ export const listStaffAccountsQuerySchema = z.strictObject({
   page: integerQuery.optional(),
   pageSize: integerQuery.optional(),
   q: z.string().optional(),
+  departmentId: z.string().regex(/^[a-f0-9]{24}$/i).optional(),
+  specialtyId: z.string().regex(/^[a-f0-9]{24}$/i).optional(),
   jobType: z.enum(STAFF_JOB_TYPES).optional(),
   staffStatus: z.enum(['ACTIVE', 'ON_LEAVE', 'INACTIVE']).optional(),
   accountStatus: z.enum(['PENDING', 'ACTIVE', 'LOCKED', 'DISABLED']).optional(),

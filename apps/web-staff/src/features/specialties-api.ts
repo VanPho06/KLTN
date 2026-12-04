@@ -38,7 +38,7 @@ export interface SpecialtyPage {
 }
 
 export interface CreateSpecialtyInput {
-  specialtyCode: string;
+  specialtyCode?: string;
   name: string;
   departmentId: string;
   description?: string | null;

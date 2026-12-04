@@ -24,8 +24,9 @@ function type(value:unknown):ServiceType {
 }
 export function parseCreateService(body:unknown):CreateServiceCatalogInput {
   const b = obj(body,['serviceCode','name','serviceType','departmentId','specialtyId','durationMinutes','requiresRoom']);
-  const serviceCode = text(b.serviceCode,'serviceCode',40).toUpperCase();
-  if (!/^[A-Z0-9][A-Z0-9_-]{0,39}$/.test(serviceCode)) bad('serviceCode chỉ dùng A–Z, 0–9, _ và -, bắt đầu bằng chữ/số');
+  const serviceCode = b.serviceCode === undefined ? '' : text(b.serviceCode,'serviceCode',40).toUpperCase();
+  if (serviceCode && !/^[A-Z0-9][A-Z0-9_-]{0,39}$/.test(serviceCode)) bad('serviceCode chỉ dùng A–Z, 0–9, _ và -, bắt đầu bằng chữ/số');
+  if (/^SVC-[0-9]{6}$/.test(serviceCode)) bad('Dải mã SVC do hệ thống cấp');
   const serviceType = type(b.serviceType);
   const specialtyId = b.specialtyId == null ? null : mutationId(b.specialtyId);
   if (serviceNeedsSpecialty(serviceType) && !specialtyId) bad('EXAM/TELECONSULT cần specialtyId để đặt bác sĩ theo chuyên khoa');

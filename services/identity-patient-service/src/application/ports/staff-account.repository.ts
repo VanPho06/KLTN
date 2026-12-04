@@ -12,6 +12,9 @@ export interface CreatePendingStaffAccountInput {
   phone: string;
   email: string | null;
   passwordHash: string;
+  departmentId?: string | null;
+  specialtyIds?: string[];
+  licenseNo?: string | null;
 }
 export interface CreatedStaffAccount {
   accountId: string;

@@ -16,6 +16,7 @@ import type { ServiceCatalogRecord } from '../models/service-catalog.model.js';
 import { snapshotValid } from './mongo-appointment-slot.repository.js';
 import { scheduleView } from './mongo-doctor-schedule.repository.js';
 import { appointmentSearchPatterns } from './appointment-search-patterns.js';
+import { assertPatientAppointmentAvailable } from './patient-appointment-availability.js';
 type StoredAppointment = AppointmentRecord & { _id: Types.ObjectId };
 type StoredSlot = AppointmentSlotRecord & { _id: Types.ObjectId };
 interface BookingReceipt {
@@ -211,27 +212,7 @@ export class MongoAppointmentRepository implements AppointmentRepository, Appoin
 
     const patientId = new Types.ObjectId(c.patientId);
 
-    const overlap = await db.collection("appointments").findOne(
-      {
-        facilityId,
-        patientId,
-        status: { $in: [...CAPACITY_STATUSES] },
-        startAt: { $lt: s.endAt },
-        endAt: { $gt: s.startAt },
-      },
-      {
-        session,
-        projection: { _id: 1 },
-        maxTimeMS: 2000,
-      }
-    );
-
-    if (overlap) {
-      throw new CatalogError(
-        "PATIENT_APPOINTMENT_CONFLICT",
-        "Bệnh nhân đã có lịch khám trùng thời gian"
-      );
-    }
+    await assertPatientAppointmentAvailable(db,facilityId,patientId,s.startAt,s.endAt,now,session);
 
     const id = new Types.ObjectId();
 
@@ -493,11 +474,7 @@ export class MongoAppointmentRepository implements AppointmentRepository, Appoin
         const service = await db.collection<ServiceCatalogRecord & { _id: Types.ObjectId }>('service_catalogs').findOne({ _id: original.serviceId, facilityId, status: 'ACTIVE' }, { session });
         if (!service || !(service.specialtyId instanceof Types.ObjectId) || !service.specialtyId.equals(target.specialtyId) ||
           !(service.departmentId instanceof Types.ObjectId) || !service.departmentId.equals(departmentId) || !serviceFitsSlot(service, target)) throw new CatalogError('SERVICE_NOT_BOOKABLE', 'Dịch vụ cũ không còn phù hợp với slot đích');
-        const overlap = await collection.findOne({
-          _id: { $ne: original._id }, facilityId, patientId: original.patientId, status: { $in: [...CAPACITY_STATUSES] },
-          startAt: { $lt: target.endAt }, endAt: { $gt: target.startAt },
-        }, { session, projection: { _id: 1 }, maxTimeMS: 2000 });
-        if (overlap) throw new CatalogError('PATIENT_APPOINTMENT_CONFLICT', 'Người bệnh có lịch khác trùng thời gian với slot đích');
+        await assertPatientAppointmentAvailable(db,facilityId,original.patientId,target.startAt,target.endAt,now,session,original._id);
 
         const id = new Types.ObjectId();
         const document = new AppointmentModel({

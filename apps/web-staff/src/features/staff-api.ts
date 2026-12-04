@@ -82,12 +82,17 @@ export interface ListStaffAccountsParams {
   page?: number;
   pageSize?: number;
   q?: string;
+  departmentId?: string;
+  specialtyId?: string;
   jobType?: StaffJobType;
   staffStatus?: StaffStatus;
   accountStatus?: StaffAccountStatus;
 }
 export interface CreateStaffAccountInput {
-  staffCode: string;
+  staffCode?: string;
+  departmentId?: string | null;
+  specialtyIds?: string[];
+  licenseNo?: string | null;
   fullName: string;
   jobType: string;
   phone: string;
@@ -152,8 +157,8 @@ export async function  getStaffAccount(staffId: string): Promise<StaffAccountDet
 }
 
 export async function createStaffAccount(input: CreateStaffAccountInput): Promise<CreatedStaffAccount>  {
-  const response = await authenticatedGateway.post<CreatedStaffAccount>('/auth/staff', input);
-  return response.data
+  const response = await authenticatedGateway.post<{data:CreatedStaffAccount}>('/auth/staff', input);
+  return response.data.data
 }
 export function getStaffApiErrorMessage(
   error: unknown
@@ -175,7 +180,8 @@ export function getStaffApiErrorMessage(
         'message' in apiError &&
         typeof apiError.message === 'string'
       ) {
-        return apiError.message;
+        const detail='details' in apiError && Array.isArray(apiError.details)?apiError.details[0]:null;
+        return detail && typeof detail.message==='string'?detail.message:apiError.message;
       }
     }
     if (response?.status === 401) {
@@ -194,4 +200,9 @@ export function getStaffApiErrorMessage(
   }
   return 'Đã xảy ra lỗi không xác định.';
 }
+export interface StaffAssignmentInput {departmentId:string|null;specialtyIds:string[];licenseNo:string|null}
+export interface StaffProfile extends StaffAssignmentInput {staffId:string;staffCode:string;fullName:string;jobType:StaffJobType;staffStatus:StaffStatus;version:number}
+export async function getStaffProfile(staffId:string){return (await authenticatedGateway.get<{data:StaffProfile}>(`/auth/staff/${encodeURIComponent(staffId)}/profile`)).data.data;}
+export async function updateStaffProfile(staffId:string,input:StaffAssignmentInput&{fullName:string;expectedVersion:number;reason:string}){return (await authenticatedGateway.patch<{data:StaffProfile}>(`/auth/staff/${encodeURIComponent(staffId)}/profile`,input)).data.data;}
+
 

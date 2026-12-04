@@ -280,17 +280,9 @@ export function SpecialtiesPage() {
 
     setCreateError('');
 
-    const specialtyCode =
-      createForm.specialtyCode.trim().toUpperCase();
     const name = createForm.name.trim();
     const description = createForm.description?.trim() ?? '';
 
-    if (!/^[A-Z0-9][A-Z0-9_-]{0,39}$/.test(specialtyCode)) {
-      setCreateError(
-        'Mã chuyên khoa phải có 1–40 ký tự: A–Z, 0–9, _ hoặc -.'
-      );
-      return;
-    }
 
     if (!validText(name, 150)) {
       setCreateError('Tên chuyên khoa phải có 1–150 ký tự.');
@@ -317,7 +309,6 @@ export function SpecialtiesPage() {
     }
 
     createMutation.mutate({
-      specialtyCode,
       name,
       departmentId: createForm.departmentId,
       description: description || null,
@@ -1068,22 +1059,7 @@ export function SpecialtiesPage() {
             disabled={createMutation.isPending}
             className="space-y-4"
           >
-            <Field label="Mã chuyên khoa" required>
-              <input
-                className="field"
-                value={createForm.specialtyCode}
-                maxLength={40}
-                required
-                placeholder="Ví dụ: TIMMACH"
-                onChange={(event) => {
-                  setCreateForm({
-                    ...createForm,
-                    specialtyCode: event.target.value,
-                  });
-                  setCreateError('');
-                }}
-              />
-            </Field>
+            <Field label="Mã chuyên khoa"><input className="field bg-slate-50" value="Tự động phát sinh khi lưu" readOnly /></Field>
 
             <Field label="Tên chuyên khoa" required>
               <input

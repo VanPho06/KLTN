@@ -8,6 +8,7 @@ import type { AppointmentSlotRecord } from '../models/appointment-slot.model.js'
 import type { VisitRecord } from '../models/visit.model.js';
 import type { DoctorScheduleRecord } from '../models/doctor-schedule.model.js';
 import { readJourneyQueueDay, s2JourneyDatabase } from './journey-s2-read.shared.js';
+import { readPatientAvailabilityEvidence } from './patient-appointment-availability.js';
 
 const hex=(v:Types.ObjectId)=>v.toHexString();
 const ID=/^[0-9a-f]{24}$/;
@@ -17,7 +18,7 @@ function capped<T>(rows:T[],max:number,label:string):T[]{
 }
 export class MongoJourneyResourceOccupancyRepository implements JourneyResourceOccupancyRepository{
   constructor(private readonly connection:Connection){}
-  async readDay(facilityId:string,serviceDate:string,schedules:readonly (OccupancySchedule & {roomVersion:number})[]){
+  async readDay(facilityId:string,serviceDate:string,schedules:readonly (OccupancySchedule & {roomVersion:number})[],patientScope?:{visitId:string;now:string}){
     const db=s2JourneyDatabase(this.connection);
     if(!ID.test(facilityId)||!/^\d{4}-\d\d-\d\d$/.test(serviceDate)||schedules.length>300)
       throw new CatalogError('INVALID_QUERY','Phạm vi Occupancy không hợp lệ');
@@ -55,7 +56,11 @@ export class MongoJourneyResourceOccupancyRepository implements JourneyResourceO
           .find({facilityId:fid,mode:'IN_PERSON',status:{$in:['CONFIRMED','CHECKED_IN']},
             startAt:{$lt:finish},endAt:{$gt:begin}},{session})
           .sort({_id:1}).limit(2501).toArray(),2500,'Appointment');
+        const primary=patientScope?visits.find(v=>hex(v._id)===patientScope.visitId):undefined;
+        if(patientScope&&!primary)throw new CatalogError('VISIT_NOT_FOUND','Không tìm thấy lượt khám cho Patient Availability');
+        const patientAvailability=patientScope&&primary?await readPatientAvailabilityEvidence(db,fid,primary,serviceDate,new Date(patientScope.now),session):undefined;
         return {
+          ...(patientAvailability?{patientAvailability}:{}),
           slots:slots.map(s=>({id:hex(s._id),scheduleId:hex(s.scheduleId),scheduleVersion:s.scheduleVersion,
             specialtyId:hex(s.specialtyId),doctorId:hex(s.practitionerId),roomId:s.roomId?hex(s.roomId):null,
             status:s.status,capacity:s.capacity,reservedCount:s.reservedCount,version:s.version,

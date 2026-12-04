@@ -57,7 +57,7 @@ export interface ServiceCatalogPage {
 }
 
 export interface CreateServiceInput {
-  serviceCode: string;
+  serviceCode?: string;
   name: string;
   serviceType: ServiceType;
   departmentId: string | null;

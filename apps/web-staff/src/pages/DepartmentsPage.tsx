@@ -542,8 +542,6 @@ export function DepartmentsPage() {
 
         setCreateError('');
 
-        const departmentCode =
-            createForm.departmentCode.trim().toUpperCase();
 
         const name = createForm.name.trim();
 
@@ -551,14 +549,6 @@ export function DepartmentsPage() {
             createForm.description?.trim() ?? '';
 
         // Kiểm tra mã khoa
-        if (
-            !/^[A-Z0-9][A-Z0-9_-]{0,39}$/.test(departmentCode)
-        ) {
-            setCreateError(
-                'Mã khoa phải có 1–40 ký tự, chỉ gồm A–Z, 0–9, dấu _ hoặc -.'
-            );
-            return;
-        }
 
         // Kiểm tra tên khoa
         if (!name || name.length > 150) {
@@ -581,7 +571,6 @@ export function DepartmentsPage() {
 
         // Gửi dữ liệu đến Backend
         createDepartmentMutation.mutate({
-            departmentCode,
             name,
             description: description || null,
         });
@@ -1382,25 +1371,7 @@ export function DepartmentsPage() {
                     >
                         {/* Mã khoa */}
 
-                        <Field
-                            label="Mã khoa"
-                            required
-                            hint="Tối đa 40 ký tự. Chỉ dùng chữ cái, số, _ hoặc -."
-                        >
-                            <input
-                                className="field"
-                                value={createForm.departmentCode}
-                                maxLength={40}
-                                placeholder="Ví dụ: KNOI"
-                                required
-                                onChange={(event) =>
-                                    updateCreateForm(
-                                        'departmentCode',
-                                        event.target.value
-                                    )
-                                }
-                            />
-                        </Field>
+                        <Field label="Mã khoa"><input className="field bg-slate-50" value="Tự động phát sinh khi lưu" readOnly /></Field>
 
                         {/* Tên khoa */}
 

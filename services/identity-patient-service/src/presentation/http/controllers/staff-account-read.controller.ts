@@ -35,6 +35,8 @@ export class StaffAccountReadController {
         ...(q.page === undefined ? {} : { page: q.page }),
         ...(q.pageSize === undefined ? {} : { pageSize: q.pageSize }),
         ...(q.q === undefined ? {} : { q: q.q }),
+        ...(q.departmentId===undefined?{}:{departmentId:q.departmentId}),
+        ...(q.specialtyId===undefined?{}:{specialtyId:q.specialtyId}),
         ...(q.jobType === undefined ? {} : { jobType: q.jobType }),
         ...(q.staffStatus === undefined ? {} : { staffStatus: q.staffStatus }),
         ...(q.accountStatus === undefined ? {} : { accountStatus: q.accountStatus }),

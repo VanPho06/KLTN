@@ -1,4 +1,5 @@
 import { useActionAccess } from '../lib/action-access';
+import {StaffAssignmentFields,StaffCatalogFilters,StaffProfileDetails,emptyAssignment} from '../components/StaffAssignmentFields';
 import { useState, type FormEvent } from 'react';
 import {
   useQuery,
@@ -62,7 +63,6 @@ const jobTypeLabels: Record<StaffJobType, string> = {
 };
 
 const initialForm: CreateStaffAccountInput = {
-  staffCode: '',
   fullName: '',
   jobType: 'DOCTOR',
   phone: '',
@@ -81,6 +81,8 @@ export function AccountsPage() {
   // ============================
 
   const [page, setPage] = useState(1);
+  const [departmentFilter,setDepartmentFilter]=useState(''),[specialtyFilter,setSpecialtyFilter]=useState('');
+  const [assignment,setAssignment]=useState(emptyAssignment);
 
   const [searchInput, setSearchInput] = useState('');
   const [keyword, setKeyword] = useState('');
@@ -117,13 +119,15 @@ export function AccountsPage() {
       'staff-accounts',
       page,
       keyword,
-      accountStatus,
+      accountStatus,departmentFilter,specialtyFilter,
     ],
 
     queryFn: () =>
       listStaffAccounts({
         page,
         pageSize: 20,
+        ...(departmentFilter?{departmentId:departmentFilter}:{}),
+        ...(specialtyFilter?{specialtyId:specialtyFilter}:{}),
 
         ...(keyword ? { q: keyword } : {}),
 
@@ -157,6 +161,7 @@ export function AccountsPage() {
     onSuccess: async () => {
       setCreateOpen(false);
       setForm(initialForm);
+      setAssignment(emptyAssignment());
       setFormError(null);
       setPage(1);
 
@@ -212,7 +217,7 @@ export function AccountsPage() {
     }
 
     createMutation.mutate({
-      staffCode: form.staffCode.trim(),
+      ...assignment,
       fullName: form.fullName.trim(),
       jobType: form.jobType,
       phone: form.phone.trim(),
@@ -230,6 +235,7 @@ export function AccountsPage() {
 
     setCreateOpen(false);
     setForm(initialForm);
+    setAssignment(emptyAssignment());
     setFormError(null);
     createMutation.reset();
   };
@@ -273,6 +279,7 @@ export function AccountsPage() {
 
       {/* FILTERS */}
       <Panel className="mb-4">
+        <StaffCatalogFilters departmentId={departmentFilter} specialtyId={specialtyFilter} onChange={(d,s)=>{setDepartmentFilter(d);setSpecialtyFilter(s);setPage(1);}}/>
         <form
           onSubmit={handleSearch}
           className="grid gap-3 md:grid-cols-12"
@@ -491,6 +498,7 @@ export function AccountsPage() {
               name="Công việc"
               value={jobTypeLabels[detailQuery.data.jobType]}
             />
+            <StaffProfileDetails key={detailQuery.data.staffId} detail={detailQuery.data}/>
 
             <InfoPair
               name="Số điện thoại"
@@ -546,16 +554,7 @@ export function AccountsPage() {
           onSubmit={actionAccess.protect("iam.staff.create", handleCreate)}
           className="space-y-4"
         >
-          <Field label="Mã nhân viên" required>
-            <input
-              className="field"
-              value={form.staffCode}
-              onChange={e =>
-                updateForm('staffCode', e.target.value)
-              }
-              required
-            />
-          </Field>
+          <Field label="Mã nhân viên"><input className="field bg-slate-50" value="Tự động phát sinh khi lưu" readOnly /></Field>
 
           <Field label="Họ tên" required>
             <input
@@ -573,7 +572,7 @@ export function AccountsPage() {
               label="Loại công việc"
               value={form.jobType}
               onChange={value =>
-                updateForm('jobType', value)
+                {updateForm('jobType', value);setAssignment(emptyAssignment());}
               }
               options={STAFF_JOB_TYPES.map(type => ({
                 value: type,
@@ -582,6 +581,7 @@ export function AccountsPage() {
             />
           </Field>
 
+          <StaffAssignmentFields job={form.jobType} value={assignment} onChange={setAssignment} disabled={createMutation.isPending}/>
           <Field label="Số điện thoại" required>
             <input
               className="field"

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { reserveBusinessCode } from './business-code.js';
 import { mongo, Types } from 'mongoose';
 import { PermissionDeniedError } from '../../../../application/errors/permission-denied.error.js';
 import { StaffAccountConflictError } from '../../../../application/errors/staff-account-conflict.error.js';
@@ -61,6 +62,7 @@ export class MongoStaffAccountRepository implements StaffAccountRepository {
     const actorAccountId = new Types.ObjectId(input.actorAccountId);
     const actorStaffId = new Types.ObjectId(input.actorStaffId);
     const facilityId = new Types.ObjectId(input.facilityId);
+    const staffCode=input.staffCode||await reserveBusinessCode(db,facilityId,'staff','staffCode','STF');
     const accountId = new Types.ObjectId();
     const staffId = new Types.ObjectId();
     const auditId = new Types.ObjectId();
@@ -91,9 +93,9 @@ export class MongoStaffAccountRepository implements StaffAccountRepository {
         writeTarget = 'staff';
         await new StaffModel({
           _id: staffId, facilityId,
-          staffCode: input.staffCode, fullName: input.fullName,
+          staffCode, fullName: input.fullName,
           userAccountId: accountId, jobType: input.jobType,
-          departmentId: null, specialtyIds: [], licenseNo: null,
+          departmentId: input.departmentId ? new Types.ObjectId(input.departmentId) : null, specialtyIds: (input.specialtyIds??[]).map(id=>new Types.ObjectId(id)), licenseNo: input.licenseNo??null,
           contact: { phone: input.phone, email: input.email },
           status: 'ACTIVE',
           // normalizedName được hook pre('validate') của StaffModel tạo.
@@ -119,7 +121,7 @@ export class MongoStaffAccountRepository implements StaffAccountRepository {
 
         return {
           accountId: accountId.toHexString(), staffId: staffId.toHexString(),
-          facilityId: facilityId.toHexString(), staffCode: input.staffCode,
+          facilityId: facilityId.toHexString(), staffCode,
           accountType: 'STAFF', accountStatus: 'PENDING', staffStatus: 'ACTIVE',
         };
       }, {

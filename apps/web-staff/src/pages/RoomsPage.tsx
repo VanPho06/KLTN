@@ -309,14 +309,7 @@ export function RoomsPage() {
         setActionError(null);
 
         const name = createForm.name.trim();
-        const roomCode = createForm.roomCode.trim().toUpperCase();
 
-        if (!/^[A-Z0-9][A-Z0-9_-]{0,39}$/.test(roomCode)) {
-            setActionError(
-                'Mã phòng chỉ được dùng A–Z, 0–9, dấu gạch dưới hoặc gạch ngang; tối đa 40 ký tự.',
-            );
-            return;
-        }
 
         if (!name || name.length > 150) {
             setActionError('Tên phòng phải có 1–150 ký tự.');
@@ -325,7 +318,6 @@ export function RoomsPage() {
 
         try {
             await createMutation.mutateAsync({
-                roomCode,
                 name,
                 departmentId: createForm.departmentId || null,
                 roomType: createForm.roomType,
@@ -676,21 +668,7 @@ export function RoomsPage() {
                 onClose={() => setCreateOpen(false)}
             >
                 <form onSubmit={actionAccess.protect("cfg.room.create", submitCreate)} className="space-y-4">
-                    <Field label="Mã phòng" required>
-                        <input
-                            className="field"
-                            maxLength={40}
-                            value={createForm.roomCode}
-                            onChange={event =>
-                                setCreateForm(current => ({
-                                    ...current,
-                                    roomCode: event.target.value.toUpperCase(),
-                                }))
-                            }
-                            placeholder="VD: PK001"
-                            required
-                        />
-                    </Field>
+                    <Field label="Mã phòng"><input className="field bg-slate-50" value="Tự động phát sinh khi lưu" readOnly /></Field>
 
                     <Field label="Tên phòng" required>
                         <input

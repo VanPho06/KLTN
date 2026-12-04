@@ -27,8 +27,8 @@ export class GetJourneyResourceOccupancyUseCase {
       doctorId:r.doctorId,roomId:r.roomId,roomVersion:r.roomVersion,
       windows:r.windows.map(w=>({startMinute:w.startMinute,endMinute:w.endMinute})),
     }));
-    const rows=await this.repository.readDay(actor.facilityId,s2.serviceDate,candidates);
     const now=this.clock().toISOString();
+    const rows=await this.repository.readDay(actor.facilityId,s2.serviceDate,candidates,{visitId,now});
     const proof=buildJourneyResourceOccupancy({
       facilityId:actor.facilityId,serviceDate:s2.serviceDate,capturedAt:now,now,
       schedules:candidates,...rows,
@@ -37,6 +37,7 @@ export class GetJourneyResourceOccupancyUseCase {
       schemaVersion:'shms.ai.journey-occupancy-proof.v1',facilityId:actor.facilityId,
       visitId,serviceDate:s2.serviceDate,s2SourceHash:s2.sourceHash,observedAt:now,
       ...proof,
+      ...(rows.patientAvailability?{patientAvailability:rows.patientAvailability}:{}),
     };
   }
 }

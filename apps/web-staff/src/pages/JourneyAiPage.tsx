@@ -354,7 +354,7 @@ function handleLoadClick() {
       </div>
     </section>}
     {snapshot && sameLoadedVisit && <section className={P}><h2 className="font-semibold text-slate-800">4. Chạy AI tối ưu lịch khám bổ sung</h2>
-      <p className="mt-1 text-sm text-slate-500">Chỉ sử dụng slot tương lai còn chỗ, cùng bác sĩ/phòng hợp lệ. Không làm thay đổi lịch hẹn đã xác nhận.</p>
+      <p className="mt-1 text-sm text-slate-500">Chỉ sử dụng slot tương lai còn chỗ, cùng bác sĩ/phòng hợp lệ và không trùng lịch còn hiệu lực của bệnh nhân. Lịch khám đã hoàn tất có bằng chứng kết thúc phục vụ không còn chặn thời gian tương lai của bệnh nhân; không giải phóng slot bác sĩ.</p>
       <button className="btn-primary mt-3 rounded-lg px-5 py-2 disabled:opacity-50" onClick={actionAccess.protect(["vis.visit.read","cln.record.read"], () => void solve())} disabled={(!!busy || !hasToday || plan?.status !== 'APPROVED' || !['CLINICALLY_COMPLETED','CLOSED'].includes(snapshot.primaryVisit.status) || (execution!==null&&execution.status!=='NOT_APPLIED')) || !actionAccess.can(["vis.visit.read","cln.record.read"])} data-required-permission={String((["vis.visit.read","cln.record.read"]))}>
         {busy === 'preview' ? 'Đang tính toán...' : 'Chạy CP-SAT và lưu đề xuất'}</button>
       {preview && <div className="mt-4 space-y-3">
@@ -379,6 +379,14 @@ function handleLoadClick() {
         {proposal.steps.map(s => <div key={s.stepId} className="text-slate-600">{s.stepId} · {new Date(s.startAt).toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit' })} · Slot {s.slotId}</div>)}
         <button className="btn-primary rounded-lg px-4 py-2 disabled:opacity-50" disabled={(!!busy || proposal.status !== 'PROPOSED' || expired) || !actionAccess.can(["vis.visit.read","apt.appointment.create"])}
           onClick={actionAccess.protect(["vis.visit.read","apt.appointment.create"], () => void apply())} data-required-permission={String((["vis.visit.read","apt.appointment.create"]))}>{busy === 'apply' ? 'Đang đặt lịch...' : 'Xác nhận đặt lịch bổ sung'}</button>
+        <div className="rounded-lg bg-slate-50 p-3 space-y-1 text-sm" aria-live="polite">
+          {proposal.status==='PROPOSED'&&!expired&&<p>Đề xuất còn hiệu lực: {Math.max(0,Math.ceil((Date.parse(proposal.expiresAt)-clockNow)/1000))} giây.</p>}
+          {!actionAccess.can('vis.visit.read')&&<p className="text-amber-800">Thiếu quyền xem lượt khám (vis.visit.read).</p>}
+          {!actionAccess.can('apt.appointment.create')&&<p className="text-amber-800">Thiếu quyền tạo lịch hẹn (apt.appointment.create). Chuyển cho nhân viên điều phối có quyền.</p>}
+          {busy&&<p>Đang xử lý yêu cầu khác.</p>}
+          {proposal.status==='APPLIED'&&<p className="text-emerald-700">Đã xác nhận đặt lịch bổ sung; không cần áp dụng lại.</p>}
+          {proposal.status==='PROPOSED'&&!expired&&actionAccess.can(['vis.visit.read','apt.appointment.create'])&&!busy&&<p className="text-emerald-700">Có thể xác nhận nếu tài nguyên và lịch bệnh nhân chưa thay đổi.</p>}
+        </div>
         {(proposal.status === 'EXPIRED' || expired) && <p className="text-amber-700">Proposal đã hết hạn. Bác sĩ cần chạy CP-SAT lại trước khi Apply.</p>}
       </div>}
       {!proposal && <p className="mt-3 text-sm text-slate-500">Chưa có proposal. Bác sĩ hãy chạy CP-SAT trước; sau đó nhân viên điều phối tải lại Visit để Apply.</p>}

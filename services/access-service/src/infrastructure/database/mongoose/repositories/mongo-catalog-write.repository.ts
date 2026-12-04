@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { reserveBusinessCode } from './business-code.js';
 import { Types, mongo, type ClientSession, type Connection } from 'mongoose';
 import type { CatalogActor } from '../../../../application/ports/catalog-authorization.port.js';
 import type { CatalogMutation, CatalogWriteRepository, CatalogWriteResult } from '../../../../application/ports/catalog-write.repository.js';
@@ -32,6 +33,8 @@ export class MongoCatalogWriteRepository implements CatalogWriteRepository {
     const db = this.connection.db;
     if (!db || db.databaseName !== 'shms_access') throw new CatalogError('CATALOG_STORAGE_NOT_READY','Storage S2 chưa sẵn sàng');
     const facilityId = new Types.ObjectId(actor.facilityId);
+    const generatedCode = command.operation === 'CREATE' && !command.fields.code
+      ? await reserveBusinessCode(db,facilityId,command.kind,codeField[command.kind],{departments:'DEP',specialties:'SPC',rooms:'ROOM'}[command.kind]) : null;
     try {
       const result = await this.connection.transaction<CatalogWriteResult>(async session => {
         // Mọi writer phụ thuộc catalog trong S2 phải chạm cùng guard trước khi đọc.
@@ -47,7 +50,7 @@ export class MongoCatalogWriteRepository implements CatalogWriteRepository {
           const departmentId = fields.departmentId ? new Types.ObjectId(fields.departmentId) : null;
           await this.checkDepartment(db,session,facilityId,departmentId,command.kind === 'specialties');
           const now = new Date();
-          const data = {_id:new Types.ObjectId(),facilityId,name:fields.name,status:'ACTIVE',version:0,createdAt:now,updatedAt:now,[codeField[command.kind]]:fields.code};
+          const data = {_id:new Types.ObjectId(),facilityId,name:fields.name,status:'ACTIVE',version:0,createdAt:now,updatedAt:now,[codeField[command.kind]]:generatedCode ?? fields.code};
           const document = command.kind === 'departments' ? new DepartmentModel({...data,description:fields.description})
             : command.kind === 'specialties' ? new SpecialtyModel({...data,description:fields.description,departmentId})
             : new RoomModel({...data,departmentId,roomType:fields.roomType});
