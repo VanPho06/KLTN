@@ -12,6 +12,7 @@ export interface AppointmentRecord {
   cancelledAt: Date | null; cancelReason: string | null; checkedInAt: Date | null; rescheduledFromId: Types.ObjectId | null;
   rescheduledToId: Types.ObjectId | null; rescheduledAt: Date | null;
   rescheduleReason: string | null; rescheduledBy: Types.ObjectId | null;
+  noShowAt?: Date | null; noShowBy?: Types.ObjectId | null; noShowReason?: string | null;
   version: number; createdAt: Date; updatedAt: Date;
 }
 const patientSnapshot = new Schema({
@@ -35,8 +36,11 @@ const schema = new Schema<AppointmentRecord>({
   checkedInAt: { type: Date, default: null }, rescheduledFromId: { type: Schema.Types.ObjectId, default: null }, version: versionField(),
   rescheduledToId: { type: Schema.Types.ObjectId, default: null }, rescheduledAt: { type: Date, default: null },
   rescheduleReason: { type: String, default: null, maxlength: 1000 }, rescheduledBy: { type: Schema.Types.ObjectId, default: null },
+  noShowAt: { type: Date, default: null }, noShowBy: { type: Schema.Types.ObjectId, default: null },
+  noShowReason: { type: String, default: null, maxlength: 1000 },
 }, catalogSchemaOptions('appointments'));
 schema.pre('validate', function () {
+  if (this.status !== 'NO_SHOW' && (this.noShowAt || this.noShowBy || this.noShowReason)) this.invalidate('noShowAt', 'Chỉ lịch NO_SHOW mang thông tin vắng mặt');
   if(this.status === 'CHECKED_IN' && !this.checkedInAt) this.invalidate('checkedInAt','Lịch CHECKED_IN cần thời điểm tiếp nhận');
   if(this.status === 'CONFIRMED' && this.checkedInAt) this.invalidate('checkedInAt','Lịch CONFIRMED chưa được tiếp nhận');
   if (this.status === 'RESCHEDULED' && (!this.rescheduledToId || !this.rescheduledAt || !this.rescheduledBy || !this.rescheduleReason?.trim())) this.invalidate('rescheduledToId', 'Đổi lịch cần lịch đích, thời điểm, người thực hiện và lý do');

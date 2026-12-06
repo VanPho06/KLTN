@@ -46,6 +46,9 @@ export interface Appointment {
   checkedInAt: string | null;
   cancelledAt: string | null;
   cancelReason: string | null;
+  noShowAt?: string | null;
+  noShowReason?: string | null;
+  noShowEligibleAt?: string;
   version: number;
   rescheduledFromId: string | null;
   rescheduledToId: string | null;
@@ -256,6 +259,12 @@ export async function cancelAppointment(
 // ============================================================
 // [STEP-10: ADDED] Đổi lịch
 // ============================================================
+
+export async function markAppointmentNoShow(appointmentId: string, expectedVersion: number, reason: string): Promise<Appointment> {
+  const response = await authenticatedGateway.post<DataResponse<Appointment>>(
+    `${APPOINTMENTS_BASE}/${encodeURIComponent(appointmentId)}/no-show`, {expectedVersion, reason});
+  return response.data.data;
+}
 
 export async function rescheduleAppointment(
   appointmentId: string,

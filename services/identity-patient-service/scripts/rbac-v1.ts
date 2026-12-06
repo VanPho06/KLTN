@@ -19,7 +19,7 @@ const h=(v:unknown)=>createHash('sha256').update(JSON.stringify(v)).digest('hex'
 const sorted=(a:readonly string[])=>[...a].sort();
 const demoFacility='65d000000000000000000001',demoDept='65d000000000000000000010',demoSpecialty='65d000000000000000000021',demoAdmin='65d000000000000000000003';
 const legacyAdmin='65d000000000000000000004',legacyDoctor='65d000000000000000000006';
-const oldRegistry=PERMISSION_CODES.filter(p=>!(SUPERVISION_PERMISSIONS as readonly string[]).includes(p));
+const oldRegistry=PERMISSION_CODES.filter(p=>!(SUPERVISION_PERMISSIONS as readonly string[]).includes(p)&&p!=='apt.appointment.no-show');
 const oldDoctor=oldRegistry.filter(p=>p.startsWith('cln.')||p.startsWith('que.entry.')||(p.startsWith('cfg.')&&p.endsWith('.read'))||['iam.staff.read','apt.schedule.read','apt.slot.read','apt.appointment.read','vis.visit.read','dia.result.doctor-read','dia.result.acknowledge','pha.catalog.read','bil.price.read'].includes(p));
 const demoRows=[
  [5,'MANAGER','Quản lý cơ sở'],[6,'RECEPTIONIST','Lễ tân'],[7,'NURSE','Điều dưỡng'],[8,'DIAGNOS','Kỹ thuật viên CLS'],[9,'PHARMACIST','Dược sĩ'],[10,'CASHIER','Thu ngân'],[11,'RECEPTION_MANAGER','Trưởng tiếp nhận'],[12,'CLINICAL_MANAGER','Trưởng khoa'],[13,'NURSING_MANAGER','Điều dưỡng trưởng'],[14,'MANAGER_DIAGNOS','Trưởng CLS'],[15,'PHARMACY_MANAGER','Trưởng kho thuốc'],[16,'BILLING_MANAGER','Trưởng thu ngân'],
@@ -49,7 +49,7 @@ async function verifyScope(access:Db,f:string,departmentId?:string){
  if(departmentId&&!await access.collection('departments').findOne({_id:oid(departmentId),facilityId:oid(f),status:'ACTIVE'},{projection:{_id:1}}))throw Error('DEPARTMENT_NOT_ACTIVE_IN_FACILITY');
 }
 function audit(f:string,staffId:string,action:string,targetId:string,metadata:Record<string,unknown>){const now=new Date();return {facilityId:oid(f),actorId:oid(staffId),actorRoleSnapshot:'OFFLINE_RBAC_ADMIN',action,targetType:'ROLE',targetId,outcome:'SUCCESS',reason:'Explicit RBAC V1 migration / grant',correlationId:`rbac-v1-${new Types.ObjectId().toHexString()}`,occurredAt:now,createdAt:now,metadata};}
-type RolePlan={code:DefaultRoleCode;action:'CREATE'|'KEEP'|'RENAME'|'CONFLICT';id:string|null;version:number|null;oldCode:string|null;before:string[];after:string[];assignments:string[];reason?:string};
+type RolePlan={code:DefaultRoleCode;action:'CREATE'|'KEEP'|'RENAME'|'UPGRADE'|'CONFLICT';id:string|null;version:number|null;oldCode:string|null;before:string[];after:string[];assignments:string[];reason?:string};
 async function planRoles(db:Db,f:string,demo:boolean,s:ClientSession):Promise<RolePlan[]>{
  const rows=await db.collection('roles').find({facilityId:oid(f)},{session:s}).toArray();const out:RolePlan[]=[];
  for(const code of DEFAULT_ROLE_CODES){
@@ -63,7 +63,9 @@ async function planRoles(db:Db,f:string,demo:boolean,s:ClientSession):Promise<Ro
    else if(legacy.length){
     const expected=code==='ADMIN'?legacyAdmin:legacyDoctor, allowedAccounts=code==='ADMIN'?['65d000000000000000000002']:[1,2,3].map(i=>`65d00000000000000000005${i}`);
     if(String(row._id)!==expected||row.systemRole!==false||!samePermissions(before,code==='ADMIN'?oldRegistry:oldDoctor)||linked.length!==allowedAccounts.length||new Set(linked.map(a=>String(a.accountId))).size!==allowedAccounts.length||linked.some(a=>String(a.facilityId)!==f||!allowedAccounts.includes(String(a.accountId))||a.scope?.type!=='FACILITY'||a.scope?.departmentId!=null||!active(a,new Date()))){action='CONFLICT';reason='LEGACY_ROLE_OR_ASSIGNMENTS_CHANGED';}else action='RENAME';
-   }else if(samePermissions(before,after))action='KEEP';else{action='CONFLICT';reason='EXISTING_ROLE_CUSTOMIZED';}
+    }else if(samePermissions(before,after))action='KEEP';
+   else if(code==='RECEPTIONIST'&&row.systemRole===false&&samePermissions(before,after.filter(p=>p!=='apt.appointment.no-show'))){action='UPGRADE';reason='ADD_APPOINTMENT_NO_SHOW_ONLY';}
+   else{action='CONFLICT';reason='EXISTING_ROLE_CUSTOMIZED';}
   }
   out.push({code,action,id:row?String(row._id):null,version:row?versionOf(row):null,oldCode:row?String(row.roleCode):null,before,after,assignments,...(reason?{reason}:{})});
  }
@@ -89,7 +91,9 @@ async function syncRoles(db:Db,f:string,plans:RolePlan[],actor:string,s:ClientSe
  for(const p of plans){
   if(p.action==='CONFLICT')throw Error('ROLE_CONFLICT_REQUIRES_REVIEW');
   if(p.action==='CREATE'){const role=new RoleModel({facilityId:oid(f),roleCode:p.code,name:DEFAULT_ROLE_NAMES[p.code],description:'SHMS RBAC V1',status:'ACTIVE',systemRole:false,permissionsCode:p.after});await role.save({session:s});ids.set(p.code,role._id);await db.collection('audit_events').insertOne(audit(f,actor,'RBAC_DEFAULT_ROLE_CREATED',String(role._id),{roleCode:p.code,after:p.after}),{session:s});}
-  else {const roleId=oid(p.id!);ids.set(p.code,roleId);if(p.action==='RENAME'){
+  else {const roleId=oid(p.id!);ids.set(p.code,roleId);if(p.action==='UPGRADE'){
+   const result=await db.collection('roles').updateOne({_id:roleId,facilityId:oid(f),version:p.version,roleCode:p.code,status:'ACTIVE',systemRole:false},{$set:{permissionsCode:p.after,updatedAt:new Date()},$inc:{version:1}},{session:s});if(result.modifiedCount!==1)throw Error('ROLE_VERSION_CONFLICT');await db.collection('audit_events').insertOne(audit(f,actor,'RBAC_ROLE_PERMISSION_UPGRADED',p.id!,{roleCode:p.code,before:p.before,after:p.after}),{session:s});
+  }else if(p.action==='RENAME'){
    const result=await db.collection('roles').updateOne({_id:roleId,facilityId:oid(f),version:p.version,roleCode:p.oldCode,status:'ACTIVE'},{$set:{roleCode:p.code,name:DEFAULT_ROLE_NAMES[p.code],description:'SHMS RBAC V1',permissionsCode:p.after,updatedAt:new Date()},$inc:{version:1}},{session:s});if(result.modifiedCount!==1)throw Error('ROLE_VERSION_CONFLICT');await db.collection('audit_events').insertOne(audit(f,actor,'RBAC_LEGACY_ROLE_MIGRATED',p.id!,{roleCode:p.code,oldCode:p.oldCode,before:p.before,after:p.after}),{session:s});
   }}
  }

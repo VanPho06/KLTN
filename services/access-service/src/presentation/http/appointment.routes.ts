@@ -37,6 +37,10 @@ export function createAppointmentRouter(useCases: AppointmentUseCases,reschedule
     const r = await useCases.cancel(bearer(req), req.params.id, req.body, res.locals.correlationId);
     res.json({ data: r.item, changed: r.changed });
   });
+  router.post('/appointments/:id/no-show', requireJson, parse, async (req, res) => {
+    const r = await useCases.noShow(bearer(req), req.params.id, req.body, res.locals.correlationId);
+    res.json({ data: r.item, changed: r.changed });
+  });
   router.post('/appointments/:id/reschedule', requireJson, parse, async (req, res) => {
     const r = await reschedule.execute(bearer(req), req.params.id, req.body, req.get('idempotency-key'), res.locals.correlationId);
     res.status(200).json({ data: r.summary, replayed: r.replayed });

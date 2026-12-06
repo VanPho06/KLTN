@@ -1,3 +1,4 @@
+import { canModifyAppointment, canMarkAppointmentNoShow, appointmentActionBlocker, type AppointmentLifecycleAction } from '../features/appointment-lifecycle-policy';
 import { BookingPatientPicker } from '../components/BookingPatientPicker';
 import { useActionAccess } from '../lib/action-access';
 import { highlightParts } from '../components/appointment-search-highlight';
@@ -57,6 +58,7 @@ import {
   getAppointment,
   createAppointment,
   cancelAppointment,
+  markAppointmentNoShow,
   rescheduleAppointment,
   listBookableSlots,
   listActiveBookingServices,
@@ -78,13 +80,6 @@ const statusOptions: AppointmentStatus[] = [
   'RESCHEDULED',
 ];
 
-function canModifyAppointment(item: Appointment): boolean {
-  return (
-    item.status === 'CONFIRMED' &&
-    item.checkedInAt === null &&
-    new Date(item.startAt).getTime() > Date.now()
-  );
-}
 
 function statusTone(
   status: AppointmentStatus
@@ -503,14 +498,14 @@ function CreateAppointmentModal({
 // [STEP-10: ADDED] Popup hủy / đổi lịch
 // ============================================================
 
-function AppointmentActionModal({
+export function AppointmentActionModal({
   appointment,
   action,
   onClose,
   onSaved,
 }: {
   appointment: Appointment;
-  action: 'cancel' | 'reschedule';
+  action: AppointmentLifecycleAction;
   onClose: () => void;
   onSaved: (message: string) => void;
 }) {
@@ -570,7 +565,7 @@ function AppointmentActionModal({
       slot.specialtyId === appointment.specialtyId &&
       slot.mode === appointment.mode &&
       duration >= appointment.serviceSnapshot.durationMinutes &&
-      slot.remainingCapacity > 0
+      slot.remainingCapacity > 0 && Date.parse(slot.startAt) > Date.now()
     );
   });
 
@@ -586,17 +581,18 @@ function AppointmentActionModal({
       return;
     }
 
-    if (!canModifyAppointment(appointment)) {
-      setError(
-        'Chỉ thao tác với lịch CONFIRMED, chưa check-in và chưa đến giờ khám.'
-      );
-      return;
-    }
+    if (!actionAccess.canNow(appointmentActionPermission(action))) return;
+    const blocker = appointmentActionBlocker(appointment, action);
+    if (blocker) { setError(blocker); return; }
+    if (saving) return;
 
     setSaving(true);
 
     try {
-      if (action === 'cancel') {
+      if (action === 'no-show') {
+        await markAppointmentNoShow(appointment.id, appointment.version, normalizedReason);
+        onSaved('Đã ghi nhận bệnh nhân không đến.');
+      } else if (action === 'cancel') {
         await cancelAppointment(
           appointment.id,
           appointment.version,
@@ -659,7 +655,7 @@ function AppointmentActionModal({
       title={
         action === 'cancel'
           ? 'Hủy lịch hẹn'
-          : 'Đổi lịch hẹn'
+          : action === 'no-show' ? 'Ghi nhận bệnh nhân không đến' : 'Đổi lịch hẹn'
       }
       size="lg"
     >
@@ -746,7 +742,7 @@ function AppointmentActionModal({
             placeholder={
               action === 'cancel'
                 ? 'Nhập lý do hủy lịch'
-                : 'Nhập lý do thay đổi lịch'
+                : action === 'no-show' ? 'Nhập lý do ghi nhận không đến' : 'Nhập lý do thay đổi lịch'
             }
             required
           />
@@ -777,9 +773,9 @@ function AppointmentActionModal({
           <button
             type="submit"
             disabled={(saving ||
-              (action === 'reschedule' && !newSlotId)) || !actionAccess.can(appointmentActionPermission(action))}
+              (action === 'reschedule' && !newSlotId)) || !!appointmentActionBlocker(appointment, action) || !actionAccess.can(appointmentActionPermission(action))}
             className={
-              action === 'cancel'
+              action !== 'reschedule'
                 ? 'btn-danger'
                 : 'btn-primary'
             } data-required-permission={String((appointmentActionPermission(action)) ?? '')}
@@ -788,7 +784,7 @@ function AppointmentActionModal({
               ? 'Đang xử lý...'
               : action === 'cancel'
                 ? 'Xác nhận hủy lịch'
-                : 'Xác nhận đổi lịch'}
+                : action === 'no-show' ? 'Xác nhận không đến' : 'Xác nhận đổi lịch'}
           </button>
 
         </div>
@@ -847,7 +843,7 @@ export function AppointmentsPage() {
   );
 
   const [action, setAction] = useState<
-    'cancel' | 'reschedule' | null
+    AppointmentLifecycleAction | null
   >(null);
 
 
@@ -1002,7 +998,7 @@ export function AppointmentsPage() {
 
   function openAction(
     item: Appointment,
-    nextAction: 'cancel' | 'reschedule'
+    nextAction: AppointmentLifecycleAction
   ) {
     setSelected(item);
     setDetailOpen(false);
@@ -1464,6 +1460,9 @@ export function AppointmentsPage() {
 
             {/* Chỉ cho phép hủy/đổi lịch khi đủ điều kiện */}
 
+            {selected.noShowReason && <InfoPair name="Lý do không đến" value={selected.noShowReason}/>}
+            {selected.noShowAt && <InfoPair name="Ghi nhận không đến lúc" value={appointmentTime(selected.noShowAt, selected.timeZone)}/>}
+            {!canModifyAppointment(selected) && <p className="text-sm text-slate-600">{appointmentActionBlocker(selected, 'cancel')}</p>}
             {canModifyAppointment(selected) && (
               <div className="flex flex-wrap justify-end gap-2 border-t pt-4">
 
@@ -1484,7 +1483,9 @@ export function AppointmentsPage() {
                   <ArrowRightLeft size={16} />
                   Đổi lịch
                 </button>
-
+                <button type="button" className="btn-outline" disabled={!actionAccess.can('apt.appointment.no-show') || !canMarkAppointmentNoShow(selected)} onClick={actionAccess.protect('apt.appointment.no-show', () => openAction(selected, 'no-show'))}>Ghi nhận không đến</button>
+                {!canMarkAppointmentNoShow(selected) && <p className="w-full text-xs text-slate-600">{appointmentActionBlocker(selected, 'no-show')}</p>}
+                {(!actionAccess.can('apt.appointment.cancel') || !actionAccess.can('apt.appointment.reschedule') || !actionAccess.can('apt.appointment.no-show')) && <p className="w-full text-xs text-slate-600">Một số thao tác bị khóa do chưa có quyền hoặc chưa xác minh IAM.</p>}
               </div>
             )}
 

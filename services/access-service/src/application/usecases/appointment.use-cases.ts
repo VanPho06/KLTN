@@ -44,6 +44,10 @@ export class AppointmentUseCases {
     const { actor } = await this.scope(token, 'apt.appointment.cancel');
     return this.appointments.cancel(actor, { appointmentId: mutationId(id), ...parseAppointmentCancel(body) }, correlationId);
   }
+  async noShow(token: string, id: unknown, body: unknown, correlationId: string) {
+    const { actor } = await this.scope(token, 'apt.appointment.no-show');
+    return this.appointments.cancel(actor, { appointmentId: mutationId(id), ...parseAppointmentCancel(body), outcome: 'NO_SHOW' }, correlationId);
+  }
   async detail(token: string, id: unknown, query: unknown) {
     const { actor } = await this.scope(token, 'apt.appointment.read'); strictObject(query, []);
     const item = await this.appointments.findById(actor.facilityId, mutationId(id));

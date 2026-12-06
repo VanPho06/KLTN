@@ -7,6 +7,7 @@ import type { PractitionerView } from '../../../../application/ports/doctor-sche
 import type { AppointmentRepository, AppointmentView, AppointmentQuery, CreateAppointmentCommand, CancelAppointmentCommand, BookingPatient, BookingResult, BookingSummary } from '../../../../application/ports/appointment.repository.js';
 import { CatalogError } from '../../../../application/errors/catalog.error.js';
 import { CAPACITY_STATUSES, serviceFitsSlot, canRescheduleAppointment } from '../../../../domain/scheduling/appointment.js';
+import { canStaffModifyAppointment, canMarkNoShow, noShowEligibleAt, readNoShowGraceMinutes, slotAfterRelease } from '../../../../domain/scheduling/appointment-lifecycle.policy.js';
 import { localDate } from '../../../../domain/scheduling/doctor-schedule.js';
 import { planAppointmentSlots } from '../../../../domain/scheduling/appointment-slot.js';
 import { AppointmentModel, type AppointmentRecord } from '../models/appointment.model.js';
@@ -41,6 +42,8 @@ function view(a: StoredAppointment): AppointmentView {
     startAt: a.startAt.toISOString(), endAt: a.endAt.toISOString(), mode: a.mode, timeZone: a.timeZone,
     status: a.status, source: a.source, reason: a.reason, patientSnapshot: a.patientSnapshot, serviceSnapshot: a.serviceSnapshot,
     checkedInAt: a.checkedInAt?.toISOString() ?? null, cancelledAt: a.cancelledAt?.toISOString() ?? null, cancelReason: a.cancelReason, version: a.version,
+    noShowAt: a.noShowAt?.toISOString() ?? null, noShowReason: a.noShowReason ?? null,
+    noShowEligibleAt: noShowEligibleAt(a.startAt, readNoShowGraceMinutes(process.env.S2_APPOINTMENT_NO_SHOW_GRACE_MINUTES)).toISOString(),
     rescheduledFromId: a.rescheduledFromId?.toHexString() ?? null, rescheduledToId: a.rescheduledToId?.toHexString() ?? null,
     rescheduledAt: a.rescheduledAt?.toISOString() ?? null, rescheduleReason: a.rescheduleReason ?? null, rescheduledBy: a.rescheduledBy?.toHexString() ?? null,
     createdAt: a.createdAt.toISOString(), updatedAt: a.updatedAt.toISOString()
@@ -405,22 +408,39 @@ export class MongoAppointmentRepository implements AppointmentRepository, Appoin
       const collection = db.collection<StoredAppointment>('appointments');
       const a = await collection.findOne({ _id: new Types.ObjectId(c.appointmentId), facilityId }, { session });
       if (!a || (isPatientActor(actor) && a.patientId.toHexString() !== actor.patientId)) throw new CatalogError('APPOINTMENT_NOT_FOUND', 'Không tìm thấy lịch hẹn trong cơ sở');
-      if (isPatientActor(actor) && a.status === 'CANCELLED' && a.cancelledBy?.toHexString() === actor.accountId && a.cancelReason === c.reason && [a.version, a.version - 1].includes(c.expectedVersion)) return { item: view(a), changed: false };
+      const noShow = c.outcome === 'NO_SHOW';
+      if (noShow && isPatientActor(actor)) throw new CatalogError('INVALID_APPOINTMENT_STATE', 'Bệnh nhân không được tự ghi nhận vắng mặt');
+      const outcome = noShow ? 'NO_SHOW' : 'CANCELLED';
+      const previousActor = noShow ? a.noShowBy : a.cancelledBy;
+      const previousReason = noShow ? a.noShowReason : a.cancelReason;
+      if (a.status === outcome && previousActor?.toHexString() === actor.accountId && previousReason === c.reason && [a.version, a.version - 1].includes(c.expectedVersion)) return { item: view(a), changed: false };
       if (a.version !== c.expectedVersion) throw new CatalogError('VERSION_CONFLICT', 'Lịch hẹn đã thay đổi; tải chi tiết mới nhất');
-      if (a.status === 'CANCELLED') return { item: view(a), changed: false };
-      if (a.status !== 'CONFIRMED') throw new CatalogError('INVALID_APPOINTMENT_STATE', 'Chỉ hủy lịch CONFIRMED chưa check-in');
+      if (!canStaffModifyAppointment(a)) throw new CatalogError('INVALID_APPOINTMENT_STATE', 'Chỉ xử lý lịch CONFIRMED chưa check-in');
+      if (a.cancelledAt || a.cancelledBy || a.cancelReason || a.rescheduledToId || a.rescheduledAt || a.rescheduledBy || a.rescheduleReason || a.noShowAt || a.noShowBy || a.noShowReason) throw new CatalogError('APPOINTMENT_DATA_INCONSISTENT', 'Lịch xác nhận có thông tin kết thúc; cần đối soát');
       if (!Number.isInteger(a.version) || a.version < 0 || a.version >= 2147483647) throw new CatalogError('VERSION_LIMIT_REACHED', 'Version lịch hẹn không hợp lệ');
       const now = new Date();
-      if (!(a.startAt instanceof Date) || a.startAt <= now) throw new CatalogError('INVALID_APPOINTMENT_STATE', 'Lịch đã bắt đầu; cần quy trình xử lý vắng mặt/tiếp nhận');
+      if (isPatientActor(actor) && !canRescheduleAppointment(a, now)) throw new CatalogError('INVALID_APPOINTMENT_STATE', 'Bệnh nhân chỉ tự hủy trước giờ hẹn; liên hệ lễ tân');
+      if (noShow && !canMarkNoShow(a, now, readNoShowGraceMinutes(process.env.S2_APPOINTMENT_NO_SHOW_GRACE_MINUTES))) throw new CatalogError('INVALID_APPOINTMENT_STATE', 'Chưa đến thời điểm ghi nhận bệnh nhân không đến');
       if (await db.collection('visits').findOne({ facilityId, appointmentId: a._id }, { session, projection: { _id: 1 } })) throw new CatalogError('INVALID_APPOINTMENT_STATE', 'Lịch đã liên kết lượt khám; không hủy ở bước này');
       const s = await this.readSlot(db, session, facilityId, a.slotId);
       await this.checkCounter(db, session, s);
-      if (!['OPEN', 'FULL'].includes(s.status) || s.reservedCount < 1 || +a.startAt !== +s.startAt || +a.endAt !== +s.endAt || !a.practitionerId.equals(s.practitionerId)) throw new CatalogError('SLOT_DATA_INCONSISTENT', 'Không thể trả chỗ: dữ liệu slot/lịch hẹn không khớp');
-      const changed = await collection.updateOne({ _id: a._id, facilityId, version: c.expectedVersion, status: 'CONFIRMED' },
+      if (!['OPEN', 'FULL'].includes(s.status) || s.reservedCount < 1 || +a.startAt !== +s.startAt || +a.endAt !== +s.endAt || !a.practitionerId.equals(s.practitionerId) || !a.specialtyId.equals(s.specialtyId) || a.mode !== s.mode) throw new CatalogError('SLOT_DATA_INCONSISTENT', 'Dữ liệu slot/lịch hẹn không khớp');
+      // NO_SHOW is intentionally a historical capacity-consuming status (existing partial index).
+      // No decrement; no new Visit or queue entry. Audit + mutation share the existing guard.
+      if (noShow) {
+        const patch = { status: 'NO_SHOW' as const, noShowAt: now, noShowBy: new Types.ObjectId(actor.accountId), noShowReason: c.reason, updatedAt: now };
+        const updated: StoredAppointment = { ...a, ...patch, version: a.version + 1 };
+        await new AppointmentModel(updated).validate();
+        const changed = await collection.updateOne({ _id: a._id, facilityId, version: c.expectedVersion, status: 'CONFIRMED', checkedInAt: null }, { $set: patch, $inc: { version: 1 } }, { session });
+        if (changed.modifiedCount !== 1) throw new CatalogError('VERSION_CONFLICT', 'Lịch hẹn đã thay đổi');
+        await this.audit(db, session, actor, updated, 'APPOINTMENT_NO_SHOW', c.reason, correlationId, now, { beforeVersion: a.version, afterVersion: updated.version, slotVersion: s.version, reservedCount: s.reservedCount });
+        return { item: view(updated), changed: true };
+      }
+      const changed = await collection.updateOne({ _id: a._id, facilityId, version: c.expectedVersion, status: 'CONFIRMED', checkedInAt: null },
         { $set: { status: 'CANCELLED', cancelledAt: now, cancelledBy: new Types.ObjectId(actor.accountId), cancelReason: c.reason, updatedAt: now }, $inc: { version: 1 } }, { session });
       if (changed.modifiedCount !== 1) throw new CatalogError('VERSION_CONFLICT', 'Lịch hẹn đã thay đổi');
       const freed = await db.collection<StoredSlot>('appointment_slots').updateOne({ _id: s._id, facilityId, version: s.version, reservedCount: s.reservedCount, status: s.status },
-        { $inc: { reservedCount: -1, version: 1 }, $set: { status: 'OPEN', updatedAt: now } }, { session });
+        { $inc: { reservedCount: -1, version: 1 }, $set: { status: slotAfterRelease(s.startAt, now, s.reservedCount - 1), updatedAt: now } }, { session });
       if (freed.modifiedCount !== 1) throw new CatalogError('SLOT_DATA_INCONSISTENT', 'Slot đã thay đổi khi trả chỗ');
       const updated: StoredAppointment = { ...a, status: 'CANCELLED', cancelledAt: now, cancelledBy: new Types.ObjectId(actor.accountId), cancelReason: c.reason, updatedAt: now, version: a.version + 1 };
       await this.audit(db, session, actor, updated, 'APPOINTMENT_CANCELLED', c.reason, correlationId, now, { beforeVersion: a.version, afterVersion: updated.version, slotVersionBefore: s.version, slotVersionAfter: s.version + 1 });
@@ -453,8 +473,8 @@ export class MongoAppointmentRepository implements AppointmentRepository, Appoin
         if (original.version !== c.expectedVersion) throw new CatalogError('VERSION_CONFLICT', 'Lịch hẹn đã thay đổi; tải chi tiết mới nhất');
         if (!Number.isInteger(original.version) || original.version < 0 || original.version >= 2147483647) throw new CatalogError('VERSION_LIMIT_REACHED', 'Version lịch hẹn không hợp lệ');
         const now = new Date();
-        if (!canRescheduleAppointment(original, now)) throw new CatalogError('INVALID_APPOINTMENT_STATE', 'Chỉ đổi lịch CONFIRMED, chưa check-in và chưa đến giờ bắt đầu');
-        if (original.rescheduledToId || original.rescheduledAt || original.rescheduledBy || original.rescheduleReason || original.cancelledAt || original.cancelledBy || original.cancelReason) throw new CatalogError('APPOINTMENT_DATA_INCONSISTENT', 'Lịch xác nhận đang có thông tin đã hủy/đổi');
+        if (!(isPatientActor(actor) ? canRescheduleAppointment(original, now) : canStaffModifyAppointment(original))) throw new CatalogError('INVALID_APPOINTMENT_STATE', 'Chỉ đổi lịch CONFIRMED chưa check-in; bệnh nhân chỉ tự đổi trước giờ hẹn');
+        if (original.rescheduledToId || original.rescheduledAt || original.rescheduledBy || original.rescheduleReason || original.cancelledAt || original.cancelledBy || original.cancelReason || original.noShowAt || original.noShowBy || original.noShowReason) throw new CatalogError('APPOINTMENT_DATA_INCONSISTENT', 'Lịch xác nhận đang có thông tin đã hủy/đổi');
         if (original.slotId.toHexString() === c.newSlotId) throw new CatalogError('RESCHEDULE_SAME_SLOT', 'Hãy chọn slot khác với slot hiện tại');
         if (patient.patientId !== original.patientId.toHexString()) throw new CatalogError('PATIENT_NOT_ELIGIBLE', 'Hồ sơ xác minh không khớp với lịch cũ');
         if (await db.collection('visits').findOne({ facilityId, appointmentId: original._id }, { session, projection: { _id: 1 } })) throw new CatalogError('INVALID_APPOINTMENT_STATE', 'Lịch đã liên kết lượt khám; không đổi ở bước này');
@@ -498,7 +518,7 @@ export class MongoAppointmentRepository implements AppointmentRepository, Appoin
           { $set: { status: 'RESCHEDULED', rescheduledToId: id, rescheduledAt: now, rescheduledBy: actorId, rescheduleReason: c.reason, updatedAt: now }, $inc: { version: 1 } }, { session });
         if (changed.modifiedCount !== 1) throw new CatalogError('VERSION_CONFLICT', 'Lịch cũ đã thay đổi');
         const freed = await db.collection<StoredSlot>('appointment_slots').updateOne({ _id: source._id, facilityId, version: source.version, reservedCount: source.reservedCount, status: source.status },
-          { $inc: { reservedCount: -1, version: 1 }, $set: { status: 'OPEN', updatedAt: now } }, { session });
+          { $inc: { reservedCount: -1, version: 1 }, $set: { status: slotAfterRelease(source.startAt, now, source.reservedCount - 1), updatedAt: now } }, { session });
         if (freed.modifiedCount !== 1) throw new CatalogError('SLOT_DATA_INCONSISTENT', 'Slot cũ đã thay đổi khi trả chỗ');
         const reserved = await db.collection<StoredSlot>('appointment_slots').updateOne({ _id: target._id, facilityId, version: target.version, reservedCount: target.reservedCount, status: 'OPEN', startAt: { $gt: now } },
           { $inc: { reservedCount: 1, version: 1 }, $set: { status: target.reservedCount + 1 === target.capacity ? 'FULL' : 'OPEN', updatedAt: now } }, { session });

@@ -26,7 +26,7 @@ export function slotActionPermission(action: string | null | undefined): string 
   return action === 'block' || action === 'unblock' || action === 'close' ? `apt.slot.${action}` : null;
 }
 export function appointmentActionPermission(action: string | null | undefined): string | null {
-  return action === 'cancel' || action === 'reschedule' ? `apt.appointment.${action}` : null;
+  return action === 'cancel' || action === 'reschedule' || action === 'no-show' ? `apt.appointment.${action}` : null;
 }
 export function invokeIfAllowed<Args extends unknown[], Result>(allowed: () => boolean, action: (...args: Args) => Result, args: Args): Result | undefined {
   if (allowed()) return action(...args);

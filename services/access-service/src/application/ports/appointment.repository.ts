@@ -14,7 +14,7 @@ export interface BookingPatientDirectory {
 export interface CreateAppointmentCommand {
   patientId: string; slotId: string; serviceId: string; reason: string | null; idempotencyKey: string;
 }
-export interface CancelAppointmentCommand { appointmentId: string; expectedVersion: number; reason: string; }
+export interface CancelAppointmentCommand { appointmentId: string; expectedVersion: number; reason: string; outcome?: 'NO_SHOW'; }
 export interface AppointmentView {
   searchMatch?: { fullName: string; phoneHint: string | null };
   id: string; facilityId: string; appointmentCode: string;
@@ -24,6 +24,7 @@ export interface AppointmentView {
   patientSnapshot: { patientCode: string; fullName: string; version: number };
   serviceSnapshot: { serviceCode: string; name: string; durationMinutes: number; version: number };
   checkedInAt: string | null; cancelledAt: string | null; cancelReason: string | null; version: number;
+  noShowAt?: string | null; noShowReason?: string | null; noShowEligibleAt?: string;
   rescheduledFromId: string | null; rescheduledToId: string | null;
   rescheduledAt: string | null; rescheduleReason: string | null; rescheduledBy: string | null;
   createdAt: string; updatedAt: string;
