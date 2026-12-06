@@ -47,4 +47,6 @@ schema.index({facilityId:1,patientId:1,createdAt:-1});
 schema.index({facilityId:1,'assignment.doctorId':1,status:1,createdAt:1});
 schema.index({facilityId:1,'assignment.roomId':1,status:1});
 schema.index({facilityId:1,'reception.checkedInAt':-1,_id:-1});
+schema.index({facilityId:1,serviceDate:1,status:1});
+schema.index({facilityId:1,'assignment.departmentId':1,serviceDate:1,status:1});
 export const VisitModel=model<VisitRecord>('AccessVisit',schema);

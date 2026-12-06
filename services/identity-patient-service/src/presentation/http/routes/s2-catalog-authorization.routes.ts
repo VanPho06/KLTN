@@ -26,7 +26,10 @@ export function createS2CatalogAuthorizationRouter(dependencies: S2CatalogAuthor
   }, json({ limit: '2kb', inflate: false, strict: true }), async (req, res) => {
     const body: unknown = req.body;
     if (typeof body !== 'object' || body === null || Array.isArray(body) ||
-        Object.keys(body).length !== 1 || !('permission' in body) || !isPermissionCode(body.permission) || 
+        !('permission' in body) || !isPermissionCode(body.permission) ||
+        (body.permission === 'vis.department.overview'
+          ? allowedPermissions !== undefined || Object.keys(body).length !== 2 || !('departmentId' in body) || typeof body.departmentId !== 'string' || !/^[a-f0-9]{24}$/.test(body.departmentId)
+          : Object.keys(body).length !== 1) ||
         (allowedPermissions !== undefined &&!allowedPermissions.includes(body.permission))) {
       res.status(400).json({ error: { code: 'INVALID_AUTHORIZATION_REQUEST', message: 'Yêu cầu quyền không hợp lệ' } }); return;
     }
@@ -34,7 +37,7 @@ export function createS2CatalogAuthorizationRouter(dependencies: S2CatalogAuthor
     const match = /^Bearer ([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/i.exec(header);
     const token = match?.[1];
     if (!token || token.length > 8192) throw new AccessAuthenticationError('AUTHENTICATION_REQUIRED');
-    res.status(200).json({ data: await authorize.execute(token, body.permission) });
+    res.status(200).json({ data: await authorize.execute(token, body.permission, body.permission === 'vis.department.overview' && 'departmentId' in body ? String(body.departmentId) : undefined) });
   });
   const errors: ErrorRequestHandler = (error: unknown, _req, res, _next) => {
     if (error instanceof AccessAuthenticationError) {

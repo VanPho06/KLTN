@@ -25,6 +25,8 @@ export function grantAllowsPermission(
   target: PermissionScope,
   now: Date,
 ): boolean {
+  // A departmental clinical supervisor grant is never a facility grant.
+  if (permission === 'vis.department.overview' && (target.type !== 'DEPARTMENT' || grant.scope.type !== 'DEPARTMENT')) return false;
   if (
     grant.assignmentStatus !== 'ACTIVE' ||
     grant.roleStatus !== 'ACTIVE' ||

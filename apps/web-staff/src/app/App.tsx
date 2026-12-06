@@ -29,6 +29,7 @@ import { AiSchedulingPreviewPage } from '../pages/AiSchedulingPreviewPage';
 import { ReceptionRealPage } from '../pages/ReceptionRealPage';
 import AiSchedulingPage from '../pages/AiSchedulingPage';
 import { JourneyAiPage } from '../pages/JourneyAiPage';
+import { SupervisionPage } from '../pages/SupervisionPage';
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } });
 // function LoginDemo() { const { role, setRole } = useStore(); return <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 via-white to-emerald-50 p-5"><div className="panel p-9 w-full max-w-md"><div className="w-14 h-14 rounded-2xl bg-primary-600 text-white text-2xl grid place-items-center mb-5">✚</div><h1 className="text-2xl font-extrabold mb-1">SHMS Staff Portal</h1><p className="muted mb-6">Đăng nhập thử giao diện nhân viên bệnh viện</p><label className="field-label">Vai trò mô phỏng</label><select className="field mb-4" value={role} onChange={e => setRole(e.target.value as RoleKey)}>{(Object.keys(roles) as RoleKey[]).map(x => <option value={x} key={x}>{roles[x].label}</option>)}</select><Link to="/dashboard" className="btn-primary w-full">Vào hệ thống demo →</Link><p className="text-[11px] text-slate-400 mt-5">Prototype không yêu cầu mật khẩu và không liên kết IAM thật. Khi tích hợp, thay bằng StaffLoginPage + AuthProvider thực tế.</p></div></div> }
 
@@ -61,6 +62,7 @@ const pages: { path: string; module: ModuleKey; node: ReactElement }[] = [
     { path: 'scheduling/ai-preview', module: 'settings', node: <AiSchedulingPreviewPage/>},
     {path: 'scheduling/ai-proposals',module: 'settings',node: <AiSchedulingPage />},
     {path: 'journeys/ai',module: 'settings',node: <JourneyAiPage />},
+    {path: 'supervision',module: 'examinations',node: <SupervisionPage />},
     
 ];
 function Toast() {

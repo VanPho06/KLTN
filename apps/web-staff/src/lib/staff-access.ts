@@ -5,7 +5,7 @@ import { canOpenStaffPath } from './staff-access-policy';
 
 type StaffAccess = {
   accountId: string; staffId: string; facilityId: string; scope: 'FACILITY';
-  permissions: string[]; observedAt: string;
+  permissions: string[]; observedAt: string; clinicalDepartmentIds?:string[];
 };
 const id = /^[a-f0-9]{24}$/i;
 export async function readStaffAccess(accountId: string, signal?: AbortSignal): Promise<StaffAccess> {
@@ -16,6 +16,7 @@ export async function readStaffAccess(accountId: string, signal?: AbortSignal): 
       typeof data.staffId !== 'string' || !id.test(data.staffId) ||
       typeof data.facilityId !== 'string' || !id.test(data.facilityId) ||
       !Array.isArray(data.permissions) || !data.permissions.every(p => typeof p === 'string') ||
+      (data.clinicalDepartmentIds!==undefined&&(!Array.isArray(data.clinicalDepartmentIds)||!data.clinicalDepartmentIds.every(v=>typeof v==='string'&&id.test(v)))) ||
       typeof data.observedAt !== 'string' || !Number.isFinite(Date.parse(data.observedAt))) {
     throw new Error('Phản hồi quyền IAM không hợp lệ');
   }
@@ -35,8 +36,9 @@ export function useStaffAccess() {
   });
   const ready = accountId !== null && query.isSuccess && query.data.accountId === accountId;
   const permissions = ready && query.data ? query.data.permissions : [];
-  return { ready, staffId: ready ? query.data?.staffId ?? null : null, loading: accountId !== null && query.isPending, failed: query.isError,
+  const clinicalDepartmentIds=ready?(query.data?.clinicalDepartmentIds??[]):[];
+  return { clinicalDepartmentIds, ready, staffId: ready ? query.data?.staffId ?? null : null, loading: accountId !== null && query.isPending, failed: query.isError,
     permissions, can: (permission: string) => ready && permissions.includes(permission),
-    canOpen: (path: string) => ready && canOpenStaffPath(path, permissions),
+    canOpen: (path: string) => ready && canOpenStaffPath(path, permissions,clinicalDepartmentIds),
     reload: () => query.refetch() };
 }

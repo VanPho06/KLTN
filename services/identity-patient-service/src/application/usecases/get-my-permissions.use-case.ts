@@ -29,7 +29,13 @@ export class GetMyPermissionsUseCase {
         }
       }
     }
-    return { accountId, staffId, facilityId: scope.facilityId, scope: 'FACILITY' as const,
+    const clinicalDepartmentIds = new Set<string>();
+    if (principal.jobType === 'DOCTOR') for (const grant of grants) {
+      const departmentId = grant.scope.departmentId;
+      if (grant.scope.type === 'DEPARTMENT' && departmentId && /^[a-f0-9]{24}$/.test(departmentId) &&
+          grantAllowsPermission(grant,'vis.department.overview',{type:'DEPARTMENT',facilityId:scope.facilityId,departmentId},now)) clinicalDepartmentIds.add(departmentId);
+    }
+    return { accountId, staffId, facilityId: scope.facilityId, scope: 'FACILITY' as const, ...(clinicalDepartmentIds.size?{clinicalDepartmentIds:[...clinicalDepartmentIds].sort()}:{}),
       permissions: [...permissions].sort(), observedAt: now.toISOString() };
   }
 }

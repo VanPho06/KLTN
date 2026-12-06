@@ -24,7 +24,7 @@ type AiProposalUseCases =
 export function createApp(readiness: Pick<CheckReadinessUseCase, 'execute'>, catalog: ReadCatalogUseCase, writes: WriteCatalogUseCase, 
                           services: ServiceCatalogUseCases, schedules: DoctorScheduleUseCases, slots: AppointmentSlotUseCases, appointments: AppointmentUseCases, 
                           reschedule: RescheduleAppointmentUseCase, reception: ReceptionUseCases, queue: QueueUseCases,aiPreviewRouter: Router, patientPortalRouter?: Router,
-                        clinicalContext?: Router,aiProposalUseCases?: AiProposalUseCases,journeyRequestRouter?: Router ) {
+                        clinicalContext?: Router,aiProposalUseCases?: AiProposalUseCases,journeyRequestRouter?: Router, supervisionRouter?: Router ) {
   const app = express();
   app.disable('x-powered-by');
   app.set('query parser', 'simple');
@@ -37,6 +37,7 @@ export function createApp(readiness: Pick<CheckReadinessUseCase, 'execute'>, cat
   if (patientPortalRouter) app.use('/access/patient', patientPortalRouter);
   if (clinicalContext) app.use('/internal/s3', clinicalContext);
   if (journeyRequestRouter) app.use('/access/journeys', journeyRequestRouter);
+  if (supervisionRouter) app.use('/access/supervision', supervisionRouter);
   app.use('/access/ai', aiPreviewRouter);
   app.use('/internal/s3/queue',createClinicalQueueRouter(queue,process.env.ACCESS_S3_SHARED_KEY??''));
   app.use('/access/queue', createQueueRouter(queue));

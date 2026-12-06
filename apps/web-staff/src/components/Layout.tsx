@@ -58,7 +58,7 @@ import { settingsPaths } from '../lib/staff-access-policy';
 // ============================================================
 
 export const menuItems: {
-  id: ModuleKey;
+  id: ModuleKey | 'supervision';
   label: string;
   path: string;
   icon: typeof House;
@@ -70,6 +70,7 @@ export const menuItems: {
       icon: LayoutDashboard,
     },
 
+    {id:'supervision',label:'Giám sát bộ phận',path:'/supervision',icon:BarChart3},
     {
       id: 'appointments',
       label: 'Lịch hẹn',
@@ -203,8 +204,8 @@ export function RequireModule({ path }: { path: string }) {
 // STAFF LAYOUT
 // ============================================================
 
-export const menuGroups: { label: string; ids: ModuleKey[] }[] = [
-  {label:'Không gian làm việc', ids:['dashboard']},
+export const menuGroups: { label: string; ids: (ModuleKey|'supervision')[] }[] = [
+  {label:'Không gian làm việc', ids:['dashboard','supervision']},
   {label:'Tiếp đón & điều phối', ids:['appointments','schedules','reception','queue']},
   {label:'Chuyên môn', ids:['nursing','examinations','laboratory','consultations','journeys']},
   {label:'Tài chính & nhà thuốc', ids:['payments','pharmacy','reports']},

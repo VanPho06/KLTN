@@ -1,0 +1,19 @@
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useStaffAccess } from '../lib/staff-access';
+import { useAuth } from '../lib/AuthContext';
+import { authenticatedGateway } from '../lib/auth.api';
+import { PageHead,Panel } from '../components/UI';
+type Summary={kind:string;facilityId:string;departmentId:string|null;name:string;date:string;observedAt:string;counts:{status:string;count:number}[]};
+const labels:Record<string,string>={CHECKED_IN:'Đã tiếp nhận',WAITING:'Đang chờ',IN_EXAMINATION:'Đang khám',WAITING_RESULTS:'Chờ kết quả',CLINICALLY_COMPLETED:'Hoàn tất chuyên môn',CLOSED:'Đã đóng',CANCELLED:'Đã hủy'};
+export function SupervisionPage(){
+ const access=useStaffAccess();const {session}=useAuth();const account=session.status==='authenticated'?session.account.accountId:null;
+ const [choice,setChoice]=useState('');const [date,setDate]=useState(()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Ho_Chi_Minh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()));
+ const options=[...access.clinicalDepartmentIds.map(v=>({key:`department:${v}`,label:`Khoa · ${v}`,kind:'department',departmentId:v})),...(access.can('vis.reception.overview')?[{key:'reception',label:'Tổng quan lượt khám toàn cơ sở',kind:'reception',departmentId:null}]:[]),...(access.can('vis.nursing.overview')?[{key:'nursing',label:'Lượt khám cần theo dõi điều dưỡng',kind:'nursing',departmentId:null}]:[])];
+ const selected=options.find(v=>v.key===choice)??options[0];
+ const q=useQuery({queryKey:['rbac-supervision',account,selected?.key,date],enabled:!!account&&access.ready&&!!selected&&/^20\d{2}-\d{2}-\d{2}$/.test(date),retry:false,queryFn:async({signal})=>{
+   if(!selected)throw Error('NO_SCOPE');const r=await authenticatedGateway.get<{data:Summary}>(`/access/supervision/${selected.kind}`,{params:{date,...(selected.departmentId?{departmentId:selected.departmentId}:{})},signal});
+   const d=r.data.data;if(d.kind!==selected.kind||d.departmentId!==selected.departmentId||d.date!==date||!Array.isArray(d.counts))throw Error('INVALID_SCOPE');return d;
+ }});
+ return <><PageHead title="Giám sát bộ phận" desc="Số liệu lượt khám theo ngày và phạm vi được cấp. Không hiển thị nội dung bệnh án."/><Panel title="Phạm vi quản lý"><div className="flex flex-wrap items-end gap-3"><label className="flex flex-col gap-1 text-sm">Bộ phận / khoa<select className="field" value={selected?.key??''} onChange={e=>setChoice(e.target.value)}>{options.map(o=><option key={o.key} value={o.key}>{o.label}</option>)}</select></label><label className="flex flex-col gap-1 text-sm">Ngày<input className="field" type="date" value={date} onChange={e=>setDate(e.target.value)}/></label><button className="btn-soft" disabled={!selected||q.isFetching} onClick={()=>void q.refetch()}>Tải lại</button></div></Panel><div className="mt-4"><Panel title="Tình trạng lượt khám">{!selected?<p>Chưa có phạm vi quản lý hợp lệ.</p>:q.isError?<p role="alert" className="text-rose-700">Không thể đọc dữ liệu trong phạm vi này. Kiểm tra quyền hoặc trạng thái khoa.</p>:q.isPending||q.isFetching?<p>Đang tải số liệu...</p>:q.data?<><h2 className="font-semibold mb-2">{q.data.name} · {date}</h2><p className="text-xs text-slate-500 mb-4">{q.data.kind==='nursing'?'Chỉ đếm lượt WAITING và IN_EXAMINATION, không phải số phiếu điều dưỡng hoàn tất.':'Đếm lượt khám, không phải số bệnh nhân duy nhất.'}</p><div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3"><div className="border rounded-xl p-4"><p>Tổng lượt</p><strong className="text-2xl">{q.data.counts.reduce((n,r)=>n+r.count,0)}</strong></div>{q.data.counts.map(r=><div key={r.status} className="border rounded-xl p-4"><p className="text-sm">{labels[r.status]??r.status}</p><strong className="text-2xl">{r.count}</strong></div>)}</div></>:null}</Panel></div></>;
+}

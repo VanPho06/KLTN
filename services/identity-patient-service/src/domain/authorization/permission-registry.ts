@@ -64,7 +64,8 @@ export const S6_PERMISSION_CODES = [
   'bil.refund.request', 'bil.refund.approve', 'bil.refund.complete',
   'bil.adjustment.apply', 'bil.report.read', 'bil.integration.manage',
 ] as const;
-export const PERMISSION_CODES = [...S1_IAM_PERMISSION,...S2_CATALOG_READ_PERMISSIONS, ...S2_CATALOG_WRITE_PERMISSIONS, 
+export const SUPERVISION_PERMISSIONS = ['vis.department.overview','vis.reception.overview','vis.nursing.overview'] as const;
+export const PERMISSION_CODES = [...SUPERVISION_PERMISSIONS,...S1_IAM_PERMISSION,...S2_CATALOG_READ_PERMISSIONS, ...S2_CATALOG_WRITE_PERMISSIONS, 
   ...S2_SERVICE_CATALOG_PERMISSIONS,...S2_SCHEDULING_PERMISSIONS,...S2_SLOT_PERMISSIONS,...S2_APPOINTMENT_PERMISSIONS,...S2_RESCHEDULE_PERMISSIONS,
 ...S2_RECEPTION_PERMISSIONS,...S2_QUEUE_PERMISSIONS,...S2_QUEUE_COMPLETION_PERMISSIONS, ...S3_PERMISSION_CODES, ...S4_PERMISSIONS, ...S5_PERMISSION_CODES, ...S6_PERMISSION_CODES] as const;
 
