@@ -9,6 +9,7 @@ import type { VisitRecord } from '../models/visit.model.js';
 import type { DoctorScheduleRecord } from '../models/doctor-schedule.model.js';
 import { readJourneyQueueDay, s2JourneyDatabase } from './journey-s2-read.shared.js';
 import { readPatientAvailabilityEvidence } from './patient-appointment-availability.js';
+import { readJourneyQueueHistoryProofs } from './journey-queue-lifecycle.read.js';
 
 const hex=(v:Types.ObjectId)=>v.toHexString();
 const ID=/^[0-9a-f]{24}$/;
@@ -56,11 +57,13 @@ export class MongoJourneyResourceOccupancyRepository implements JourneyResourceO
           .find({facilityId:fid,mode:'IN_PERSON',status:{$in:['CONFIRMED','CHECKED_IN']},
             startAt:{$lt:finish},endAt:{$gt:begin}},{session})
           .sort({_id:1}).limit(2501).toArray(),2500,'Appointment');
+        const queueHistories=await readJourneyQueueHistoryProofs(db,fid,serviceDate,queues,visits,patientScope?new Date(patientScope.now):new Date(),session);
         const primary=patientScope?visits.find(v=>hex(v._id)===patientScope.visitId):undefined;
         if(patientScope&&!primary)throw new CatalogError('VISIT_NOT_FOUND','Không tìm thấy lượt khám cho Patient Availability');
         const patientAvailability=patientScope&&primary?await readPatientAvailabilityEvidence(db,fid,primary,serviceDate,new Date(patientScope.now),session):undefined;
         return {
           ...(patientAvailability?{patientAvailability}:{}),
+          queueHistories,
           slots:slots.map(s=>({id:hex(s._id),scheduleId:hex(s.scheduleId),scheduleVersion:s.scheduleVersion,
             specialtyId:hex(s.specialtyId),doctorId:hex(s.practitionerId),roomId:s.roomId?hex(s.roomId):null,
             status:s.status,capacity:s.capacity,reservedCount:s.reservedCount,version:s.version,

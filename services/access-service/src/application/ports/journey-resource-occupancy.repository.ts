@@ -8,5 +8,5 @@ export interface JourneyResourceOccupancyRepository {
     serviceDate: string,
     schedules: readonly (OccupancySchedule & {roomVersion: number})[],
     patientScope?: {visitId:string; now:string},
-  ): Promise<Pick<OccupancyInput,'slots'|'queues'|'visits'|'appointments'> & {patientAvailability?:PatientAvailabilityEvidence}>;
+  ): Promise<Pick<OccupancyInput,'slots'|'queues'|'queueHistories'|'visits'|'appointments'> & {patientAvailability?:PatientAvailabilityEvidence}>;
 }

@@ -4,6 +4,7 @@
  * Only slots with remaining capacity and a verified S2 schedule tuple become candidate windows.
  * A READY result is a preview proof, never authorization to book/change a slot.
  */
+import { matchQueueHistory, type QueueHistoryProof } from './journey-queue-lifecycle.policy.js';
 export interface OccupancyMinuteWindow { startMinute: number; endMinute: number }
 export interface OccupancySchedule {
   scheduleId: string; scheduleVersion: number; specialtyId: string;
@@ -33,6 +34,7 @@ export interface OccupancyInput {
   schedules: OccupancySchedule[];
   slots: OccupancySlot[];
   queues: OccupancyQueue[];
+  queueHistories?: QueueHistoryProof[];
   visits: OccupancyVisit[];
   appointments: OccupancyAppointment[];
 }
@@ -112,6 +114,7 @@ export function buildJourneyResourceOccupancy(input:OccupancyInput):OccupancyRes
   const slots=new Map(input.slots.map(s=>[s.id,s]));
   const visitByAppointment=new Map<string,OccupancyVisit>();
   const queueByVisit=new Map<string,OccupancyQueue>();
+  const queuesByVisit=new Map<string,OccupancyQueue[]>();
   const relevantDoctors=new Set(input.schedules.map(s=>s.doctorId));
   const relevantRooms=new Set(input.schedules.map(s=>s.roomId));
   const busy=new Map<string,OccupancyMinuteWindow[]>();
@@ -135,8 +138,8 @@ export function buildJourneyResourceOccupancy(input:OccupancyInput):OccupancyRes
     if(![q.id,q.visitId,q.doctorId,q.roomId].every(validId)||!VALID_QUEUES.has(q.status)){
       add('S2_QUEUE_INVALID');continue;
     }
-    if(queueByVisit.has(q.visitId))add('S2_MULTIPLE_QUEUES_PER_VISIT');
-    queueByVisit.set(q.visitId,q);
+    const history=queuesByVisit.get(q.visitId)??[];
+    history.push(q);queuesByVisit.set(q.visitId,history);
     if(q.status==='DONE') {
       const a=stamp(q.inServiceAt),b=stamp(q.completedAt);
       const w=occupiedWindow(a,b,start);
@@ -147,6 +150,15 @@ export function buildJourneyResourceOccupancy(input:OccupancyInput):OccupancyRes
       // Even WAITING/CALLED may start at any time; a planned booking end does NOT prove the live end.
       if(relevantDoctors.has(q.doctorId)||relevantRooms.has(q.roomId))add('ACTIVE_QUEUE_UNKNOWN_RESOURCE_END');
     } else if(q.active) add('S2_QUEUE_FLAGS_INVALID');
+  }
+  for(const [visitId,history] of queuesByVisit){
+    if(history.length===1){queueByVisit.set(visitId,history[0]!);continue;}
+    if(history.filter(q=>q.active).length>1)add('S2_MULTIPLE_ACTIVE_QUEUES_PER_VISIT');
+    const matches=(input.queueHistories??[]).filter(p=>p.visitId===visitId);
+    const proof=matches.length===1?matches[0]:undefined;
+    const errors=matchQueueHistory(proof,visitId,history.map(q=>q.id));
+    for(const error of errors)add(error);
+    if(!errors.length&&proof){const latest=history.find(q=>q.id===proof.latestQueueId);if(latest)queueByVisit.set(visitId,latest);}
   }
   for(const a of input.appointments){
     const slot=slots.get(a.slotId);

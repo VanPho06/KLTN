@@ -14,6 +14,7 @@ import { CAPACITY_STATUSES } from '../../../../domain/scheduling/appointment.js'
 import { JOURNEY_CONSUMER } from '@shms/clinical-events/journey';
 import { MongoAppointmentRepository } from './mongo-appointment.repository.js';
 import { assertPatientAppointmentAvailable } from './patient-appointment-availability.js';
+import { assertJourneyQueueHistoryDay } from './journey-queue-lifecycle.read.js';
 
 const O = (id:string) => new Types.ObjectId(id);
 const hex=(value:unknown):string => value instanceof Types.ObjectId ? value.toHexString() : '';
@@ -192,6 +193,7 @@ export class MongoJourneyAiApplyRepository implements JourneyAiApplyRepository {
       return fail('JOURNEY_CLINICAL_CHANGED','Bằng chứng S3 đã thay đổi');
     const errors=journeyApplyBlockers(p.steps,now.getTime(),p.serviceDate);
     if(errors.length)return fail('AI_PROPOSAL_STALE',errors.join(','));
+    await assertJourneyQueueHistoryDay(db,F,p.serviceDate,now,session);
     for(const step of p.steps){
       const approved=ev.steps.find(x=>x.stepId===step.stepId && x.specialtyId===step.specialtyId &&
         x.serviceCode===step.serviceCode && x.durationMinutes===step.durationMinutes &&

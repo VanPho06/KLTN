@@ -5,6 +5,7 @@ import { releasedForFuture, minuteBusyIntervals, type PatientAvailabilityEvidenc
 import type { AppointmentRecord } from '../models/appointment.model.js';
 import type { VisitRecord } from '../models/visit.model.js';
 import type { QueueEntryRecord } from '../models/queue-entry.model.js';
+import { readJourneyQueueHistoryProofs } from './journey-queue-lifecycle.read.js';
 
 type Appointment=AppointmentRecord & {_id:Types.ObjectId};
 type Visit=VisitRecord & {_id:Types.ObjectId};
@@ -36,7 +37,16 @@ export async function readPatientAppointmentBlocks(db:mongo.Db,facilityId:Types.
       !same(v.clinicalCompletion.doctorId,a.practitionerId)||
       ms(v.clinicallyCompletedAt)!==ms(v.clinicalCompletion.signedAt)||
       ms(a.checkedInAt)!==ms(v.reception?.checkedInAt)) {blocks.push(a);continue;}
-    const queues=await db.collection<QueueEntryRecord>('queue_entries').find({facilityId,visitId:v._id},opts).limit(2).toArray();
+    const queues=await db.collection<QueueEntryRecord>('queue_entries').find({facilityId,visitId:v._id},opts).limit(101).toArray();
+    if(queues.length>1){
+      // Do not release patient time without the exact historical chain and final clinical completion.
+      if(queues.length>100||!['CLINICALLY_COMPLETED','CLOSED'].includes(v.status)){blocks.push(a);continue;}
+      const proofs=await readJourneyQueueHistoryProofs(db,facilityId,v.serviceDate,queues,[v],now,session);
+      const proof=proofs[0];
+      const first=[...queues].sort((x,y)=>ms(x.checkedInAt)-ms(y.checkedInAt)||x.ticketNumber-y.ticketNumber)[0];
+      if(proofs.length!==1||!proof||proof.blockers.length||!proof.latestQueueId||!first||ms(first.checkedInAt)!==ms(a.checkedInAt))blocks.push(a);
+      continue;
+    }
     const q=queues[0];
     const sameBinding=queues.length===1&&!!q&&same(q.patientId,patientId)&&same(q.doctorId,a.practitionerId)&&
       same(q.roomId,v.assignment.roomId)&&q.serviceDate===v.serviceDate&&ms(q.checkedInAt)===ms(a.checkedInAt);

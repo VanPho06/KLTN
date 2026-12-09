@@ -350,7 +350,7 @@ function handleLoadClick() {
       <button className="mt-3 rounded-lg border border-blue-300 px-4 py-2 text-sm text-blue-700 disabled:opacity-50" onClick={() => void checkEvidence()} disabled={!!busy}>Kiểm tra Clinical + Occupancy</button>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <div className="rounded-lg bg-slate-50 p-3 text-sm">Clinical Proof: <strong>{clinicalProof?.status ?? 'Chưa kiểm tra'}</strong>{!!clinicalProof?.blockers?.length && <p className="mt-1 text-amber-800">{clinicalProof.blockers.join(', ')}</p>}</div>
-        <div className="rounded-lg bg-slate-50 p-3 text-sm">Resource Occupancy: <strong>{occupancy?.status ?? 'Chưa kiểm tra'}</strong>{!!occupancy?.blockers?.length && <p className="mt-1 text-amber-800">{occupancy.blockers.join(', ')}</p>}</div>
+        <div className="rounded-lg bg-slate-50 p-3 text-sm">Resource Occupancy: <strong>{occupancy?.status ?? 'Chưa kiểm tra'}</strong>{!!occupancy?.blockers?.length && <p className="mt-1 text-amber-800">{occupancy.blockers.map(code=>code.startsWith('S2_QUEUE_HISTORY_')||code==='S2_MULTIPLE_ACTIVE_QUEUES_PER_VISIT'||code==='S2_MULTIPLE_QUEUES_PER_VISIT'?`Lịch sử hàng chờ chưa được xác minh (${code}). Cần đối soát lượt khám; không xóa phiếu lịch sử.`:code).join(' · ')}</p>}</div>
       </div>
     </section>}
     {snapshot && sameLoadedVisit && <section className={P}><h2 className="font-semibold text-slate-800">4. Chạy AI tối ưu lịch khám bổ sung</h2>
