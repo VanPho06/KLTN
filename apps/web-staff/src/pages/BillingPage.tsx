@@ -1,4 +1,5 @@
 import { PriceManagement } from '../components/billing/PriceManagement';
+import { VisitFinancialSummary } from '../components/billing/VisitFinancialSummary';
 import {settlementApi,type Method} from '../features/settlement-api';
 import { BillingOverview, BillingTransactions, BillingIntegration } from '../components/billing/BillingWorkspaceViews';
 import { SettlementPanel, type RetryJournal } from '../components/billing/SettlementPanel';
@@ -32,12 +33,12 @@ function VisitPicker({account,pick,disabled}:{account:string;pick:(v:Visit)=>voi
   const queue=useQuery({queryKey:['billing',account,'counter-queue'],queryFn:({signal})=>billingApi.counterQueue(signal),enabled:open&&access.can('bil.charge.read')&&access.can('bil.invoice.read'),retry:false});
   const queueMap=new Map((queue.data??[]).map(r=>[r.visitId,r]));
   const needle=foldCashierText(search);
-  const rows=(q.data??[]).filter(v=>!onlyDue||queueMap.has(v.id)).filter(v=>foldCashierText([v.visitCode,v.patientSnapshot?.fullName,v.patientSnapshot?.patientCode].join(' ')).includes(needle));
+  const rows=(q.data??[]).filter(v=>!onlyDue||!queue.isSuccess||queue.isError||queueMap.get(v.id)?.patientId===v.patientId).filter(v=>foldCashierText([v.visitCode,v.patientSnapshot?.fullName,v.patientSnapshot?.patientCode].join(' ')).includes(needle));
   return <div className="border rounded-xl p-3 space-y-3"><button type="button" className="btn-soft" disabled={disabled} onClick={()=>setOpen(v=>!v)}>{open?'Đóng danh sách lượt khám':'Chọn lượt khám từ S2'}</button>{open&&<>
     <Field label="Ngày khám"><input aria-label="Ngày khám" className="field" type="date" value={date} disabled={disabled} onChange={e=>setDate(e.target.value)}/></Field>
     <Field label="Tên bệnh nhân / mã bệnh nhân / mã lượt"><input aria-label="Tìm lượt khám" className="field" value={search} disabled={disabled} onChange={e=>setSearch(e.target.value)} placeholder="Tìm có dấu hoặc không dấu"/></Field>
     {queue.isSuccess&&!queue.isError&&<label className="flex gap-2 text-sm"><input type="checkbox" checked={onlyDue} onChange={e=>setOnlyDue(e.target.checked)}/> Chỉ lượt có khoản cần xử lý</label>}
-    {queue.isError&&<small className="text-amber-700">Chưa tải được danh sách công nợ; vẫn có thể tìm theo lượt khám.</small>}
+    {queue.isError&&<small className="text-amber-700">Chưa tải được danh sách công nợ; tạm hiển thị tất cả lượt khám phù hợp, không áp dụng lọc công nợ.</small>}
     <button type="button" className="btn-ghost" disabled={disabled||q.isFetching} onClick={()=>{void q.refetch();if(access.can('bil.invoice.read'))void queue.refetch()}}>Tải lại lượt khám</button>
     <QueryState pending={!!date&&q.isPending} error={q.error} empty={q.isSuccess&&rows.length===0}/>
     {!q.isError&&<div className="max-h-[420px] overflow-y-auto space-y-2">{rows.map(v=><button type="button" className="w-full text-left border rounded-lg p-3 hover:bg-blue-50 disabled:opacity-50" disabled={disabled||q.isFetching} key={v.id} onClick={()=>pick(v)}><b>{v.patientSnapshot.fullName}</b><div className="text-xs text-slate-500">{v.patientSnapshot.patientCode} · {v.visitCode}</div><div className="text-xs mt-1">{v.serviceSnapshot.name} · {v.status==='WAITING_RESULTS'?'Chờ CLS':v.status==='IN_EXAMINATION'?'Đang khám':v.status}</div>{queueMap.get(v.id)?.patientId===v.patientId&&<div className="text-xs mt-2 font-semibold">Cần lập: {money(queueMap.get(v.id)!.unbilled)} · Còn thu: {money(queueMap.get(v.id)!.due)}{queueMap.get(v.id)!.locked?' · Cần xử lý hủy':''}{queueMap.get(v.id)!.draftCount?' · Có hóa đơn nháp':''}</div>}</button>)}</div>}
@@ -82,6 +83,7 @@ function Charges({account,onInvoice,journal}:{account:string;onInvoice:(id:strin
   </Panel><div className="min-w-0 space-y-4"><Panel title="Khoản phải thu" action={<button type="button" className="btn-soft" disabled={!visit||w.busy} onClick={refresh}>Tải lại khoản thu & đồng bộ</button>}>
     <WriteState writer={w}/>{!visit?<p className="text-slate-500">Chọn bệnh nhân bên trái để xem các khoản phí của một lượt khám.</p>:<>
     <div className="rounded-xl bg-blue-50 border border-blue-100 p-4 mb-3"><b>{patient?.patientSnapshot.fullName??'Lượt khám đã chọn bằng ID'}</b><p className="text-sm">{patient?`${patient.patientSnapshot.patientCode} · ${patient.visitCode}`:visit}</p>{patient&&<p className="text-sm">{patient.serviceSnapshot.name} · {patient.serviceDate}</p>}</div>
+    <VisitFinancialSummary key={visit} account={account} visitId={visit} patientId={patient?.patientId??null}/>
     <QueryState pending={q.isPending} error={q.error} empty={false}/>{(!validScope||!validTotals)&&<p role="alert" className="text-rose-700">Dữ liệu khoản thu không nhất quán. Không thể lập hóa đơn; cần đối soát.</p>}
     {q.isSuccess&&validScope&&validTotals&&<div className="grid sm:grid-cols-2 gap-3 mb-3"><div className="border rounded-xl p-3"><div className="text-sm text-slate-500">Chưa lập hóa đơn</div><b className="text-xl">{money(unbilledTotal)}</b><p className="text-xs">{unbilled.length} khoản</p></div><div className="border rounded-xl p-3"><div className="text-sm text-slate-500">Còn phải thu (hóa đơn đã phát hành)</div><b className="text-xl">{inv.isSuccess&&!inv.isError&&validInvoiceScope?money(outstanding):'Chưa xác minh'}</b><p className="text-xs">Tham khảo theo dữ liệu đã tải, không gồm khoản chưa lập hóa đơn</p></div></div>}
     {q.isSuccess&&rows.length===0&&<p className="rounded-lg bg-amber-50 p-3 text-amber-900">Chưa có khoản thu cho lượt khám này. Xem mục Đồng bộ CLS bên dưới để biết đã nhận chỉ định hay chưa. Không tạo khoản khám thay cho khoản CLS.</p>}

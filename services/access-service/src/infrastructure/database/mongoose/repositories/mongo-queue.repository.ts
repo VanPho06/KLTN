@@ -1,4 +1,5 @@
 import { transitionClinicalQueue } from './clinical-queue-transition.js';
+import { allowNewQueueMutation } from '../../../../domain/reception/visit-completion-readiness.policy.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { Types,mongo,type Connection } from 'mongoose';
 import type { CatalogActor } from '../../../../application/ports/catalog-authorization.port.js';
@@ -34,6 +35,7 @@ export class MongoQueueRepository implements QueueRepository {
     // Authorization already ran in application. No new state change or event on replay.
     const found=await db.collection<Receipt>('queue_operation_requests').findOne(receiptFilter,{maxTimeMS:2000});
     if(found)return result(found);
+    if(!allowNewQueueMutation(c.action))throw new CatalogError('INVALID_QUEUE_STATE','Kết thúc phục vụ thủ công không còn được hỗ trợ. Hãy ký phiếu khám hoặc tạm dừng chờ CLS tại S3.');
     try{
       return await this.connection.transaction(async session=>{
         const now=this.clock();

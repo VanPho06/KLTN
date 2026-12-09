@@ -6,6 +6,7 @@ import { BillingError, check } from '../../domain/errors.js';
 import { id, instant, text, obj } from '../validation/input.js';
 import { base, changed, audit, required } from './common.js';
 import { resolvePrice } from './pricing.use-cases.js';
+import { readVisitFinancialSummary } from './visit-financial-summary.read.js';
 export class ChargeUseCases {
     constructor(private readonly store: BillingStore, private readonly directory: AccessDirectoryPort, private readonly c: ClockIds) { }
     private async materialize(s: BillingSession, b: SourceBatch) {
@@ -38,6 +39,12 @@ export class ChargeUseCases {
         check(v.mode === 'IN_PERSON', 'VISIT_MODE_UNSUPPORTED');
         const b: SourceBatch = { eventId: 'exam:' + visitId, facilityId: a.facilityId, patientId: id(v.patientId), visitId, sourceType: 'EXAM', sourceId: visitId, createdBy: a.accountId, occurredAt: instant(v.checkedInAt), items: [{ sourceLineId: null, serviceId: id(v.serviceId), description: text(v.description), quantity: 1 }] };
         return this.store.write(a.facilityId, async (s) => { const rows = await this.materialize(s, b); await audit(s, a, this.c, 'EXAM_CHARGE_RESOLVED', visitId); return rows; });
+    }
+    async visitFinancialSummary(a:Actor,token:string,rawId:unknown,query:unknown){
+        const visitId=id(rawId);obj(query,[]);
+        const visit=await this.directory.visit(token,visitId);
+        check(visit.id===visitId&&visit.facilityId===a.facilityId,'NOT_FOUND','Không tìm thấy lượt khám trong cơ sở',404);id(visit.patientId);
+        return readVisitFinancialSummary(this.store,a,visit);
     }
     async diagnosticStatus(a: Actor, token: string, rawId: unknown, query: unknown) {
         const visitId = id(rawId), b = obj(query, ['page', 'limit']);

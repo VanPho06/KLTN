@@ -20,10 +20,12 @@ const id=(s:string)=>encodeURIComponent(s);
 async function read<T>(p:string,params?:Record<string,string|number>){return (await gateway.get<{data:T}>(base+p,{params})).data.data;}
 async function post<T>(p:string,b:object){return (await gateway.post<{data:T}>(base+p,b)).data.data;}
 async function put<T>(p:string,b:object){return (await gateway.put<{data:T}>(base+p,b)).data.data;}
+export interface TaskWorkReadiness {taskId:string;taskVersion:number;staffId:string;eligibleRoomIds:string[];canAcceptPreview:boolean;canStartPreview:boolean;acceptBlockers:string[];startBlockers:string[];checkedAt:string;scope:'ADVISORY_ONLY'}
 export const diagnosticsApi={
  cancelItem:async(visitId:string,orderId:string,itemId:string,reason?:string)=>(await gateway.post<{data:{cancellationId:string;status:string;settlementStatus:string;requiredRefundAmount?:number;completedRefundAmount?:number;message?:string}}>('/clinical/visits/'+id(visitId)+'/diagnostic-orders/'+id(orderId)+'/items/'+id(itemId)+'/cancel',reason===undefined?{}:{reason})).data.data,
  tasks:(params:Record<string,string|number>={})=>read<Task[]>('/tasks',params),
  task:(taskId:string)=>read<TaskDetail>('/tasks/'+id(taskId)),
+ workReadiness:(taskId:string)=>read<TaskWorkReadiness>('/tasks/'+id(taskId)+'/work-readiness'),
  orders:(params:Record<string,string|number>={})=>read<{items:Order[];page:number;limit:number;hasMore:boolean}>('/orders',params),
  order:(orderId:string)=>read<{order:Order;tasks:Task[];snapshot:{items:{itemId:string;serviceId:string;priority:string;clinicalIndication:string}[]}}>('/orders/'+id(orderId)),
  configs:()=>read<Config[]>('/catalog/configs'),shifts:()=>read<Shift[]>('/catalog/shifts'),

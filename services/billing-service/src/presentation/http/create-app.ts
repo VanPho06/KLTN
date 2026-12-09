@@ -44,6 +44,7 @@ export function createApp(c: Dependencies) {
     route('get', '/work-summary','bil.invoice.read',a=>c.read.workSummary(a));
     route('get', '/counter-queue', 'bil.charge.read', async(a,t)=>{const other=await c.auth.authorize(t,'bil.invoice.read');check(other.accountId===a.accountId&&other.facilityId===a.facilityId,'FORBIDDEN','Sai phạm vi',403);return c.read.counterQueue(a);});
     route('get', '/charges', 'bil.charge.read', (a, t, q) => c.read.list(a, 'charges', q.query));
+    route('get','/visits/:id/financial-summary','bil.charge.read',async(a,t,q)=>{const other=await c.auth.authorize(t,'bil.invoice.read');check(other.accountId===a.accountId&&other.facilityId===a.facilityId&&other.staffId===a.staffId,'FORBIDDEN','Sai phạm vi',403);return c.charges.visitFinancialSummary(a,t,q.params.id,q.query);});
     route('get', '/visits/:id/diagnostic-charge-status', 'bil.charge.read', (a, t, q) => c.charges.diagnosticStatus(a, t, q.params.id, q.query));
     route('get', '/charges/:id', 'bil.charge.read', (a, t, q) => c.read.chargeDetail(a, q.params.id));
     route('post', '/visits/:id/exam-charge', 'bil.charge.create', (a, t, q) => c.charges.fromVisit(a, t, q.params.id));

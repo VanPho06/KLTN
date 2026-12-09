@@ -43,6 +43,8 @@ export function createApp(c:HttpDependencies){
  route('get','/diagnostics/orders/:orderId','dia.order.read',(q,a)=>c.orders.detail(a,q.params.orderId));
  route('get','/diagnostics/tasks','dia.order.read',(q,a)=>c.tasks.list(a,q.query as Record<string,unknown>));
  route('get','/diagnostics/tasks/:taskId','dia.order.read',(q,a)=>c.tasks.detail(a,q.params.taskId));
+ route('get','/diagnostics/tasks/:taskId/work-readiness','dia.order.read',(q,a)=>c.tasks.workReadiness(a,q.params.taskId,q.query));
+ route('get','/diagnostics/visits/:visitId/completion-readiness','dia.order.read',(q,a)=>c.tasks.visitReadiness(a,q.params.visitId,q.query));
  route('post','/diagnostics/tasks/:taskId/accept','dia.task.accept',(q,a)=>c.tasks.accept(a,q.params.taskId,q.body));
  route('post','/diagnostics/tasks/:taskId/start','dia.task.perform',(q,a)=>c.tasks.start(a,q.params.taskId,q.body));
  route('put','/diagnostics/tasks/:taskId/result/draft','dia.result.write',(q,a)=>c.results.draft(a,q.params.taskId,q.body));

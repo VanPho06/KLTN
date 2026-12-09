@@ -10,7 +10,7 @@ import { loadAllDepartmentsForSpecialties } from '../features/specialties-api';
 import { getReceptionSpecialties } from '../features/reception-api';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Activity, AlertCircle, CalendarDays, CheckCircle2, ClipboardList,
+  Activity, CalendarDays, CheckCircle2, ClipboardList,
   Clock3, History, Loader2, Megaphone, RefreshCw, RotateCcw,
   Search, Stethoscope, UserRoundX, Users, Volume2,BrainCircuit
 } from 'lucide-react';
@@ -25,7 +25,7 @@ import axios from 'axios';
 import { readJourneyRequest } from '../features/journey-request-api';
 
 type StatusFilter = 'ALL' | QueueStatus;
-type ConfirmAction = 'MARK_ABSENT' | 'ENQUEUE' | 'COMPLETE_SERVICE';
+type ConfirmAction = 'MARK_ABSENT' | 'ENQUEUE';
 const statuses: { value: StatusFilter; label: string }[] = [
   { value: 'ALL', label: 'Tất cả trạng thái' },
   { value: 'WAITING', label: 'Đang chờ' },
@@ -50,7 +50,8 @@ const statusStyle: Record<QueueStatus, string> = {
 const eventNames: Record<string, string> = {
   ENQUEUED: 'Cấp số vào hàng đợi', CALLED: 'Gọi bệnh nhân',
   RECALLED: 'Gọi lại', MARKED_ABSENT: 'Đánh dấu vắng mặt',
-  SERVICE_STARTED: 'Bắt đầu khám', COMPLETED: 'Kết thúc phục vụ',
+  SERVICE_STARTED: 'Bắt đầu khám', COMPLETED: 'Kết thúc phục vụ (lịch sử)',
+  PAUSED_FOR_RESULTS: 'Tạm dừng chờ CLS', COMPLETED_BY_CLINICAL_SIGNATURE: 'Hoàn tất khi ký phiếu khám',
 };
 
 function dateInZone(timeZone: string): string {
@@ -252,18 +253,6 @@ export function QueueRealPage() {
         setBusy(false);
         await act({ action: 'ENQUEUE', visitId: visit.id, expectedVersion: visit.version, reason: reason.trim() }, 'Đã cấp phiếu mới');
       } catch (e) { setError(queueError(e)); setBusy(false); }
-    } else {
-      if (entry.status !== 'IN_SERVICE') return;
-      try {
-        setBusy(true);
-        const visit = await getQueueVisit(entry.visitId);
-        if (visit.status !== 'IN_EXAMINATION') throw new Error('Lượt khám không còn ở trạng thái IN_EXAMINATION.');
-        setBusy(false);
-        await act({
-          action: 'COMPLETE_SERVICE', entryId: entry.id,
-          expectedVersion: entry.version, expectedVisitVersion: visit.version
-        }, 'Đã kết thúc phục vụ phòng');
-      } catch (e) { setError(queueError(e)); setBusy(false); }
     }
   }
 
@@ -323,7 +312,7 @@ export function QueueRealPage() {
               <div className="text-xs text-slate-500 mt-1">{doctorName(serving.doctorId)}{visitsById.get(serving.visitId)?.assignment.specialtyId?' · '+specialtyName(visitsById.get(serving.visitId)!.assignment.specialtyId):''}</div>
               <div className="text-xs text-slate-500 mt-1">Đã gọi {serving.callCount} lần · {time(serving.calledAt, zone)}</div>
             </div>
-            <div className="space-y-2"><StatusPill status={serving.status} />{serving.status==='CALLED'&&<div className="flex flex-wrap gap-2"><button type="button" className="btn-soft" disabled={busy||!isToday||!actionAccess.can('que.entry.recall')} onClick={actionAccess.protect('que.entry.recall',()=>void act({action:'RECALL',entryId:serving.id,expectedVersion:serving.version},'Đã gọi lại'))}>Gọi lại</button><button type="button" className="btn-primary" disabled={busy||!isToday||!actionAccess.can('que.entry.start-service')||staff.staffId!==serving.doctorId} onClick={actionAccess.protect('que.entry.start-service',()=>void act({action:'START_SERVICE',entryId:serving.id,expectedVersion:serving.version},'Bắt đầu khám'))}>Bắt đầu khám</button><button type="button" className="btn-ghost" disabled={busy||!isToday||!actionAccess.can('que.entry.mark-absent')} onClick={()=>openModal('MARK_ABSENT',serving)}>Vắng mặt</button></div>}{serving.status==='IN_SERVICE'&&<><p className="text-sm text-slate-600">Thời gian phục vụ: {formatMinutes(serviceMinutes(serving.status,serving.inServiceAt,serving.completedAt,now,isToday))}</p><div className="flex gap-2"><Link className="btn-primary" to={`/examinations?visitId=${encodeURIComponent(serving.visitId)}`}>Mở hồ sơ khám</Link><button type="button" className="btn-soft" disabled={busy||!isToday||!actionAccess.can('que.entry.complete-service')||staff.staffId!==serving.doctorId} onClick={()=>openModal('COMPLETE_SERVICE',serving)}>Kết thúc phục vụ</button></div></>}</div>
+            <div className="space-y-2"><StatusPill status={serving.status} />{serving.status==='CALLED'&&<div className="flex flex-wrap gap-2"><button type="button" className="btn-soft" disabled={busy||!isToday||!actionAccess.can('que.entry.recall')} onClick={actionAccess.protect('que.entry.recall',()=>void act({action:'RECALL',entryId:serving.id,expectedVersion:serving.version},'Đã gọi lại'))}>Gọi lại</button><button type="button" className="btn-primary" disabled={busy||!isToday||!actionAccess.can('que.entry.start-service')||staff.staffId!==serving.doctorId} onClick={actionAccess.protect('que.entry.start-service',()=>void act({action:'START_SERVICE',entryId:serving.id,expectedVersion:serving.version},'Bắt đầu khám'))}>Bắt đầu khám</button><button type="button" className="btn-ghost" disabled={busy||!isToday||!actionAccess.can('que.entry.mark-absent')} onClick={()=>openModal('MARK_ABSENT',serving)}>Vắng mặt</button></div>}{serving.status==='IN_SERVICE'&&<><p className="text-sm text-slate-600">Thời gian phục vụ: {formatMinutes(serviceMinutes(serving.status,serving.inServiceAt,serving.completedAt,now,isToday))}</p><div className="flex gap-2"><Link className="btn-primary" to={`/examinations?visitId=${encodeURIComponent(serving.visitId)}`}>Mở hồ sơ khám</Link><span className="text-xs text-slate-600">Ký phiếu hoặc tạm dừng chờ CLS tại S3.</span></div></>}</div>
           </div> : <div className="text-sm text-slate-500">Chưa có bệnh nhân đang được gọi hoặc khám. Bấm “Gọi số tiếp theo” để lấy số WAITING đầu tiên từ Backend.</div>}
         </Panel>
         <Panel title={`Danh sách phiếu trong phòng (${entries.length})`} icon={<ClipboardList size={18} />}>
@@ -368,7 +357,7 @@ export function QueueRealPage() {
             </div>}
             {selected.status === 'IN_SERVICE' && <div className="space-y-2">
               <Link to={`/examinations?visitId=${encodeURIComponent(selected.visitId)}`} className="btn-primary w-full justify-center"><Stethoscope size={16} /> Mở hồ sơ khám S3</Link>
-              <button type="button" className="btn-soft w-full" disabled={(busy || !isToday || staff.staffId!==selected.doctorId || queueQuery.isError) || !actionAccess.can("que.entry.complete-service")} onClick={actionAccess.protect("que.entry.complete-service", () => openModal('COMPLETE_SERVICE', selected))} data-required-permission={String(("que.entry.complete-service"))}><CheckCircle2 size={16} /> Kết thúc phục vụ phòng</button>
+              <p className="text-sm text-slate-600">Hàng chờ được giải phóng khi bác sĩ ký phiếu khám hoặc tạm dừng chờ kết quả CLS.</p>
             </div>}
             {selected.status === 'ABSENT' && <button type="button" className="btn-soft w-full" disabled={(busy || !isToday) || !actionAccess.can("que.entry.enqueue")} onClick={actionAccess.protect("que.entry.enqueue", () => openModal('ENQUEUE', selected))} data-required-permission={String(("que.entry.enqueue"))}><RotateCcw size={16} /> Người bệnh quay lại — cấp số mới</button>}
             {selected.status === 'WAITING' && <p className="text-xs text-slate-600">Phiếu đang chờ. Bấm “Gọi số tiếp theo” ở đầu trang để Backend chọn số nhỏ nhất đang chờ; không gọi tùy ý từ danh sách.</p>}
@@ -426,15 +415,13 @@ export function QueueRealPage() {
       </div>
     </div>
     <Modal open={Boolean(modal)} onClose={() => { if (!busy) { setModal(null); setReason(''); } }}
-      title={modal?.action === 'MARK_ABSENT' ? 'Xác nhận bệnh nhân vắng mặt' : modal?.action === 'ENQUEUE' ? 'Cấp lại số hàng chờ' : 'Kết thúc phục vụ tại phòng'}>
+      title={modal?.action === 'MARK_ABSENT' ? 'Xác nhận bệnh nhân vắng mặt' : 'Cấp lại số hàng chờ'}>
       <div className="space-y-4 text-sm">
-        {modal?.action === 'COMPLETE_SERVICE' ?
-          <div className="rounded-xl bg-amber-50 p-3 text-amber-800"><AlertCircle size={16} className="inline mr-1" />Thao tác này đưa phiếu hàng chờ sang DONE và giải phóng phòng; <b>không ký hoặc đóng hồ sơ khám S3</b>. Chỉ bác sĩ được phân công mới thực hiện được.</div>
-          : <label className="block font-semibold text-slate-700">Lý do (bắt buộc)
+        <label className="block font-semibold text-slate-700">Lý do (bắt buộc)
             <textarea className="field mt-2 min-h-[100px]" value={reason} maxLength={1000} onChange={e => setReason(e.target.value)} placeholder={modal?.action === 'MARK_ABSENT' ? 'Ví dụ: Gọi nhiều lần không có mặt...' : 'Ví dụ: Bệnh nhân quay lại sau khi vắng...'} />
-          </label>}
+          </label>
         <div className="flex justify-end gap-2"><button type="button" className="btn-ghost" disabled={busy} onClick={() => setModal(null)}>Hủy</button>
-          <button type="button" className="btn-primary" disabled={(busy || !isToday || (modal?.action !== 'COMPLETE_SERVICE' && !reason.trim())) || !actionAccess.can(queueActionPermission(modal?.action))} onClick={actionAccess.protect(queueActionPermission(modal?.action), () => void confirmAction())} data-required-permission={String((queueActionPermission(modal?.action)) ?? '')}>
+          <button type="button" className="btn-primary" disabled={(busy || !isToday || !reason.trim()) || !actionAccess.can(queueActionPermission(modal?.action))} onClick={actionAccess.protect(queueActionPermission(modal?.action), () => void confirmAction())} data-required-permission={String((queueActionPermission(modal?.action)) ?? '')}>
             {busy && <Loader2 size={15} className="animate-spin" />} Xác nhận
           </button></div>
       </div>

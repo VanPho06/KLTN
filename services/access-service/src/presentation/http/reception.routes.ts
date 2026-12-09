@@ -22,6 +22,7 @@ export function createReceptionRouter(useCases:ReceptionUseCases){
     res.location(`/access/reception/visits/${r.summary.visitId}`).status(r.replayed?200:201).json({data:r.summary,replayed:r.replayed});
   });
   router.get('/visits/by-appointment/:id',async(req,res)=>{res.json({data:await useCases.byAppointment(bearer(req),req.params.id,req.query)});});
+  router.get('/visits/:id/completion-readiness',async(req,res)=>{res.json({data:await useCases.completionReadiness(bearer(req),req.params.id,req.query)});});
   router.get('/visits/:id',async(req,res)=>{res.json({data:await useCases.detail(bearer(req),req.params.id,req.query)});});
   router.get('/visits',async(req,res)=>{const r=await useCases.list(bearer(req),req.query);res.json({data:r.items,timeZone:r.timeZone,pagination:{page:r.page,limit:r.limit,hasMore:r.hasMore}});});
   const ruleErrors:ErrorRequestHandler=(e:unknown,_req,res,next)=>{

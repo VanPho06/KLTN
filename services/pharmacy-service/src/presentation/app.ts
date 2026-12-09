@@ -17,6 +17,7 @@ export function createApp(auth:Authorization,svc:MongoPharmacy,clinicalKey:strin
  route('get','/inventory/low-stock','pha.inventory.read',(a,q)=>svc.lowStock(a,q.query));
  route('post','/reservations/:id/dispense-part','pha.dispense.manage',(a,q)=>svc.dispensePart(a,q.params.id,q.body,bridge));
  route('get','/reservations','pha.reservation.read',(a,q)=>svc.list(a,'prescription_reservations',q.query));
+ route('get','/visits/:id/reservation-readiness','pha.reservation.read',(a,q)=>svc.visitReservationReadiness(a,q.params.id,q.query));
  route('get','/reservations/:id','pha.reservation.read',(a,q)=>svc.detail(a,'prescription_reservations',q.params.id));
  route('post','/reservations','pha.reservation.manage',(a,q)=>svc.reservePrescription(a,q.body,proofReader));
  route('post','/reservations/:id/release','pha.reservation.manage',(a,q)=>svc.releasePrescription(a,q.params.id,q.body));

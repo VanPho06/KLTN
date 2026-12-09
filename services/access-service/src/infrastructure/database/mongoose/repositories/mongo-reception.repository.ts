@@ -1,4 +1,5 @@
 import { enqueueVisitInSession } from './queue-transaction.js';
+import { readLocalVisitCompletion } from './visit-completion-readiness.read.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { Types, mongo, type Connection, type ClientSession } from 'mongoose';
 import type { CatalogActor } from '../../../../application/ports/catalog-authorization.port.js';
@@ -52,6 +53,9 @@ export class MongoReceptionRepository implements ReceptionRepository {
     return {summary:row.summary,replayed:true};
   }
   replay(actor:CatalogActor,c:CheckInCommand){return this.receipt(actor,c);}
+  async completionReadiness(actor:CatalogActor,visitId:string){
+    return this.connection.transaction(session=>readLocalVisitCompletion(this.db(),session,actor,visitId,this.clock()),{readPreference:'primary',readConcern:{level:'snapshot'},writeConcern:{w:'majority'},maxCommitTimeMS:5000});
+  }
   async findById(facilityId:string,id:string){
     const row=await this.db().collection<StoredVisit>('visits').findOne({_id:new Types.ObjectId(id),facilityId:new Types.ObjectId(facilityId)},{maxTimeMS:2000});
     return row?visitView(row):null;

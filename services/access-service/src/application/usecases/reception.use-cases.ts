@@ -44,6 +44,11 @@ export class ReceptionUseCases {
     const doctor=await this.doctors.check(token,actor,'apt.appointment.check-in',appointment.practitionerId,appointment.specialtyId);
     return this.visits.checkIn(actor,command,patient,doctor,correlationId);
   }
+  async completionReadiness(token:string,id:unknown,query:unknown){
+    const {actor}=await this.context(token,'vis.visit.read');strictObject(query,[]);
+    if(!this.visits.completionReadiness)throw new CatalogError('CATALOG_STORAGE_NOT_READY','Chưa hỗ trợ kiểm tra hoàn tất');
+    return this.visits.completionReadiness(actor,mutationId(id));
+  }
   async detail(token:string,id:unknown,query:unknown) {
     const {actor}=await this.context(token,'vis.visit.read');strictObject(query,[]);
     const item=await this.visits.findById(actor.facilityId,mutationId(id));
