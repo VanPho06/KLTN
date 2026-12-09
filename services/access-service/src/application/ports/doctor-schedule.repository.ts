@@ -10,7 +10,7 @@ export interface PractitionerView { practitionerId: string; staffCode: string; f
 export interface PractitionerQuery {page: number; limit: number; q?: string; specialtyId?: string;}
 export interface PractitionerDirectory {
   list(token: string, actor: CatalogActor, query: PractitionerQuery): Promise<{items: PractitionerView[]; page: number; limit: number; hasMore: boolean}>;
-  check(token: string, actor: CatalogActor, permission: 'apt.schedule.create'|'apt.schedule.update'|'apt.schedule.publish'|'apt.slot.generate'|'apt.slot.unblock'|'apt.appointment.create'|'apt.appointment.reschedule'|'apt.appointment.check-in', practitionerId: string, specialtyId: string): Promise<PractitionerView>;
+  check(token: string, actor: CatalogActor, permission: 'apt.schedule.create'|'apt.schedule.update'|'apt.schedule.publish'|'apt.slot.generate'|'apt.slot.unblock'|'apt.appointment.create'|'apt.journey.apply'|'apt.appointment.reschedule'|'apt.appointment.check-in', practitionerId: string, specialtyId: string): Promise<PractitionerView>;
 }
 export type ScheduleCommand =
   | {operation: 'CREATE'; practitionerId: string; specialtyId: string; fields: ScheduleConfiguration}

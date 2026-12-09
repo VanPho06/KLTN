@@ -29,7 +29,7 @@ export function canOpenStaffPath(path: string, permissions: readonly string[], c
   if(path==='/reception')return permissions.includes('apt.appointment.read')&&permissions.includes('vis.visit.read')&&has('apt.appointment.check-in');
   if(path==='/accounts')return permissions.includes('iam.staff.read')&&has('iam.staff.create','iam.staff.update','iam.staff.lock','iam.staff.unlock','iam.role.read');
   if(settingsPaths.includes(path)&&!permissions.some(p=>p.startsWith('cfg.')&&['.create','.update','.set-status'].some(s=>p.endsWith(s))))return false;
-  if(path==='/journeys/ai')return permissions.includes('vis.visit.read')&&has('cln.record.read','apt.appointment.create');
+  if(path==='/journeys/ai')return permissions.includes('vis.visit.read')&&has('cln.record.read','apt.journey.apply');
   if(path==='/scheduling/ai-preview'&&!has('apt.schedule.create'))return false;
   if(path==='/scheduling/ai-proposals'&&!has('apt.appointment.create'))return false;
   if (path === '/laboratory') return ['dia.order.read','dia.catalog.read','dia.result.doctor-read'].some(code => permissions.includes(code));

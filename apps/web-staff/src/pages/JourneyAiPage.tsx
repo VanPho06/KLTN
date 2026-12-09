@@ -268,15 +268,15 @@ function handleLoadClick() {
       if(epoch!==loadEpoch.current)return;
       if(!latest||latest.id!==result.proposalId){setPreview(null);throw new Error('Đề xuất mới nhất đã thay đổi. Tải lại lượt khám trước khi xác nhận.');}
       setProposal(latest); applyKey.current = null;
-      setInfo('AI đã lưu đề xuất có thời hạn. Chưa đặt chỗ. Đăng nhập tài khoản điều phối có quyền đặt lịch để Apply.');
+      setInfo('AI đã lưu đề xuất có thời hạn. Chưa đặt chỗ. Bác sĩ được phân công hoặc lễ tân có quyền xác nhận hành trình có thể Apply.');
     } catch (e) { if(epoch===loadEpoch.current)setError(message(e)); }
     finally { if(epoch===loadEpoch.current)setBusy(''); }
   }
   async function apply() {
     if(!sameLoadedVisit||busy)return;
-    if (!actionAccess.canNow(["vis.visit.read","apt.appointment.create"])) return;
+    if (!actionAccess.canNow(["vis.visit.read","apt.journey.apply"])) return;
     if (!proposal || proposal.status !== 'PROPOSED' || Date.parse(proposal.expiresAt)<=Date.now()) return;
-    if (!window.confirm('Xác nhận đặt TẤT CẢ lịch khám bổ sung vào S2? Nếu dữ liệu thay đổi hệ thống sẽ từ chối toàn bộ.')) return;
+    if (!window.confirm('Bệnh nhân đã đồng ý với phương án này? Xác nhận đặt TẤT CẢ lịch khám bổ sung vào S2. Nếu dữ liệu thay đổi hệ thống sẽ từ chối toàn bộ.')) return;
     setError(''); setInfo(''); setBusy('apply');
     const key = applyKey.current ?? crypto.randomUUID(); applyKey.current = key;
     try {
@@ -372,24 +372,24 @@ function handleLoadClick() {
     {snapshot && sameLoadedVisit && <JourneyBatchPreviewV3 key={clean} visitId={clean} disabled={!!busy||!hasToday||plan?.status!=='APPROVED'||!actionAccess.can(["vis.visit.read","cln.record.read"])}/>}
     {snapshot && sameLoadedVisit && <section className={P}>
       <h2 className="font-semibold text-slate-800">5. Xác nhận áp dụng và theo dõi hành trình</h2>
-      <p className="mt-2 text-sm text-slate-600">Bác sĩ phê duyệt chuyên môn; nhân viên có quyền <code>apt.appointment.create</code> xác nhận đặt lịch. Tất cả bước được commit cùng nhau trong S2.</p>
+      <p className="mt-2 text-sm text-slate-600">Bác sĩ được phân công hoặc lễ tân cùng cơ sở có quyền <code>apt.journey.apply</code> xác nhận đề xuất hợp lệ. Tất cả bước được commit cùng nhau trong S2.</p>
       {proposal && <div className="mt-3 rounded-lg border border-slate-200 p-3 text-sm space-y-2">
         <p>Proposal: <strong className="font-mono">{proposal.id}</strong></p>
         <p>Trạng thái: <strong>{proposal.status}</strong> · Hết hạn: <strong>{new Date(proposal.expiresAt).toLocaleTimeString('vi-VN')}</strong></p>
         {proposal.steps.map(s => <div key={s.stepId} className="text-slate-600">{s.stepId} · {new Date(s.startAt).toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit' })} · Slot {s.slotId}</div>)}
-        <button className="btn-primary rounded-lg px-4 py-2 disabled:opacity-50" disabled={(!!busy || proposal.status !== 'PROPOSED' || expired) || !actionAccess.can(["vis.visit.read","apt.appointment.create"])}
-          onClick={actionAccess.protect(["vis.visit.read","apt.appointment.create"], () => void apply())} data-required-permission={String((["vis.visit.read","apt.appointment.create"]))}>{busy === 'apply' ? 'Đang đặt lịch...' : 'Xác nhận đặt lịch bổ sung'}</button>
+        <button className="btn-primary rounded-lg px-4 py-2 disabled:opacity-50" disabled={(!!busy || proposal.status !== 'PROPOSED' || expired) || !actionAccess.can(["vis.visit.read","apt.journey.apply"])}
+          onClick={actionAccess.protect(["vis.visit.read","apt.journey.apply"], () => void apply())} data-required-permission={String((["vis.visit.read","apt.journey.apply"]))}>{busy === 'apply' ? 'Đang đặt lịch...' : 'Xác nhận đặt lịch bổ sung'}</button>
         <div className="rounded-lg bg-slate-50 p-3 space-y-1 text-sm" aria-live="polite">
           {proposal.status==='PROPOSED'&&!expired&&<p>Đề xuất còn hiệu lực: {Math.max(0,Math.ceil((Date.parse(proposal.expiresAt)-clockNow)/1000))} giây.</p>}
           {!actionAccess.can('vis.visit.read')&&<p className="text-amber-800">Thiếu quyền xem lượt khám (vis.visit.read).</p>}
-          {!actionAccess.can('apt.appointment.create')&&<p className="text-amber-800">Thiếu quyền tạo lịch hẹn (apt.appointment.create). Chuyển cho nhân viên điều phối có quyền.</p>}
+          {!actionAccess.can('apt.journey.apply')&&<p className="text-amber-800">Thiếu quyền xác nhận hành trình AI (apt.journey.apply). Liên hệ quản trị viên hoặc lễ tân có quyền.</p>}
           {busy&&<p>Đang xử lý yêu cầu khác.</p>}
           {proposal.status==='APPLIED'&&<p className="text-emerald-700">Đã xác nhận đặt lịch bổ sung; không cần áp dụng lại.</p>}
-          {proposal.status==='PROPOSED'&&!expired&&actionAccess.can(['vis.visit.read','apt.appointment.create'])&&!busy&&<p className="text-emerald-700">Có thể xác nhận nếu tài nguyên và lịch bệnh nhân chưa thay đổi.</p>}
+          {proposal.status==='PROPOSED'&&!expired&&actionAccess.can(['vis.visit.read','apt.journey.apply'])&&!busy&&<p className="text-emerald-700">Có thể xác nhận nếu tài nguyên và lịch bệnh nhân chưa thay đổi.</p>}
         </div>
         {(proposal.status === 'EXPIRED' || expired) && <p className="text-amber-700">Proposal đã hết hạn. Bác sĩ cần chạy CP-SAT lại trước khi Apply.</p>}
       </div>}
-      {!proposal && <p className="mt-3 text-sm text-slate-500">Chưa có proposal. Bác sĩ hãy chạy CP-SAT trước; sau đó nhân viên điều phối tải lại Visit để Apply.</p>}
+      {!proposal && <p className="mt-3 text-sm text-slate-500">Chưa có proposal. Bác sĩ hãy chạy CP-SAT trước; sau đó bác sĩ được phân công hoặc lễ tân có quyền xác nhận đề xuất.</p>}
       <button className="mt-3 rounded-lg border px-4 py-2 text-sm text-blue-700 disabled:opacity-50" disabled={!!busy} onClick={() => void refreshExecution()}>Tải trạng thái hành trình đã áp dụng</button>
       {execution?.status === 'NOT_APPLIED' && <p className="mt-2 text-sm text-slate-500">Chưa có lịch bổ sung được xác nhận.</p>}
       {execution && execution.status !== 'NOT_APPLIED' && <div className="mt-3 space-y-2 text-sm">

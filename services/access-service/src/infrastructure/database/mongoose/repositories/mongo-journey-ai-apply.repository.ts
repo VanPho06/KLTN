@@ -14,6 +14,7 @@ import { CAPACITY_STATUSES } from '../../../../domain/scheduling/appointment.js'
 import { JOURNEY_CONSUMER } from '@shms/clinical-events/journey';
 import { MongoAppointmentRepository } from './mongo-appointment.repository.js';
 import { assertPatientAppointmentAvailable } from './patient-appointment-availability.js';
+import { canApplyJourneyForVisit } from '../../../../domain/journey/journey-apply-authorization.policy.js';
 import { assertJourneyQueueHistoryDay } from './journey-queue-lifecycle.read.js';
 
 const O = (id:string) => new Types.ObjectId(id);
@@ -164,7 +165,15 @@ export class MongoJourneyAiApplyRepository implements JourneyAiApplyRepository {
     if(!p)return fail('JOURNEY_PROPOSAL_NOT_FOUND','Không tìm thấy đề xuất trong cơ sở');
     return pView(p);
   }
+  async assertApplyScope(actor:CatalogActor,visitId:string,session?:ClientSession):Promise<void> {
+    const db=this.db();
+    const visit=await db.collection('visits').findOne({_id:O(visitId),facilityId:O(actor.facilityId)},
+      { ...(session?{session}:{}),projection:{facilityId:1,'assignment.doctorId':1,mode:1} });
+    if(!canApplyJourneyForVisit(actor,visit?{facilityId:hex(visit.facilityId),doctorId:hex(visit.assignment?.doctorId),mode:String(visit.mode)}:null))
+      throw new CatalogError('FORBIDDEN','Chỉ bác sĩ được phân công hoặc lễ tân cùng cơ sở được xác nhận hành trình');
+  }
   async replay(actor:CatalogActor,key:string,visitId:string,proposalId:string):Promise<{data:unknown;replayed:boolean}|null> {
+    await this.assertApplyScope(actor,visitId);
     const receipt=await this.db().collection<ApplyReceipt>('journey_ai_apply_requests').findOne({facilityId:O(actor.facilityId),
       actorAccountId:O(actor.accountId),idempotencyKey:key});
     if(!receipt)return null;
@@ -232,6 +241,8 @@ export class MongoJourneyAiApplyRepository implements JourneyAiApplyRepository {
     try {
       return await this.connection.transaction(async (session):Promise<{data:unknown;replayed:boolean}>=>{
         await this.guard(session,F);
+        // Recheck assignment and facility in the same guarded transaction, even for replay.
+        await this.assertApplyScope(actor,proposal.primaryVisitId,session);
         const receipt=await db.collection<ApplyReceipt>('journey_ai_apply_requests').findOne({facilityId:F,
           actorAccountId:O(actor.accountId),idempotencyKey:key},{session});
         if(receipt){if(receipt.requestHash!==hash(proposal.primaryVisitId,proposal.id))
@@ -249,7 +260,7 @@ export class MongoJourneyAiApplyRepository implements JourneyAiApplyRepository {
           const b=await this.bookings.createInSession(actor,{
             patientId:p.patientId.toHexString(),slotId:step.slotId,serviceId:step.serviceId,
             reason:`AI_JOURNEY:${proposal.primaryVisitId}:${step.stepId}`,idempotencyKey:step.bookingKey,
-          },patient,doctor,correlationId,session);
+          },patient,doctor,correlationId,session,'AI_JOURNEY');
           appointments.push({stepId:step.stepId,appointmentId:b.booking.appointmentId,slotId:step.slotId,status:'CONFIRMED'});
           executionSteps.push({stepId:step.stepId,appointmentId:b.booking.appointmentId,slotId:step.slotId,doctorId:step.doctorId,
             roomId:step.roomId,specialtyId:step.specialtyId,serviceId:step.serviceId,startAt:step.startAt,
@@ -276,7 +287,7 @@ export class MongoJourneyAiApplyRepository implements JourneyAiApplyRepository {
         await db.collection('audit_events').insertOne({_id:new Types.ObjectId(),facilityId:F,actorId:O(actor.accountId),
           actorRoleSnapshot:'STAFF',action:'JOURNEY_AI_APPLIED',targetType:'JOURNEY_EXECUTIONS',targetId:executionId.toHexString(),
           outcome:'SUCCESS',reason:null,correlationId,occurredAt:now,createdAt:now,
-          metadata:{primaryVisitId:proposal.primaryVisitId,proposalId:proposal.id,appointmentCount:appointments.length}},{session});
+          metadata:{primaryVisitId:proposal.primaryVisitId,proposalId:proposal.id,appointmentCount:appointments.length,actorJobType:actor.jobType,source:'AI_JOURNEY',permission:'apt.journey.apply'}},{session});
         return {data:result,replayed:false};
       },{readPreference:'primary',readConcern:{level:'snapshot'},writeConcern:{w:'majority'},maxCommitTimeMS:10000});
     }catch(e:unknown){

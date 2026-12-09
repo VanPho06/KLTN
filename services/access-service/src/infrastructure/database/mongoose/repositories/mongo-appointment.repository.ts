@@ -135,8 +135,12 @@ export class MongoAppointmentRepository implements AppointmentRepository, Appoin
     patient: BookingPatient,
     doctor: PractitionerView,
     correlationId: string,
-    session: ClientSession
+    session: ClientSession,
+    origin?: 'AI_JOURNEY'
   ): Promise<BookingResult> {
+    if(origin==='AI_JOURNEY' && (isPatientActor(actor) || !['DOCTOR','RECEPTIONIST'].includes(actor.jobType??''))) {
+      throw new CatalogError('FORBIDDEN','Nguồn AI Journey chỉ dành cho bác sĩ hoặc lễ tân');
+    }
     if (!session.inTransaction()) {
       throw new CatalogError(
         "INVALID_TRANSACTION",
@@ -233,9 +237,9 @@ export class MongoAppointmentRepository implements AppointmentRepository, Appoin
       mode: s.mode,
       timeZone: facility.timezone,
       status: "CONFIRMED",
-      source: isPatientActor(actor)
+      source: origin ?? (isPatientActor(actor)
         ? "PATIENT"
-        : "RECEPTIONIST",
+        : "RECEPTIONIST"),
       reason: c.reason,
       patientSnapshot: {
         patientCode: patient.patientCode,

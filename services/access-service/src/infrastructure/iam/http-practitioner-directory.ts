@@ -64,7 +64,7 @@ export class HttpPractitionerDirectory implements PractitionerDirectory {
   async check(
     token: string,
     actor: CatalogActor,
-    permission: 'apt.schedule.create'|'apt.schedule.update'|'apt.schedule.publish'|'apt.slot.generate'|'apt.slot.unblock'|'apt.appointment.create'|'apt.appointment.reschedule'|'apt.appointment.check-in',
+    permission: 'apt.schedule.create'|'apt.schedule.update'|'apt.schedule.publish'|'apt.slot.generate'|'apt.slot.unblock'|'apt.appointment.create'|'apt.journey.apply'|'apt.appointment.reschedule'|'apt.appointment.check-in',
     practitionerId: string,
     specialtyId: string,
   ): Promise<PractitionerView> {

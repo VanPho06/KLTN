@@ -18,6 +18,7 @@ export class AuthorizeS2CatalogUseCase {
         const scope = await this.dependencies.resolveStaffFacilityScopeUseCase.execute(account.accountId);
         const scoped = permission === 'vis.department.overview';
         if (scoped !== (departmentId !== undefined) || (scoped && (scope.jobType !== 'DOCTOR' || !/^[a-f0-9]{24}$/.test(departmentId ?? '')))) throw new PermissionDeniedError();
+        if (permission === 'apt.journey.apply' && !['DOCTOR','RECEPTIONIST'].includes(scope.jobType ?? '')) throw new PermissionDeniedError();
         if (permission === 'vis.nursing.overview' && scope.jobType !== 'NURSE') throw new PermissionDeniedError();
         if (permission === 'vis.reception.overview' && !['RECEPTIONIST','MANAGER'].includes(scope.jobType ?? '')) throw new PermissionDeniedError();
         const target = departmentId === undefined ? scope : {type:'DEPARTMENT' as const, facilityId:scope.facilityId,departmentId};

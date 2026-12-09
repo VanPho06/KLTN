@@ -28,6 +28,7 @@ export const S2_SLOT_PERMISSIONS = [
 ] as const;
 export const S2_APPOINTMENT_PERMISSIONS = [
   'apt.appointment.read', 'apt.appointment.create', 'apt.appointment.cancel', 'apt.appointment.no-show',
+  'apt.journey.apply',
 ] as const;
 export const S2_RESCHEDULE_PERMISSIONS = ['apt.appointment.reschedule'] as const;
 export const S2_RECEPTION_PERMISSIONS = ['apt.appointment.check-in','vis.visit.read'] as const;

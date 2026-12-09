@@ -1271,7 +1271,8 @@ export function AppointmentsPage() {
                   </td>
 
                   <td>
-                    {item.source === 'PATIENT_PORTAL'
+                    {item.source === 'AI_JOURNEY' ? 'Hành trình AI' :
+                    (item.source === 'PATIENT_PORTAL' || item.source === 'PATIENT')
                       ? 'Bệnh nhân đặt'
                       : 'Nhân viên đặt'}
                   </td>

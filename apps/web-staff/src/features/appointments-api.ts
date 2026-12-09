@@ -30,7 +30,7 @@ export interface Appointment {
   mode: 'IN_PERSON' | 'ONLINE';
   timeZone: string;
   status: AppointmentStatus;
-  source: 'RECEPTIONIST' | 'PATIENT_PORTAL';
+  source: 'RECEPTIONIST' | 'PATIENT' | 'PATIENT_PORTAL' | 'AI_JOURNEY';
   reason: string | null;
   patientSnapshot: {
     patientCode: string;

@@ -5,7 +5,7 @@ import type { AppointmentStatus } from '../../domain/scheduling/appointment.js';
 export interface BookingPatient {
   patientId: string; patientCode: string; fullName: string; patientVersion: number;
 }
-export type BookingPatientPermission = 'apt.appointment.create' | 'apt.appointment.reschedule' | 'apt.appointment.check-in';
+export type BookingPatientPermission = 'apt.appointment.create' | 'apt.journey.apply' | 'apt.appointment.reschedule' | 'apt.appointment.check-in';
 export interface AppointmentPatientMatch { patientId: string; fullName: string; phoneHint: string | null; }
 export interface BookingPatientDirectory {
   searchForAppointments?(token: string, actor: CatalogActor, term: string): Promise<AppointmentPatientMatch[]>;
@@ -20,7 +20,7 @@ export interface AppointmentView {
   id: string; facilityId: string; appointmentCode: string;
   patientId: string; slotId: string; practitionerId: string; specialtyId: string; serviceId: string;
   startAt: string; endAt: string; mode: 'IN_PERSON' | 'ONLINE'; timeZone: string;
-  status: AppointmentStatus; source: 'RECEPTIONIST' | 'PATIENT'; reason: string | null;
+  status: AppointmentStatus; source: 'RECEPTIONIST' | 'PATIENT' | 'AI_JOURNEY'; reason: string | null;
   patientSnapshot: { patientCode: string; fullName: string; version: number };
   serviceSnapshot: { serviceCode: string; name: string; durationMinutes: number; version: number };
   checkedInAt: string | null; cancelledAt: string | null; cancelReason: string | null; version: number;

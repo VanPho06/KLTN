@@ -24,7 +24,7 @@ export class SchedulingPatientUseCase {
     if (!input || typeof input !== 'object' || Array.isArray(input) ||
       Object.keys(input).some(k => !['patientId', 'permission'].includes(k)) ||
       !('patientId' in input) || typeof input.patientId !== 'string' || !/^[a-f0-9]{24}$/i.test(input.patientId) ||
-      !('permission' in input) || (input.permission !== 'apt.appointment.create' && input.permission !== 'apt.appointment.reschedule' && input.permission !== 'apt.appointment.check-in')) {
+      !('permission' in input) || (input.permission !== 'apt.appointment.create' && input.permission !== 'apt.journey.apply' && input.permission !== 'apt.appointment.reschedule' && input.permission !== 'apt.appointment.check-in')) {
       throw new SchedulingPatientError('INVALID_PATIENT_REQUEST', 'Yêu cầu xác minh hồ sơ không hợp lệ');
     }
     const actor = await this.authorize.execute(token, input.permission);

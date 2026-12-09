@@ -5,7 +5,7 @@ export interface AppointmentRecord {
   facilityId: Types.ObjectId; appointmentCode: string;
   patientId: Types.ObjectId; slotId: Types.ObjectId; practitionerId: Types.ObjectId; specialtyId: Types.ObjectId; serviceId: Types.ObjectId;
   startAt: Date; endAt: Date; mode: 'IN_PERSON' | 'ONLINE'; timeZone: string;
-  status: AppointmentStatus; source: 'RECEPTIONIST' | 'PATIENT'; reason: string | null;
+  status: AppointmentStatus; source: 'RECEPTIONIST' | 'PATIENT' | 'AI_JOURNEY'; reason: string | null;
   patientSnapshot: { patientCode: string; fullName: string; version: number };
   serviceSnapshot: { serviceCode: string; name: string; durationMinutes: number; version: number };
   createdBy: Types.ObjectId; cancelledBy: Types.ObjectId | null;
@@ -29,7 +29,7 @@ const schema = new Schema<AppointmentRecord>({
   practitionerId: { type: Schema.Types.ObjectId, required: true }, specialtyId: { type: Schema.Types.ObjectId, required: true }, serviceId: { type: Schema.Types.ObjectId, required: true },
   startAt: { type: Date, required: true }, endAt: { type: Date, required: true }, mode: { type: String, required: true, enum: ['IN_PERSON', 'ONLINE'] },
   timeZone: { type: String, required: true }, status: { type: String, required: true, enum: APPOINTMENT_STATUSES },
-  source: { type: String, required: true, enum: ['RECEPTIONIST','PATIENT'] }, reason: { type: String, default: null, maxlength: 2000 },
+  source: { type: String, required: true, enum: ['RECEPTIONIST','PATIENT','AI_JOURNEY'] }, reason: { type: String, default: null, maxlength: 2000 },
   patientSnapshot: { type: patientSnapshot, required: true }, serviceSnapshot: { type: serviceSnapshot, required: true },
   createdBy: { type: Schema.Types.ObjectId, required: true }, cancelledBy: { type: Schema.Types.ObjectId, default: null },
   cancelledAt: { type: Date, default: null }, cancelReason: { type: String, default: null, maxlength: 1000 },

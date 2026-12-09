@@ -5,6 +5,7 @@ import type { PractitionerDirectory, PractitionerView } from '../ports/doctor-sc
 import { CatalogError } from '../errors/catalog.error.js';
 import { parseJourneyVisitId } from './journey-request.use-cases.js';
 import { UUID_V4, type ApplyStep } from '../../domain/journey/journey-apply.policy.js';
+import { JOURNEY_APPLY_PERMISSION, sameJourneyApplyActor } from '../../domain/journey/journey-apply-authorization.policy.js';
 import type { RunJourneyAiPilotPreviewUseCase } from './run-journey-ai-pilot-preview.use-case.js';
 
 export interface JourneyPreviewForApply {
@@ -20,6 +21,7 @@ export interface JourneyApplyProposal {
   steps: ApplyStep[];
 }
 export interface JourneyAiApplyRepository {
+  assertApplyScope(actor: CatalogActor, visitId: string): Promise<void>;
   prepare(actor: CatalogActor, preview: JourneyPreviewForApply): Promise<JourneyApplyProposal>;
   load(actor: CatalogActor, visitId: string, proposalId: string): Promise<JourneyApplyProposal>;
   apply(actor: CatalogActor, proposal: JourneyApplyProposal, key: string, patient: BookingPatient,
@@ -41,9 +43,9 @@ export class JourneyAiApplyUseCase {
   private async actor(token:string, write=false) {
     this.enabled();
     const actor=await this.auth.authorize(token,'vis.visit.read');
-    if(write){const extra=await this.auth.authorize(token,'apt.appointment.create');
-      if(extra.accountId!==actor.accountId||extra.facilityId!==actor.facilityId||extra.staffId!==actor.staffId)
-        throw new CatalogError('FORBIDDEN','Phiên phân quyền không nhất quán');}
+    if(write){const extra=await this.auth.authorize(token,JOURNEY_APPLY_PERMISSION);
+      if(!sameJourneyApplyActor(actor,extra))
+        throw new CatalogError('FORBIDDEN','Chỉ bác sĩ hoặc lễ tân có quyền xác nhận hành trình AI');}
     return actor;
   }
   async create(token:string, visit:unknown) {
@@ -60,15 +62,16 @@ export class JourneyAiApplyUseCase {
     const proposalId=parseJourneyVisitId(rawProposal);
     if(typeof key!=='string'||!UUID_V4.test(key))throw new CatalogError('INVALID_INPUT','Yêu cầu Idempotency-Key UUIDv4');
     const idempotencyKey=key.toLowerCase();
+    await this.repo.assertApplyScope(actor,visitId);
     const replay=await this.repo.replay(actor,idempotencyKey,visitId,proposalId);
     if(replay)return replay;
     const proposal=await this.repo.load(actor,visitId,proposalId);
     if(proposal.status!=='PROPOSED'||Date.parse(proposal.expiresAt)<=Date.now())
       throw new CatalogError('VERSION_CONFLICT','Đề xuất đã hết hạn hoặc đã được áp dụng; cần tính lại');
-    const patient=await this.patients.check(token,actor,proposal.patientId,'apt.appointment.create');
+    const patient=await this.patients.check(token,actor,proposal.patientId,JOURNEY_APPLY_PERMISSION);
     const proofs=new Map<string,PractitionerView>();
     for(const step of proposal.steps){
-      const doctor=await this.doctors.check(token,actor,'apt.appointment.create',step.doctorId,step.specialtyId);
+      const doctor=await this.doctors.check(token,actor,JOURNEY_APPLY_PERMISSION,step.doctorId,step.specialtyId);
       proofs.set(`${step.doctorId}:${step.specialtyId}`,doctor);
     }
     return this.repo.apply(actor,proposal,idempotencyKey,patient,proofs,correlationId);
