@@ -11,6 +11,7 @@ import type {ReadDiagnosticEvidenceUseCase} from '../../application/usecases/evi
 import type {Actor, Permission} from '../../application/dto/actor.dto.js';
 import {identifier} from '../../domain/policies.js';
 import {DiagnosticError} from '../../domain/errors.js';
+import {diagnosticDisplayReferences} from '../../infrastructure/database/mongodb/repositories/display-references.read.js';
 function bearer(req:Request){const token=/^Bearer ([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/i.exec(req.get('authorization')??'')?.[1];
  if(!token||token.length>8192)throw new DiagnosticError('AUTHENTICATION_REQUIRED','Thiếu access token',401);return token;}
 function keyMatches(value:string|undefined,provided:string|undefined){return !!value&&!!provided&&/^[a-f0-9]{64}$/i.test(value)&&/^[a-f0-9]{64}$/i.test(provided)&&timingSafeEqual(Buffer.from(value,'hex'),Buffer.from(provided,'hex'));}
@@ -43,6 +44,7 @@ export function createApp(c:HttpDependencies){
  route('get','/diagnostics/orders/:orderId','dia.order.read',(q,a)=>c.orders.detail(a,q.params.orderId));
  route('get','/diagnostics/tasks','dia.order.read',(q,a)=>c.tasks.list(a,q.query as Record<string,unknown>));
  route('get','/diagnostics/tasks/:taskId','dia.order.read',(q,a)=>c.tasks.detail(a,q.params.taskId));
+ for(const kind of ['tasks','orders','shifts'] as const) route('post','/diagnostics/display-references/'+kind,kind==='shifts'?'dia.catalog.read':'dia.order.read',(q,a,t)=>diagnosticDisplayReferences(a,t,kind,q.body));
  route('get','/diagnostics/tasks/:taskId/work-readiness','dia.order.read',(q,a)=>c.tasks.workReadiness(a,q.params.taskId,q.query));
  route('get','/diagnostics/visits/:visitId/completion-readiness','dia.order.read',(q,a)=>c.tasks.visitReadiness(a,q.params.visitId,q.query));
  route('post','/diagnostics/tasks/:taskId/accept','dia.task.accept',(q,a)=>c.tasks.accept(a,q.params.taskId,q.body));

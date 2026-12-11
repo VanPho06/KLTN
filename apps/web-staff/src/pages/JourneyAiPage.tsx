@@ -1,5 +1,10 @@
 import {VisitLookup,WorkSteps,WorkHint} from '../components/WorkspaceTools';
 import {JourneyEvaluation} from '../components/JourneyEvaluation';
+import {useQuery} from '@tanstack/react-query';
+import {useStaffAccess} from '../lib/staff-access';
+import {loadAllPractitioners,loadAllActiveConsultationRooms} from '../features/scheduling-api';
+import {solverResourceLabel,displayPatient} from '../features/readable-reference-policy';
+import {useDisplayReferences} from '../features/readable-references';
 import {JourneyBatchPreviewV3} from '../components/JourneyBatchPreviewV3';
 import {visitStatusLabel,sameWorkspaceVisit} from '../features/workspace-ux-policy';
 import { useActionAccess } from '../lib/action-access';
@@ -61,6 +66,13 @@ export function JourneyAiPage() {
   const requestKey = useRef<{key:string;fingerprint:string}|null>(null);
   const clean = visitId.trim().toLowerCase();
   const sameLoadedVisit=sameWorkspaceVisit(snapshot?.request.visitId,clean);
+  const access=useStaffAccess();
+  const visitNames=useDisplayReferences('visits',sameLoadedVisit?[clean]:[]);
+  const currentVisit=visitNames?.visits?.find(v=>v.id===clean);
+  const doctors=useQuery({queryKey:['journey-display','doctors',access.staffId],queryFn:loadAllPractitioners,enabled:access.can('apt.schedule.read')&&!!preview&&sameLoadedVisit,retry:false,staleTime:15000});
+  const rooms=useQuery({queryKey:['journey-display','rooms',access.staffId],queryFn:loadAllActiveConsultationRooms,enabled:access.can('cfg.room.read')&&!!preview&&sameLoadedVisit,retry:false,staleTime:15000});
+  const doctorNames=access.can('apt.schedule.read')&&doctors.isSuccess&&!doctors.isError?doctors.data.map(d=>({id:d.practitionerId,name:d.fullName,code:d.staffCode})):undefined;
+  const roomNames=access.can('cfg.room.read')&&rooms.isSuccess&&!rooms.isError?rooms.data.map(r=>({id:r.id,name:r.name,code:r.roomCode})):undefined;
   const extra = snapshot?.steps.filter(s => s.kind === 'ADDITIONAL') ?? [];
   const hasToday = snapshot?.serviceDate === localToday();
   const canApprove = !!snapshot && plan?.status !== 'APPROVED' &&
@@ -358,11 +370,11 @@ function handleLoadClick() {
       <button className="btn-primary mt-3 rounded-lg px-5 py-2 disabled:opacity-50" onClick={actionAccess.protect(["vis.visit.read","cln.record.read"], () => void solve())} disabled={(!!busy || !hasToday || plan?.status !== 'APPROVED' || !['CLINICALLY_COMPLETED','CLOSED'].includes(snapshot.primaryVisit.status) || (execution!==null&&execution.status!=='NOT_APPLIED')) || !actionAccess.can(["vis.visit.read","cln.record.read"])} data-required-permission={String((["vis.visit.read","cln.record.read"]))}>
         {busy === 'preview' ? 'Đang tính toán...' : 'Chạy CP-SAT và lưu đề xuất'}</button>
       {preview && <div className="mt-4 space-y-3">
-        <div className="text-sm"><strong>Solver:</strong> {preview.status} · <strong>Ngày:</strong> {preview.serviceDate} · <strong>Booking:</strong> Chưa áp dụng</div>
+        <p className="text-sm"><b>Bệnh nhân: </b>{currentVisit?displayPatient(visitNames?.visits,clean,currentVisit.patientId):'Chưa tra được tên bệnh nhân'}</p><div className="text-sm"><strong>Solver:</strong> {preview.status} · <strong>Ngày:</strong> {preview.serviceDate} · <strong>Booking:</strong> Chưa áp dụng</div>
         {(preview.status === 'OPTIMAL' || preview.status === 'FEASIBLE') && <>
           <div className="overflow-x-auto"><table className="w-full border-collapse text-left text-sm"><thead><tr className="border-b"><th className="p-2">Bước khám</th><th className="p-2">Bắt đầu</th><th className="p-2">Kết thúc</th><th className="p-2">Bác sĩ/phòng</th></tr></thead>
             <tbody>{preview.schedule.map((s, i) => <tr key={`${s.stepId}-${i}`} className="border-b"><td className="p-2">{s.serviceCode}</td><td className="p-2 font-semibold">{clock(s.startMinute)}</td><td className="p-2">{clock(s.endMinute)}</td>
-              <td className="p-2 text-xs">{(s.resourceIds ?? (s.resourceId ? [s.resourceId] : [])).filter(x => x.startsWith('D:') || x.startsWith('R:')).join(' · ')}</td></tr>)}</tbody></table></div>
+              <td className="p-2 text-xs">{(s.resourceIds ?? (s.resourceId ? [s.resourceId] : [])).filter(x => x.startsWith('D:') || x.startsWith('R:')).map(x=>solverResourceLabel(x,doctorNames,roomNames)).join(' · ')}</td></tr>)}</tbody></table></div>
           <p className="text-sm">Thời gian còn lại dự kiến: <strong>{preview.patientMetrics[0]?.journeyMinutes ?? '—'} phút</strong> · Chờ ban đầu: <strong>{preview.patientMetrics[0]?.initialWaitMinutes ?? '—'} phút</strong>.</p>
         </>}
         {preview.comparison&&<JourneyEvaluation comparison={preview.comparison}/>}

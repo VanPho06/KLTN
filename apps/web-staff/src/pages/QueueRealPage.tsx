@@ -133,8 +133,8 @@ export function QueueRealPage() {
   const departmentsQuery=useQuery({queryKey:['s2','queue','departments'],queryFn:loadAllDepartmentsForSpecialties,enabled:staff.can('cfg.department.read'),staleTime:60000,retry:false});
   const specialtiesQuery=useQuery({queryKey:['s2','queue','specialties'],queryFn:getReceptionSpecialties,enabled:staff.can('cfg.specialty.read'),staleTime:60000,retry:false});
   const doctorsQuery=useQuery({queryKey:['s2','practitioners'],queryFn:loadAllPractitioners,enabled:staff.can('apt.schedule.read'),staleTime:60000,retry:false});
-  const doctorName=(id:string)=>doctorsQuery.data?.find(d=>d.practitionerId===id)?.fullName??(id===staff.staffId?'Bác sĩ của tôi':`BS · ${id.slice(-6)}`);
-  const specialtyName=(id:string)=>specialtiesQuery.data?.find(s=>s.id===id)?.name??id;
+  const doctorName=(id:string)=>doctorsQuery.data?.find(d=>d.practitionerId===id)?.fullName??(id===staff.staffId?'Bác sĩ của tôi':'Chưa tra được tên bác sĩ');
+  const specialtyName=(id:string)=>specialtiesQuery.data?.find(s=>s.id===id)?.name??'Chưa tra được tên chuyên khoa';
   useEffect(()=>{if(!overviewQuery.isSuccess)return;setRoomId(previous=>rooms.some(r=>r.id===previous)?previous:(rooms[0]?.id??''));},[rooms,overviewQuery.isSuccess]);
 
   const queueQuery = useQuery({

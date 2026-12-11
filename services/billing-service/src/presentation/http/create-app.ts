@@ -62,6 +62,7 @@ export function createApp(c: Dependencies) {
     route('post', '/payment-intents/:id/cancel', 'bil.payment.collect', (a, t, q) => c.payments.cancel(a, q.params.id, q.body));
     route('get', '/payments', 'bil.invoice.read', (a, t, q) => c.read.list(a, 'payments', q.query));
     route('get', '/payments/:id/receipt', 'bil.invoice.read', (a, t, q) => c.read.receipt(a, q.params.id));
+    for(const [path,table] of [['payments','payments'],['refunds','refunds'],['discounts','discount_requests']] as const)route('post','/display-references/'+path,'bil.invoice.read',(a,t,q)=>c.read.displayReferences(a,t,table,q.body));
     route('get', '/discounts', 'bil.invoice.read', (a, t, q) => c.read.list(a, 'discount_requests', q.query));
     route('post', '/invoices/:id/discounts', 'bil.discount.request', (a, t, q) => c.discounts.request(a, q.params.id, q.body));
     route('post', '/discounts/:id/decision', 'bil.discount.approve', (a, t, q) => c.discounts.decide(a, q.params.id, q.body));

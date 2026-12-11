@@ -49,6 +49,14 @@ export class ReceptionUseCases {
     if(!this.visits.completionReadiness)throw new CatalogError('CATALOG_STORAGE_NOT_READY','Chưa hỗ trợ kiểm tra hoàn tất');
     return this.visits.completionReadiness(actor,mutationId(id));
   }
+  async displayReferences(token:string,raw:unknown){
+    const {actor}=await this.context(token,'vis.visit.read');const b=strictObject(raw,['ids']);
+    if(!Array.isArray(b.ids)||b.ids.length<1||b.ids.length>100)throw new CatalogError('INVALID_INPUT','Danh sách lượt khám không hợp lệ');
+    const ids=b.ids.map(mutationId);if(new Set(ids).size!==ids.length)throw new CatalogError('INVALID_INPUT','ID trùng');
+    if(!this.visits.displayReferences)throw new CatalogError('CATALOG_STORAGE_NOT_READY','Chưa hỗ trợ tra cứu');
+    const rows=await this.visits.displayReferences(actor,ids);
+    return {visits:rows.map(v=>{assertAssignedDoctor(actor,v.assignment.doctorId);return {id:v.id,patientId:v.patientId,visitCode:v.visitCode,patientSnapshot:v.patientSnapshot};})};
+  }
   async detail(token:string,id:unknown,query:unknown) {
     const {actor}=await this.context(token,'vis.visit.read');strictObject(query,[]);
     const item=await this.visits.findById(actor.facilityId,mutationId(id));

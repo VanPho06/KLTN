@@ -65,6 +65,16 @@ export class MongoPharmacy {
   const patients=new Set(rows.map(r=>String(r.patientId??'')));check(patients.size<=1&&[...patients].every(p=>/^[a-f0-9]{24}$/.test(p)),'VISIT_RESERVATION_SCOPE',409);
   return{visitId,reservationCount:rows.length,pending:rows.filter(r=>!['RELEASED','DISPENSED'].includes(r.status)||['PENDING','CANCEL_PENDING'].includes(r.billingState)||r.status==='DISPENSED'&&r.s3Sync!=='DONE').length,dispensed:rows.filter(r=>r.status==='DISPENSED').length,released:rows.filter(r=>r.status==='RELEASED').length,scope:'S5_LOCAL_ONLY',sourceEnumeration:'NOT_ATTESTED',checkedAt:this.clock().toISOString()};
  }
+ async displayReferences(a:Actor,table:ReadTable,raw:unknown){
+  const b=object(raw,['ids']);check(Array.isArray(b.ids)&&b.ids.length>0&&b.ids.length<=100,'INVALID_INPUT');const ids=b.ids.map(id);check(new Set(ids).size===ids.length,'INVALID_INPUT');
+  const rows=await this.c(table).find({...this.scope(a),_id:{$in:ids.map(oid)}},{maxTimeMS:3000}).toArray();
+  const collect=(values:unknown[])=>[...new Set(values.flatMap(v=>v instanceof ObjectId?[v.toHexString()]:typeof v==='string'&&/^[a-f0-9]{24}$/.test(v)?[v]:[]))];
+  const nested=(key:string)=>rows.flatMap(r=>Array.isArray(r[key])?r[key] as Document[]:[]);
+  const items=[...nested('items'),...nested('allocations'),...nested('partiallyDispensed')];
+  const refs=async(t:string,values:unknown[],name:string,code:string)=>{const keys=collect(values);check(keys.length<=1000,'DISPLAY_REFERENCES_LIMIT',409);const data=await this.c(t).find({...this.scope(a),_id:{$in:keys.map(oid)}},{projection:{_id:1,[name]:1,[code]:1},maxTimeMS:3000}).toArray();return data.filter(r=>typeof r[name]==='string'&&r[name].trim()).map(r=>({id:r._id.toHexString(),name:r[name],code:typeof r[code]==='string'?r[code]:''}));};
+  const [drugs,warehouses,suppliers,lots]=await Promise.all([refs('drugs',[...rows,...items].map(x=>x.drugId),'displayName','drugCode'),refs('warehouses',rows.map(x=>x.warehouseId),'name','warehouseCode'),refs('suppliers',rows.map(x=>x.supplierId),'name','supplierCode'),refs('stock_lots',[...rows,...items].map(x=>x.lotId),'lotNo','lotNo')]);
+  return {drugs,warehouses,suppliers,lots,patientIds:table==='prescription_reservations'?collect(rows.map(x=>x.patientId)):[],staffIds:table==='prescription_reservations'?collect(rows.flatMap(x=>[x.reservedBy,x.dispensedBy])):[]};
+ }
  async prescriptionQueue(a:Actor,raw:unknown,reader?:PrescriptionProofReader){
   const b=object(raw,['q','after','limit']);const q=b.q===undefined||b.q===''?'':text(b.q,100),after=b.after===undefined?undefined:id(b.after);const limit=b.limit===undefined?25:(check(typeof b.limit==='string'&&/^[1-9]\d*$/.test(b.limit),'INVALID_PAGINATION'),integer(Number(b.limit),1,50));
   check(reader?.list,'S3_QUEUE_NOT_CONFIGURED',503);const page=object(await reader.list(a.facilityId,q,after,limit),['items','nextAfter']);check(Array.isArray(page.items)&&page.items.length<=limit,'S3_QUEUE_INVALID',503);

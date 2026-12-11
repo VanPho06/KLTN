@@ -704,7 +704,7 @@ function DiagnosticsPanel({ visitId, busy, perform }: { visitId: string; busy: b
         <div className="space-y-3">{items.map((it, i) => {
           const service = services.data?.items.find(x => x.id === it.serviceId) ?? draft.data?.draft?.items.find(x => x.serviceId === it.serviceId)?.serviceSnapshot;
           return <div className="p-4 border rounded-xl" key={it.itemId}>
-            <div className="flex justify-between items-center gap-2 mb-3"><b className="text-sm">{i + 1}. {service?.name ?? it.serviceId}</b>
+            <div className="flex justify-between items-center gap-2 mb-3"><b className="text-sm">{i + 1}. {service?.name ?? 'Chưa tra được tên dịch vụ'}</b>
               <button className="btn-ghost" disabled={(!draft.data.canEdit) || !actionAccess.can("cln.diagnostic.write-draft")} onClick={actionAccess.protect("cln.diagnostic.write-draft", () => setItems(p => p.filter(x => x.itemId !== it.itemId)))} data-required-permission={String(("cln.diagnostic.write-draft"))}><Trash2 size={16} /></button></div>
             <div className="grid sm:grid-cols-[150px_1fr] gap-3"><Field label="Mức độ ưu tiên"><select className="field" disabled={(!draft.data.canEdit) || !actionAccess.can("cln.diagnostic.write-draft")} value={it.priority}
               onChange={e => setItems(p => p.map(x => x.itemId === it.itemId ? { ...x, priority: e.target.value as DiagnosticItem['priority'] } : x))}>

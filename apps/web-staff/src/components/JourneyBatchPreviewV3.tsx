@@ -1,10 +1,13 @@
 import {useState} from 'react';
+import {useDisplayReferences} from '../features/readable-references';
+import {solverPatientLabel} from '../features/readable-reference-policy';
 import axios from 'axios';
 import {journeyAiApi,type JourneyAiPreview} from '../features/journey-ai-api';
 import {JourneyEvaluation} from './JourneyEvaluation';
 function clock(m:number){return `${String(Math.floor(m/60)).padStart(2,'0')}:${String(m%60).padStart(2,'0')}`;}
 export function JourneyBatchPreviewV3({visitId,disabled}:{visitId:string;disabled:boolean}){
   const [busy,setBusy]=useState(false),[result,setResult]=useState<JourneyAiPreview|null>(null),[error,setError]=useState('');
+  const refs=useDisplayReferences('visits',result?.visitIds??[],!!result);
   async function run(){if(busy||disabled)return;setBusy(true);setResult(null);setError('');try{
     const data=await journeyAiApi.batchPreview(visitId);
     if(data.visitId!==visitId||data.scope!=='MULTI_VISIT_READ_ONLY'||data.previewOnly!==true||data.readyForApply!==false)throw new Error('Phạm vi kết quả không hợp lệ');
@@ -17,7 +20,7 @@ export function JourneyBatchPreviewV3({visitId,disabled}:{visitId:string;disable
     {error&&<p role="alert" className="text-sm text-red-700">{error}</p>}
     {result&&<div className="space-y-3"><p className="text-sm" role="status">{result.patientCount} lượt khám · {result.status} · Không đặt lịch</p>
       {result.comparison&&<JourneyEvaluation comparison={result.comparison}/>}
-      {!!result.schedule.length&&<div className="overflow-x-auto"><table className="data-table"><thead><tr><th>Lượt khám (mã rút gọn)</th><th>Dịch vụ</th><th>Bắt đầu</th><th>Kết thúc</th></tr></thead><tbody>{result.schedule.map((s,i)=><tr key={`${s.patientId}-${s.stepId}-${i}`}><td title={s.patientId}>{s.patientId?.slice(-8)??'—'}</td><td>{s.serviceCode}</td><td>{clock(s.startMinute)}</td><td>{clock(s.endMinute)}</td></tr>)}</tbody></table></div>}
+      {!!result.schedule.length&&<div className="overflow-x-auto"><table className="data-table"><thead><tr><th>Bệnh nhân</th><th>Dịch vụ</th><th>Bắt đầu</th><th>Kết thúc</th></tr></thead><tbody>{result.schedule.map((s,i)=><tr key={`${s.patientId}-${s.stepId}-${i}`}><td>{solverPatientLabel(s.patientId,result.visitIds??[],refs?.visits)}</td><td>{s.serviceCode}</td><td>{clock(s.startMinute)}</td><td>{clock(s.endMinute)}</td></tr>)}</tbody></table></div>}
       <p className="text-sm text-amber-800">Phương án chung chỉ phục vụ đánh giá. Đặt lịch từng lượt hiện vẫn sử dụng quy trình V2, không áp dụng kết quả batch này.</p>
     </div>}
   </section>;

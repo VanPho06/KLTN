@@ -890,7 +890,7 @@ export function AppointmentsPage() {
   );
 
   function getDoctorName(practitionerId: string): string {
-    return doctorNames.get(practitionerId) ?? practitionerId;
+    return doctorNames.get(practitionerId) ?? 'Chưa tra được tên bác sĩ';
   }
   useEffect(() => {
     if (!validAppointmentRange(fromDate, toDate)) {

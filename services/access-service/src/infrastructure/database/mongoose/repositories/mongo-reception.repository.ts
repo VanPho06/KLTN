@@ -1,4 +1,5 @@
 import { enqueueVisitInSession } from './queue-transaction.js';
+import {scopeDoctorFilter} from '../../../../application/usecases/front-desk-scope.js';
 import { readLocalVisitCompletion } from './visit-completion-readiness.read.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { Types, mongo, type Connection, type ClientSession } from 'mongoose';
@@ -55,6 +56,11 @@ export class MongoReceptionRepository implements ReceptionRepository {
   replay(actor:CatalogActor,c:CheckInCommand){return this.receipt(actor,c);}
   async completionReadiness(actor:CatalogActor,visitId:string){
     return this.connection.transaction(session=>readLocalVisitCompletion(this.db(),session,actor,visitId,this.clock()),{readPreference:'primary',readConcern:{level:'snapshot'},writeConcern:{w:'majority'},maxCommitTimeMS:5000});
+  }
+  async displayReferences(actor:CatalogActor,ids:string[]){
+    const doctor=scopeDoctorFilter(actor);
+    const rows=await this.db().collection<StoredVisit>('visits').find({facilityId:new Types.ObjectId(actor.facilityId),_id:{$in:ids.map(x=>new Types.ObjectId(x))},...(doctor?{'assignment.doctorId':new Types.ObjectId(doctor)}:{})},{maxTimeMS:3000}).toArray();
+    return rows.map(visitView);
   }
   async findById(facilityId:string,id:string){
     const row=await this.db().collection<StoredVisit>('visits').findOne({_id:new Types.ObjectId(id),facilityId:new Types.ObjectId(facilityId)},{maxTimeMS:2000});

@@ -16,6 +16,8 @@ export function createApp(auth:Authorization,svc:MongoPharmacy,clinicalKey:strin
  route('get','/prescription-queue','pha.reservation.read',(a,q)=>svc.prescriptionQueue(a,q.query,proofReader));
  route('get','/inventory/low-stock','pha.inventory.read',(a,q)=>svc.lowStock(a,q.query));
  route('post','/reservations/:id/dispense-part','pha.dispense.manage',(a,q)=>svc.dispensePart(a,q.params.id,q.body,bridge));
+ route('post','/display-references/reservations','pha.reservation.read',async(a,q)=>{const {patientIds,staffIds,...refs}=await svc.displayReferences(a,'prescription_reservations',q.body);check(auth.displayReferences,'DISPLAY_REFERENCES_UNAVAILABLE',503);const identity=await auth.displayReferences(q.get('authorization')??'',a.facilityId,patientIds,staffIds);return {...refs,...(identity&&typeof identity==='object'?identity:{})};});
+ for(const [path,table] of [['lots','stock_lots'],['receipts','goods_receipts'],['issues','stock_issues'],['movements','stock_movements']] as const)route('post','/display-references/'+path,'pha.inventory.read',async(a,q)=>{const {patientIds:_p,staffIds:_s,...refs}=await svc.displayReferences(a,table,q.body);return refs;});
  route('get','/reservations','pha.reservation.read',(a,q)=>svc.list(a,'prescription_reservations',q.query));
  route('get','/visits/:id/reservation-readiness','pha.reservation.read',(a,q)=>svc.visitReservationReadiness(a,q.params.id,q.query));
  route('get','/reservations/:id','pha.reservation.read',(a,q)=>svc.detail(a,'prescription_reservations',q.params.id));

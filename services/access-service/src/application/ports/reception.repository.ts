@@ -29,6 +29,7 @@ export interface VisitQuery {
   patientId?: string; doctorId?: string; roomId?: string; status?: VisitStatus;
 }
 export interface ReceptionRepository {
+  displayReferences?(actor:CatalogActor,ids:string[]):Promise<VisitView[]>;
   completionReadiness?(actor:CatalogActor,visitId:string):Promise<unknown>;
   replay(actor: CatalogActor, command: CheckInCommand): Promise<CheckInResult | null>;
   checkIn(actor: CatalogActor, command: CheckInCommand, patient: BookingPatient, doctor: PractitionerView, correlationId: string): Promise<CheckInResult>;

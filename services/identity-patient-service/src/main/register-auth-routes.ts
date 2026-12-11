@@ -1,4 +1,5 @@
 import type { Express } from 'express';
+import {createDisplayReferencesRouter} from '../presentation/http/routes/display-references.routes.js';
 
 import {
   createIdentityContainer,
@@ -48,6 +49,7 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
   if (s5Key) {
     if ([process.env.IAM_S2_SHARED_KEY,process.env.IAM_S3_SHARED_KEY,s4Key,process.env.IAM_S6_SHARED_KEY].some(k=>k?.toLowerCase()===s5Key.toLowerCase())) throw new Error('IAM_S5_SHARED_KEY must be distinct');
     app.use('/internal/s5/pharmacy', createS2CatalogAuthorizationRouter(s4Dependencies,s5Key,S5_PERMISSION_CODES));
+    app.use('/internal/s5/display-references',createDisplayReferencesRouter(s4Dependencies,s5Key,'S5'));
   }
 
   app.use(
@@ -58,6 +60,8 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
       S4_PERMISSIONS
     )
   );
+
+  app.use('/internal/s4/display-references',createDisplayReferencesRouter(s4Dependencies,s4Key,'S4'));
 
   const verifyDiagnosticStaff =
     new VerifyDiagnosticStaffUseCase(
@@ -72,6 +76,7 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
       s4Key
     )
   );
+  app.use('/internal/s6/display-references',createDisplayReferencesRouter(s4Dependencies,process.env.IAM_S6_SHARED_KEY ?? '','S6'));
   app.use('/internal/s6/billing', createS6BillingAuthorizationRouter({
     authenticateAccessTokenUseCase: container.authenticateAccessTokenUseCase,
     resolveStaffFacilityScopeUseCase: container.resolveStaffFacilityScopeUseCase,

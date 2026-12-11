@@ -99,8 +99,8 @@ export function AppointmentSlotsPage() {
   const schedules = schedulesQuery.data ?? [];
   const hierarchyOptions = useSchedulingHierarchy();
   const sourceSchedules = schedules.filter(item => scheduleMatchesHierarchy(item, filters, hierarchyOptions.specialties));
-  const doctorName = (id: string) => hierarchyOptions.practitioners.find(p => p.practitionerId === id)?.fullName ?? id;
-  const specialtyName = (id: string) => hierarchyOptions.specialties.find(p => p.id === id)?.name ?? id;
+  const doctorName = (id: string) => hierarchyOptions.practitioners.find(p => p.practitionerId === id)?.fullName ?? 'Chưa tra được tên bác sĩ';
+  const specialtyName = (id: string) => hierarchyOptions.specialties.find(p => p.id === id)?.name ?? 'Chưa tra được tên chuyên khoa';
   const scheduleLabel = (item: (typeof schedules)[number]) =>
     `${doctorName(item.practitionerId)} · ${specialtyName(item.specialtyId)} · ${item.validFromDate} → ${item.validToDate} · ${item.status}`;
 

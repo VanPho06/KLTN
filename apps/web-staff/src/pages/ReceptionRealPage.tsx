@@ -51,8 +51,8 @@ export function ReceptionRealPage(){
  const appointments=(appointmentsQ.data??[]).filter(a=>a.status==='CONFIRMED'&&a.mode==='IN_PERSON');
  const visits=visitsQ.data??[];
  const rows:Row[]=[...appointments.map(a=>({key:`A:${a.id}`,kind:'A' as const,item:a,doctorId:a.practitionerId,specialtyId:a.specialtyId,code:a.appointmentCode,at:a.startAt,name:a.patientSnapshot.fullName,patientCode:a.patientSnapshot.patientCode})),...visits.map(v=>({key:`V:${v.id}`,kind:'V' as const,item:v,doctorId:v.assignment.doctorId,specialtyId:v.assignment.specialtyId,code:v.visitCode,at:v.reception.checkedInAt,name:v.patientSnapshot.fullName,patientCode:v.patientSnapshot.patientCode}))];
- const specialtyName=(id:string)=>options.specialties.find(s=>s.id===id)?.name??id;
- const doctorName=(id:string)=>options.practitioners.find(d=>d.practitionerId===id)?.fullName??id;
+ const specialtyName=(id:string)=>options.specialties.find(s=>s.id===id)?.name??'Chưa tra được tên chuyên khoa';
+ const doctorName=(id:string)=>options.practitioners.find(d=>d.practitionerId===id)?.fullName??'Chưa tra được tên bác sĩ';
  const filtered=rows.filter(r=>{
   const dept=r.kind==='V'?r.item.assignment.departmentId??options.specialties.find(s=>s.id===r.specialtyId)?.departmentId:options.specialties.find(s=>s.id===r.specialtyId)?.departmentId;
   return (tab==='ALL'||r.kind===tab)&&(!hierarchy.departmentId||dept===hierarchy.departmentId)&&(!hierarchy.specialtyId||r.specialtyId===hierarchy.specialtyId)&&(!hierarchy.practitionerId||r.doctorId===hierarchy.practitionerId)&& (textMatches(search,[r.code,r.name,r.patientCode])|| (phoneLike&&phoneIds.has(r.kind==='A'?r.item.id:r.item.appointmentId??'')));

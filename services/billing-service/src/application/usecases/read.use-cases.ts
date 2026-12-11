@@ -1,12 +1,35 @@
 import type { Actor } from '../dto/contracts.js';
 import type { BillingStore, Tables, Table } from '../ports/store.port.js';
-import { check } from '../../domain/errors.js';
+import { BillingError, check } from '../../domain/errors.js';
 import { InvoiceEntity } from '../../domain/entities/invoice.entity.js';
 import { Money } from '../../domain/value-objects/money.vo.js';
 import { obj, id, instant } from '../validation/input.js';
 import { required } from './common.js';
 export class ReadUseCases {
     constructor(private readonly store: BillingStore) { }
+    async displayReferences(a:Actor,token:string,table:'payments'|'refunds'|'discount_requests',raw:unknown){
+      const b=obj(raw,['ids']);check(Array.isArray(b.ids)&&b.ids.length>0&&b.ids.length<=100,'INVALID_LIST','Danh sách tham chiếu không hợp lệ',400);const ids=b.ids.map(id);check(new Set(ids).size===ids.length,'INVALID_LIST','ID trùng',400);
+      // Existing store enforces facility scope. Read the source records, not caller-supplied patient/account IDs.
+      const refs=await this.store.read(a.facilityId,async s=>{
+        const accounts=new Set<string>(),patients=new Set<string>(),invoices=new Map<string,{id:string;name:string;code:string}>();
+        for(const sourceId of ids){const row=await s.get(table,sourceId);if(!row)continue;
+          if('receivedBy'in row&&row.receivedBy)accounts.add(row.receivedBy);
+          if('requestedBy'in row&&row.requestedBy)accounts.add(row.requestedBy);
+          if('approvedBy'in row&&row.approvedBy)accounts.add(row.approvedBy);
+          if('completedBy'in row&&typeof row.completedBy==='string')accounts.add(row.completedBy);
+          if(!invoices.has(row.invoiceId)){const inv=await s.get('invoices',row.invoiceId);if(inv){patients.add(inv.patientId);invoices.set(inv.id,{id:inv.id,name:inv.invoiceNo,code:''});}}
+        }
+        return {patientIds:[...patients],staffIds:[...accounts],records:[...invoices.values()]};
+      });
+      // At most 3 account references per record. Split bounded internal batches without leaking raw identity IDs to the browser.
+      const base=process.env.IAM_BASE_URL??'',key=process.env.IAM_S6_SHARED_KEY??'';
+      const results:{patients:unknown[];staff:unknown[];records:typeof refs.records}={patients:[],staff:[],records:refs.records};
+      for(let i=0;i<Math.max(refs.patientIds.length,refs.staffIds.length);i+=200){
+        let r:Response;try{r=await fetch(new URL('/internal/s6/display-references',base),{method:'POST',headers:{Authorization:'Bearer '+token,'X-SHMS-Service-Key':key,'Content-Type':'application/json'},body:JSON.stringify({permission:'bil.invoice.read',facilityId:a.facilityId,patientIds:refs.patientIds.slice(i,i+200),staffIds:refs.staffIds.slice(i,i+200)}),redirect:'error',signal:AbortSignal.timeout(5000)});}catch{throw new BillingError('DISPLAY_REFERENCES_UNAVAILABLE','Chưa tra được tên từ S1',503);}
+        check(r.ok,'DISPLAY_REFERENCES_UNAVAILABLE','Chưa tra được tên từ S1',503);const result=await r.json();check(Array.isArray(result?.data?.patients)&&Array.isArray(result?.data?.staff),'DISPLAY_REFERENCES_UNAVAILABLE','Phản hồi tra cứu không hợp lệ',503);results.patients.push(...result.data.patients);results.staff.push(...result.data.staff);
+      }
+      return results;
+    }
     list<K extends Table>(a: Actor, table: K, query: unknown) {
         const b = obj(query, ['page', 'limit', 'visitId', 'patientId', 'invoiceId', 'status', 'invoiceNo', 'from', 'to', 'method']);
         const page = b.page === undefined ? 1 : Number(b.page), limit = b.limit === undefined ? 50 : Number(b.limit);

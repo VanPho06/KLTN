@@ -132,13 +132,13 @@ export function DoctorSchedulesPage() {
   function doctorName(id: string) {
     return practitioners.find(
       item => item.practitionerId === id,
-    )?.fullName ?? id;
+    )?.fullName ?? 'Chưa tra được tên bác sĩ';
   }
 
   function specialtyName(id: string) {
     return hierarchyOptions.specialties.find(
       item => item.id === id,
-    )?.name ?? specialties.find(item => item.id === id)?.name ?? id;
+    )?.name ?? specialties.find(item => item.id === id)?.name ?? 'Chưa tra được tên chuyên khoa';
   }
 
   function openDetail(item: DoctorSchedule) {
