@@ -3,6 +3,7 @@ import {createHash} from 'node:crypto';
 import {reserveBusinessCode} from './business-code.js';
 import {enqueueDispensed,createPharmacyOutboxIndexes} from './pharmacy-outbox.js';
 import type {Actor} from '../application/contracts.js';
+import type {Binding as VisitCompletionBinding} from '../domain/visit-completion-evidence.protocol.js';
 import {cancellationProof} from '../domain/cancellation-proof.js';
 import {saleLine,quoteTotal,invoiceProof,type SaleLine,type BillingQuote} from '../domain/sale-quote.js';
 import type {DispensingBridge,RxLock} from './dispensing-bridge.js';
@@ -58,6 +59,19 @@ export class MongoPharmacy {
  // All receipt mutations write the same master records as catalog updates, preventing stale active checks.
  private async active(a:Actor,t:Catalog,raw:unknown,s:ClientSession){const d=await this.c(t).findOneAndUpdate({...this.scope(a),_id:oid(raw),status:'ACTIVE'},{$inc:{writeFence:1}},{session:s,returnDocument:'after'});check(d,'CATALOG_NOT_ACTIVE_OR_NOT_FOUND',409);return d;}
  async list(a:Actor,t:ReadTable,raw:unknown,cost=false){const b=object(raw,['page','limit','status','drugId','warehouseId','lotId','q','supplierId','from','to','expiryWithinDays']);const num=(x:unknown,def:number,max:number)=>x===undefined?def:(check(typeof x==='string'&&/^[1-9]\d*$/.test(x),'INVALID_PAGINATION'),integer(Number(x),1,max));const page=num(b.page,1,1000),limit=num(b.limit,25,100);const filter:Document=this.scope(a);if(b.status!==undefined){check(typeof b.status==='string'&&/^[A-Z_]{1,20}$/.test(b.status)&&t!=='stock_movements'&&t!=='stock_issues','INVALID_STATUS');filter.status=b.status;}for(const k of ['drugId','warehouseId','lotId'] as const)if(b[k]!==undefined){check((t==='stock_lots'&&k!=='lotId')||(t==='stock_movements'||t==='stock_issues')||((t==='goods_receipts'||t==='prescription_reservations')&&k==='warehouseId')||(t==='goods_receipts'&&k==='drugId'),'INVALID_FILTER');filter[t==='goods_receipts'&&k==='drugId'?'items.drugId':k]=oid(b[k]);}if(b.q!==undefined&&b.q!==''){const term=text(b.q,100),pattern=new RegExp(literalPattern(term),'i');const fields:Partial<Record<ReadTable,string[]>>={drugs:['drugCode','displayName','originalName','registrationNo','activeIngredients.name'],suppliers:['supplierCode','name','taxCode'],warehouses:['warehouseCode','name'],goods_receipts:['receiptNo','supplierInvoiceRef','items.lotNo'],stock_lots:['lotNo'],prescription_reservations:['prescriptionNo']};const f=fields[t];check(f,'INVALID_FILTER');filter.$or=f.map(k=>({[k]:pattern}));}if(b.supplierId!==undefined){check(t==='goods_receipts','INVALID_FILTER');filter.supplierId=oid(b.supplierId);}if(b.from!==undefined||b.to!==undefined){check(t==='goods_receipts','INVALID_FILTER');const from=b.from===undefined?undefined:toDate(date(b.from)),to=b.to===undefined?undefined:toDate(date(b.to));check(!from||!to||from<=to,'INVALID_DATE_RANGE');const range:Document={};if(from)range.$gte=new Date(+from-7*3600000);if(to)range.$lt=new Date(+to+17*3600000);filter.createdAt=range;}if(b.expiryWithinDays!==undefined){check(t==='stock_lots'&&typeof b.expiryWithinDays==='string'&&/^[1-9]\d*$/.test(b.expiryWithinDays),'INVALID_FILTER');const days=integer(Number(b.expiryWithinDays),1,365),today=toDate(vietnamDate(this.clock()));filter.expiryDate={$gt:today,$lte:new Date(+today+days*86400000)};filter.onHand={$gt:decimal(0)};}const rows=await this.c(t).find(filter,{maxTimeMS:5000}).sort({_id:1}).skip((page-1)*limit).limit(limit+1).toArray();return{items:asView(rows.slice(0,limit),cost),page,limit,hasMore:rows.length>limit};}
+ async visitCompletionEvidence(b:VisitCompletionBinding){
+  return this.tx(async session=>{
+   const rows=await this.c('prescription_reservations').find({facilityId:oid(b.facilityId),visitId:oid(b.visitId)},{session,maxTimeMS:3000}).limit(101).toArray();
+   check(rows.length<=100&&rows.every(r=>String(r.patientId)===b.patientId),'VISIT_EVIDENCE_SCOPE',409);
+   const reservations=rows.map(r=>{
+    let quote:{drugId:string;amount:number}[]=[];
+    if(r.saleQuote){const q=r.saleQuote as BillingQuote;check(q.facilityId===b.facilityId&&q.visitId===b.visitId&&q.patientId===b.patientId&&q.reservationId===String(r._id),'VISIT_EVIDENCE_SCOPE',409);const total=quoteTotal(q.items);check(q.items.every(i=>saleLine(i.drugId,i.description,i.unit,i.quantity,i.unitPrice).amount===i.amount),'VISIT_EVIDENCE_QUOTE',409);check(r.saleTotal===undefined||r.saleTotal===total,'VISIT_EVIDENCE_QUOTE',409);quote=q.items.map(i=>({drugId:i.drugId,amount:i.amount}));}
+    check(r.partiallyDispensed===undefined||Array.isArray(r.partiallyDispensed),'VISIT_EVIDENCE_PARTIAL',409);
+    return {id:String(r._id),prescriptionId:String(r.prescriptionId),prescriptionVersion:Number(r.prescriptionVersion),contentHash:r.contentHash,status:r.status,billingState:r.billingState??null,s3Sync:r.s3Sync??null,invoiceId:r.invoiceId?String(r.invoiceId):null,partial:Array.isArray(r.partiallyDispensed)&&r.partiallyDispensed.length>0,quote};
+   });
+   return {blockers:[],reservations};
+  });
+ }
  async visitReservationReadiness(a:Actor,rawId:unknown,raw:unknown){
   object(raw,[]);const visitId=id(rawId);
   const rows=await this.c('prescription_reservations').find({...this.scope(a),visitId:oid(visitId)},{projection:{status:1,billingState:1,s3Sync:1,patientId:1},maxTimeMS:3000}).limit(101).toArray();

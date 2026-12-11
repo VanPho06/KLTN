@@ -10,6 +10,8 @@ import type { ClinicalHistoryUseCases } from '../../application/usecases/clinica
 import type { PatientAlertUseCases } from '../../application/usecases/patient-alert.use-cases.js';
 import express, { type Router as ExpressRouter } from 'express';
 import {registerS5PrescriptionProof} from './s5-prescription-proof.routes.js';
+import {registerVisitCompletionEvidence} from './visit-completion-evidence.http.js';
+import {readClinicalCompletionEvidence} from './visit-completion-evidence.read.js';
 import type { ClinicalAmendmentUseCases } from '../../application/usecases/clinical-amendment.use-cases.js';
 import type { ClinicalObservationUseCases } from '../../application/usecases/clinical-observation.use-cases.js';
 import { randomUUID } from 'node:crypto';
@@ -58,6 +60,7 @@ export function createClinicalApp(
       database: 'shms_clinical',
     });
   });
+  registerVisitCompletionEvidence(app,'VISIT_COMPLETION_S3_KEY','S3_EVIDENCE_V2',readClinicalCompletionEvidence);
   registerS5PrescriptionProof(app);
   app.use(
     '/clinical',

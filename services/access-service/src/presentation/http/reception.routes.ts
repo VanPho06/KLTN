@@ -23,6 +23,7 @@ export function createReceptionRouter(useCases:ReceptionUseCases){
   });
   router.get('/visits/by-appointment/:id',async(req,res)=>{res.json({data:await useCases.byAppointment(bearer(req),req.params.id,req.query)});});
   router.get('/visits/:id/completion-readiness',async(req,res)=>{res.json({data:await useCases.completionReadiness(bearer(req),req.params.id,req.query)});});
+  router.get('/visits/:id/completion-evidence',async(req,res)=>{res.set('Cache-Control','no-store');res.json({data:await useCases.completionEvidence(bearer(req),req.params.id,req.query)});});
   router.post('/visits/display-references',requireJson,json({limit:'4kb',inflate:false,strict:true}),async(req,res)=>{res.set('Cache-Control','no-store');res.json({data:await useCases.displayReferences(bearer(req),req.body)});});
   router.get('/visits/:id',async(req,res)=>{res.json({data:await useCases.detail(bearer(req),req.params.id,req.query)});});
   router.get('/visits',async(req,res)=>{const r=await useCases.list(bearer(req),req.query);res.json({data:r.items,timeZone:r.timeZone,pagination:{page:r.page,limit:r.limit,hasMore:r.hasMore}});});

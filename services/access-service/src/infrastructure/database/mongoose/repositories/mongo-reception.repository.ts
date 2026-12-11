@@ -54,8 +54,8 @@ export class MongoReceptionRepository implements ReceptionRepository {
     return {summary:row.summary,replayed:true};
   }
   replay(actor:CatalogActor,c:CheckInCommand){return this.receipt(actor,c);}
-  async completionReadiness(actor:CatalogActor,visitId:string){
-    return this.connection.transaction(session=>readLocalVisitCompletion(this.db(),session,actor,visitId,this.clock()),{readPreference:'primary',readConcern:{level:'snapshot'},writeConcern:{w:'majority'},maxCommitTimeMS:5000});
+  async completionReadiness(actor:CatalogActor,visitId:string,includeSourceProof=false){
+    return this.connection.transaction(session=>readLocalVisitCompletion(this.db(),session,actor,visitId,this.clock(),includeSourceProof),{readPreference:'primary',readConcern:{level:'snapshot'},writeConcern:{w:'majority'},maxCommitTimeMS:5000});
   }
   async displayReferences(actor:CatalogActor,ids:string[]){
     const doctor=scopeDoctorFilter(actor);

@@ -8,6 +8,7 @@ import { assertAssignedDoctor, scopeDoctorFilter } from './front-desk-scope.js';
 import { mutationId } from '../validation/catalog-mutation.js';
 import { strictObject } from '../validation/doctor-schedule-input.js';
 import { parseCheckIn, parseVisitQuery } from '../validation/reception-input.js';
+import { assessVisitCompletion } from './visit-completion-evidence.use-case.js';
 export class ReceptionUseCases {
   constructor(
     private readonly authorization: CatalogAuthorizationPort,
@@ -48,6 +49,14 @@ export class ReceptionUseCases {
     const {actor}=await this.context(token,'vis.visit.read');strictObject(query,[]);
     if(!this.visits.completionReadiness)throw new CatalogError('CATALOG_STORAGE_NOT_READY','Chưa hỗ trợ kiểm tra hoàn tất');
     return this.visits.completionReadiness(actor,mutationId(id));
+  }
+  async completionEvidence(token:string,id:unknown,query:unknown){
+    const {actor}=await this.context(token,'vis.visit.read');strictObject(query,[]);
+    // This aggregate reveals only operational status; no prices or clinical content. Limit it to front desk/management.
+    if(!['RECEPTIONIST','MANAGER'].includes(actor.jobType??''))throw new CatalogError('FORBIDDEN','Chỉ lễ tân hoặc quản lý được đối chiếu hoàn tất liên phân hệ');
+    const visitId=mutationId(id),read=this.visits.completionReadiness?.bind(this.visits);
+    if(!read)throw new CatalogError('CATALOG_STORAGE_NOT_READY','Chưa hỗ trợ đối chiếu hoàn tất');
+    return assessVisitCompletion(()=>read(actor,visitId,true),actor.facilityId,visitId,actor.accountId);
   }
   async displayReferences(token:string,raw:unknown){
     const {actor}=await this.context(token,'vis.visit.read');const b=strictObject(raw,['ids']);

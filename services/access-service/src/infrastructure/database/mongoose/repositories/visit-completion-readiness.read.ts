@@ -10,7 +10,7 @@ import type { QueueEntryRecord } from '../models/queue-entry.model.js';
 const millis=(v:unknown)=>v instanceof Date?v.getTime():NaN;
 const hex=(v:unknown)=>v instanceof Types.ObjectId?v.toHexString():'';
 /** S2 read-only evidence. No external service database access. */
-export async function readLocalVisitCompletion(db:mongo.Db,session:ClientSession,actor:CatalogActor,visitId:string,now:Date){
+export async function readLocalVisitCompletion(db:mongo.Db,session:ClientSession,actor:CatalogActor,visitId:string,now:Date,includeSourceProof=false){
   if(db.databaseName!=='shms_access')throw new CatalogError('CATALOG_STORAGE_NOT_READY','Sai storage S2');
   const F=new Types.ObjectId(actor.facilityId),V=new Types.ObjectId(visitId);
   const v=await db.collection<VisitRecord&{_id:Types.ObjectId}>('visits').findOne({_id:V,facilityId:F},{session,maxTimeMS:3000});
@@ -34,5 +34,6 @@ export async function readLocalVisitCompletion(db:mongo.Db,session:ClientSession
     queueEvidence=proofs.length===1&&proofs[0]?.blockers.length===0&&proofs[0]?.latestQueueId===receipt?.result?.queueEntryId;
   }
   const checked=assessLocalCompletion({status:v.status,mode:v.mode,version:v.version,checkedInAt:millis(v.reception.checkedInAt),signedAt:v.clinicallyCompletedAt===null?null:millis(v.clinicallyCompletedAt),closedAt:v.closedAt===null?null:millis(v.closedAt),cancelled:v.cancelledAt!=null||v.cancelReason!=null,signedEvidence,queueCount:qs.length,activeQueueCount:qs.filter(q=>q.active||q.serving||['WAITING','CALLED','IN_SERVICE'].includes(q.status)).length,queueEvidence},+now);
-  return {...checked,visitId,patientId:hex(v.patientId),visitStatus:v.status,version:v.version,queueCount:qs.length,signedEvidence,queueEvidence,checkedAt:now.toISOString(),scope:'S2_LOCAL_ONLY' as const};
+  return {...checked,visitId,patientId:hex(v.patientId),visitStatus:v.status,version:v.version,queueCount:qs.length,signedEvidence,queueEvidence,checkedAt:now.toISOString(),scope:'S2_LOCAL_ONLY' as const,
+    ...(includeSourceProof&&checked.localReady&&c?{sourceProof:{facilityId:actor.facilityId,visitId,patientId:hex(v.patientId),doctorId:hex(v.assignment.doctorId),requesterAccountId:actor.accountId,serviceId:hex(v.serviceId),clinicalRecordId:hex(c.clinicalRecordId),signedVersionId:hex(c.signedVersionId),signedAt:c.signedAt.toISOString(),checkedInAt:v.reception.checkedInAt.toISOString(),visitVersion:v.version,visitStatus:v.status}}:{})};
 }

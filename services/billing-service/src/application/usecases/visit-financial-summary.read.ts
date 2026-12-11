@@ -5,7 +5,7 @@ import { Money } from '../../domain/value-objects/money.vo.js';
 import { summarizeVisitFinancial,type LedgerEvidence } from '../../domain/visit-financial-summary.policy.js';
 
 /** Reads a single authoritative S6 snapshot. S2 visit identity is obtained by the caller's authenticated directory. */
-export async function readVisitFinancialSummary(store:BillingStore,a:Actor,v:VisitRef){
+export async function readVisitFinancialSummary(store:BillingStore,a:Pick<Actor,'facilityId'>,v:VisitRef,includeSourceEvidence=false){
   check(v.facilityId===a.facilityId,'NOT_FOUND','Không tìm thấy lượt khám trong cơ sở',404);
   return store.read(a.facilityId,async s=>{
     let budget=8000;
@@ -46,6 +46,7 @@ export async function readVisitFinancialSummary(store:BillingStore,a:Actor,v:Vis
         openIntents:intents.filter(x=>['CREATED','PENDING'].includes(x.status)).length});
     }
     const result=summarizeVisitFinancial({facilityId:a.facilityId,visitId:v.id,expectedPatientId:v.patientId,charges,invoices,ledger,cancellations,pendingDiagnosticEvents:events.filter(x=>x.status!=='PROCESSED').length,sourceConflict});
-    return {...result,checkedAt:new Date().toISOString(),visitStatus:v.status,scope:'S6_SNAPSHOT_ONLY' as const};
+    return {...result,checkedAt:new Date().toISOString(),visitStatus:v.status,scope:'S6_SNAPSHOT_ONLY' as const,
+      ...(includeSourceEvidence?{sourceEvidence:{charges:charges.map(c=>({id:c.id,sourceType:c.sourceType,sourceId:c.sourceId,sourceLineId:c.sourceLineId,serviceId:c.serviceId,status:c.status,invoiceId:c.invoiceId,amount:c.amount})),invoices:invoices.map(i=>({id:i.id,status:i.status,balanceDue:i.balanceDue,netTotal:i.netTotal,collectedAmount:i.collectedAmount,refundedAmount:i.refundedAmount})),cancellations:cancellations.map(x=>({sourceId:x.sourceId,sourceLineId:x.sourceLineId,serviceId:x.serviceId,status:x.status}))}}:{})};
   });
 }

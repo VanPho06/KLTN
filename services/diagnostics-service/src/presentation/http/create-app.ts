@@ -11,6 +11,8 @@ import type {ReadDiagnosticEvidenceUseCase} from '../../application/usecases/evi
 import type {Actor, Permission} from '../../application/dto/actor.dto.js';
 import {identifier} from '../../domain/policies.js';
 import {DiagnosticError} from '../../domain/errors.js';
+import {registerVisitCompletionEvidence} from './visit-completion-evidence.http.js';
+import {readDiagnosticsCompletionEvidence} from './visit-completion-evidence.read.js';
 import {diagnosticDisplayReferences} from '../../infrastructure/database/mongodb/repositories/display-references.read.js';
 function bearer(req:Request){const token=/^Bearer ([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/i.exec(req.get('authorization')??'')?.[1];
  if(!token||token.length>8192)throw new DiagnosticError('AUTHENTICATION_REQUIRED','Thiếu access token',401);return token;}
@@ -28,6 +30,7 @@ export function createApp(c:HttpDependencies){
  app.use((_q,r,n)=>{r.set('Cache-Control','no-store');r.set('X-Request-Id',randomUUID());n();});
  app.get('/health',(_q,r)=>r.json({service:'diagnostics',status:'ok'}));
  app.get('/health/ready',async(_q,r)=>{try{await c.isReady();r.json({service:'diagnostics',status:'ready',database:'shms_diagnostics'});}catch{r.status(503).json({service:'diagnostics',status:'not_ready'});}});
+  registerVisitCompletionEvidence(app,'VISIT_COMPLETION_S4_KEY','S4_EVIDENCE_V2',readDiagnosticsCompletionEvidence);
  const json=express.json({limit:'256kb',inflate:false,strict:true});
  const route=(method:'get'|'put'|'post',path:string,permission:Permission,handler:Handler)=>{
   const middleware:RequestHandler[] = method==='get'?[]:[json];
