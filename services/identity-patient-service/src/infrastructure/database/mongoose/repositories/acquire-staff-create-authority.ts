@@ -1,6 +1,7 @@
 import { Types, type ClientSession } from 'mongoose';
 import { PermissionDeniedError } from '../../../../application/errors/permission-denied.error.js';
 import { grantAllowsPermission } from '../../../../domain/authorization/staff-permission-policy.js';
+import type { PermissionCode } from '../../../../domain/authorization/permission-registry.js';
 import { UserAccount as UserAccountModel } from '../models/user-account.model.js';
 import { StaffModel } from '../models/staff.model.js';
 import { RoleAssignmentModel } from '../models/role-assignment.model.js';
@@ -26,6 +27,7 @@ export interface StaffCreateAuthority {
 export async function acquireStaffCreateAuthority(
   input: StaffCreateAuthorityInput,
   session: ClientSession,
+  permission: PermissionCode = 'iam.staff.create',
 ): Promise<StaffCreateAuthority> {
   if (!session.inTransaction()) throw new Error('Thiếu transaction khi kiểm tra quyền ghi');
   const { actorAccountId, actorStaffId, facilityId } = input;
@@ -75,13 +77,13 @@ export async function acquireStaffCreateAuthority(
       roleStatus: role.status,
       roleFacilityId: role.facilityId?.toHexString() ?? null,
       permissionsCode: role.permissionsCode,
-    }, 'iam.staff.create', { type: 'FACILITY', facilityId: facilityId.toHexString() }, new Date());
+    }, permission, { type: 'FACILITY', facilityId: facilityId.toHexString() }, new Date());
     if (!allowed) continue;
 
     // Khóa role đã dùng để ra quyết định. Chỉ null tường minh là role dùng chung.
     const guardedRole = await RoleModel.updateOne(
       {
-        _id: role._id, status: 'ACTIVE', permissionsCode: 'iam.staff.create',
+        _id: role._id, status: 'ACTIVE', permissionsCode: permission,
         $or: [{ facilityId }, { facilityId: { $type: 'null' } }],
       },
       { $inc: { version: 1 } },

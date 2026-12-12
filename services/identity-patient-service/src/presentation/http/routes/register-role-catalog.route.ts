@@ -1,4 +1,5 @@
 import type { Router } from 'express';
+import { registerAdminRoleAssignmentRoutes } from './admin-role-assignment.routes.js';
 import type { ResolveStaffFacilityScopeUseCase } from '../../../application/usecases/resolve-staff-facility-scope.use-case.js';
 import type { RequireStaffPermissionUseCase } from '../../../application/usecases/require-staff-permission.use-case.js';
 import type { ListRoleCatalogUseCase } from '../../../application/usecases/list-role-catalog.use-case.js';
@@ -26,4 +27,5 @@ export function registerRoleCatalogRoute(
   );
 
   router.get('/roles', authenticate, requireRoleRead, controller.list);
+  registerAdminRoleAssignmentRoutes(router, authenticate, useCases);
 }

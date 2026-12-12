@@ -1,4 +1,6 @@
 import { useActionAccess } from '../lib/action-access';
+import { AdminRoleAssignmentPanel } from '../components/AdminRoleAssignmentPanel';
+import { AdminRoleCatalogPanel } from '../components/AdminRoleCatalogPanel';
 import {StaffAssignmentFields,StaffCatalogFilters,StaffProfileDetails,emptyAssignment} from '../components/StaffAssignmentFields';
 import { useState, type FormEvent } from 'react';
 import {
@@ -277,6 +279,8 @@ export function AccountsPage() {
       />
 
 
+      <AdminRoleCatalogPanel />
+
       {/* FILTERS */}
       <Panel className="mb-4">
         <StaffCatalogFilters departmentId={departmentFilter} specialtyId={specialtyFilter} onChange={(d,s)=>{setDepartmentFilter(d);setSpecialtyFilter(s);setPage(1);}}/>
@@ -499,6 +503,7 @@ export function AccountsPage() {
               value={jobTypeLabels[detailQuery.data.jobType]}
             />
             <StaffProfileDetails key={detailQuery.data.staffId} detail={detailQuery.data}/>
+            <AdminRoleAssignmentPanel key={'roles:'+detailQuery.data.staffId} staffId={detailQuery.data.staffId} />
 
             <InfoPair
               name="Số điện thoại"
