@@ -20,13 +20,13 @@ export function registerS5PrescriptionProof(app:Express){
   try{
    const facilityId=new Types.ObjectId(b.facilityId),filter:Record<string,unknown>={facilityId,status:'SIGNED',demoOnly:false,validUntil:null};
    if(b.after)filter._id={$gt:new Types.ObjectId(b.after)};
-   if(b.q.trim()){const term=b.q.trim(),pattern=term.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),rx=new RegExp(pattern,'i');const or:Record<string,unknown>[]=[{prescriptionNo:rx},{'signature.patientSnapshot.fullName':rx},{'signature.patientSnapshot.patientCode':rx}];if(validId(term)){const x=new Types.ObjectId(term);or.push({_id:x},{patientId:x},{doctorId:x});}filter.$or=or;}
+   if(b.q.trim()){const term=b.q.trim(),pattern=term.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),rx=new RegExp(pattern,'i');const or:Record<string,unknown>[]=[{prescriptionNo:rx},{'signature.patientSnapshot.fullName':rx},{'signature.patientSnapshot.patientCode':rx}];if(validId(term)){const x=new Types.ObjectId(term);or.push({_id:x},{patientId:x},{doctorId:x},{visitId:x});}filter.$or=or;}
    const rows=await db.collection<PrescriptionDocument>('prescriptions').find(filter,{maxTimeMS:4000}).sort({_id:1}).limit(b.limit+1).toArray();
    const scanned=rows.slice(0,b.limit),items=[];
    for(const p of scanned){try{if(p.revocation!==undefined||p.revokedAt!==null||p.revokeReason!==null||!p.signedAt||!p.signedBy||!p.signedBy.equals(p.doctorId)||!p.signature||p.signedAt.getTime()!==p.updatedAt.getTime()||!p.items.length||p.items.some(i=>i.drugSnapshot.catalogSource!=='S5'||i.unit!==i.drugSnapshot.baseUnit)||hashSignedPrescription(p)!==p.signature.contentHash)continue;await new PrescriptionModel(p).validate();}catch{continue;}
     if(await db.collection('prescription_pharmacy_fences').findOne({_id:p._id,facilityId,status:{$in:['LOCKED','DISPENSED']}},{projection:{_id:1}}))continue;
     if(!p.signature||!p.signedAt)continue;
-    items.push({id:p._id.toHexString(),facilityId:b.facilityId,prescriptionNo:p.prescriptionNo,patientId:p.patientId.toHexString(),doctorId:p.doctorId.toHexString(),patientName:p.signature.patientSnapshot.fullName,patientCode:p.signature.patientSnapshot.patientCode,signedAt:p.signedAt.toISOString(),items:p.items.map(i=>({drugId:i.drugId.toHexString(),name:i.drugSnapshot.displayName,quantity:i.prescribedQuantity.toString(),unit:i.unit,dose:i.dose.toString(),frequency:i.frequency,instruction:i.instruction}))});
+    items.push({id:p._id.toHexString(),visitId:p.visitId.toHexString(),facilityId:b.facilityId,prescriptionNo:p.prescriptionNo,patientId:p.patientId.toHexString(),doctorId:p.doctorId.toHexString(),patientName:p.signature.patientSnapshot.fullName,patientCode:p.signature.patientSnapshot.patientCode,signedAt:p.signedAt.toISOString(),items:p.items.map(i=>({drugId:i.drugId.toHexString(),name:i.drugSnapshot.displayName,quantity:i.prescribedQuantity.toString(),unit:i.unit,dose:i.dose.toString(),frequency:i.frequency,instruction:i.instruction}))});
    }
    r.json({data:{items,nextAfter:rows.length>b.limit?scanned[scanned.length-1]!._id.toHexString():null}});
   }catch{r.status(503).json({error:{code:'PRESCRIPTION_QUEUE_UNAVAILABLE'}});}

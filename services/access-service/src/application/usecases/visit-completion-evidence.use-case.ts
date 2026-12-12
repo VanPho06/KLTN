@@ -1,6 +1,6 @@
-import {binding,obj,iso,sameBinding,HASH,parseClinical,parseDiagnostics,parsePharmacy,parseFinance,type Binding} from '../../domain/reception/visit-completion-evidence.protocol.js';
-import {reconcile} from '../../domain/reception/visit-completion-evidence.policy.js';
-const SERVICES=['S3','S4','S5','S6'] as const;
+import {binding,obj,iso,sameBinding,HASH,parseClinical,parseDiagnostics,parseFinance,type Binding} from '../../domain/reception/visit-completion-evidence.protocol.js';
+import {reconcileVisit} from '../../domain/reception/visit-scope-evidence.policy.js';
+const SERVICES=['S3','S4','S6'] as const;
 type Service=typeof SERVICES[number];
 type State='PASSED'|'BLOCKED'|'UNAVAILABLE'|'NOT_CHECKED';
 type Check={service:'S2'|Service;state:State;blockers:string[];checkedAt:string|null};
@@ -18,7 +18,8 @@ async function call(s:Service,b:Binding){
  const reader=response.body.getReader(),parts:Uint8Array[]=[];let size=0;
  try{while(true){const r=await reader.read();if(r.done)break;size+=r.value.byteLength;if(size>1048576){await reader.cancel();throw Error('EVIDENCE_RESPONSE_LIMIT');}parts.push(r.value);}}finally{reader.releaseLock();}
  const data=obj(JSON.parse(Buffer.concat(parts).toString('utf8'))).data;
- const parser=s==='S3'?parseClinical:s==='S4'?parseDiagnostics:s==='S5'?parsePharmacy:parseFinance;
+ if(s==='S6'&&obj(data).financialScope!=='VISIT')throw Error('FINANCIAL_SCOPE_MISMATCH');
+ const parser=s==='S3'?parseClinical:s==='S4'?parseDiagnostics:parseFinance;
  const evidence=parser(data,b);const age=Date.now()-Date.parse(evidence.checkedAt);if(age< -30000||age>30000)throw Error('EVIDENCE_TIME_INVALID');return evidence;
 }
 /** S2 authenticates user and verifies local scope before invoking this read-only function. */
@@ -27,7 +28,7 @@ export async function assessVisitCompletion(readLocal:()=>Promise<unknown>,facil
  if(initial.visitId!==visitId||initial.scope!=='S2_LOCAL_ONLY'||initial.canClose!==false)throw Error('LOCAL_EVIDENCE_INVALID');
  const patientId=initial.patientId,version=initial.version,visitStatus=initial.visitStatus;
  const checks:Check[]=[{service:'S2',state:initial.localReady===true?'PASSED':'BLOCKED',blockers:codes(initial.blockers),checkedAt:iso(initial.checkedAt)}];
- const finish=()=>({contractVersion:2,scope:'CROSS_SERVICE_SNAPSHOT_ONLY',visitId,patientId,version,visitStatus,checks,assessment:checks.some(c=>c.state==='UNAVAILABLE')?'UNAVAILABLE':checks.every(c=>c.state==='PASSED')?'NO_BLOCKERS_IN_SNAPSHOTS':'BLOCKED',canClose:false as const,externalVerification:'NOT_FENCED',checkedAt:new Date().toISOString()});
+ const finish=()=>({contractVersion:3,scope:'VISIT_SCOPE_SNAPSHOT_ONLY',visitId,patientId,version,visitStatus,checks,assessment:checks.some(c=>c.state==='UNAVAILABLE')?'UNAVAILABLE':checks.every(c=>c.state==='PASSED')?'NO_BLOCKERS_IN_SNAPSHOTS':'BLOCKED',canClose:false as const,externalVerification:'NOT_FENCED',checkedAt:new Date().toISOString()});
  if(initial.localReady!==true||!initial.sourceProof){checks.push(...SERVICES.map(s=>empty(s,'NOT_CHECKED','S2_NOT_READY')));return finish();}
  const b=binding(initial.sourceProof);if(b.facilityId!==facilityId||b.visitId!==visitId||b.patientId!==patientId||b.visitVersion!==version||b.visitStatus!==visitStatus||b.requesterAccountId!==requesterAccountId)throw Error('LOCAL_BINDING_INVALID');
  const settled=await Promise.allSettled(SERVICES.map(s=>call(s,b)));
@@ -35,9 +36,9 @@ export async function assessVisitCompletion(readLocal:()=>Promise<unknown>,facil
  if(settled.some(r=>r.status==='rejected')){settled.forEach((r,i)=>checks.push(empty(SERVICES[i]!,r.status==='rejected'?'UNAVAILABLE':'NOT_CHECKED',r.status==='rejected'?'SERVICE_EVIDENCE_UNAVAILABLE':'CROSS_SOURCE_CHECK_INCOMPLETE')));return finish();}
  const a=settled.map(r=>{if(r.status!=='fulfilled')throw Error('EVIDENCE_UNAVAILABLE');return r.value;});
  // Parser for each slot is selected by service and has already validated scope and binding.
- const c=a[0],d=a[1],p=a[2],f=a[3];
- if(!c||!d||!p||!f||!('prescriptions' in c)||!('tasks' in d)||!('reservations' in p)||!('financialReady' in f))throw Error('EVIDENCE_TYPES_INVALID');
- const blockers=reconcile(b,c,d,p,f);SERVICES.forEach((s,i)=>checks.push({service:s,state:blockers[s].length?'BLOCKED':'PASSED',blockers:blockers[s],checkedAt:a[i]!.checkedAt}));
+ const c=a[0],d=a[1],f=a[2];
+ if(!c||!d||!f||!('prescriptions' in c)||!('tasks' in d)||!('financialReady' in f))throw Error('EVIDENCE_TYPES_INVALID');
+ const blockers=reconcileVisit(b,c,d,f);SERVICES.forEach((s,i)=>checks.push({service:s,state:blockers[s].length?'BLOCKED':'PASSED',blockers:blockers[s],checkedAt:a[i]!.checkedAt}));
  try{const after=obj(await readLocal());if(after.localReady!==true||after.canClose!==false||!sameBinding(binding(after.sourceProof),b)){checks[0]={service:'S2',state:'BLOCKED',blockers:['VISIT_CHANGED_DURING_CHECK'],checkedAt:null};}}catch{checks[0]={service:'S2',state:'UNAVAILABLE',blockers:['LOCAL_RECHECK_UNAVAILABLE'],checkedAt:null};}
  return finish();
 }

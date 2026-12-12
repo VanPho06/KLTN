@@ -3,9 +3,10 @@ import type { BillingStore,Table,Tables } from '../ports/store.port.js';
 import { check } from '../../domain/errors.js';
 import { Money } from '../../domain/value-objects/money.vo.js';
 import { summarizeVisitFinancial,type LedgerEvidence } from '../../domain/visit-financial-summary.policy.js';
+import { selectVisitFinancialScope } from '../../domain/visit-financial-scope.policy.js';
 
 /** Reads a single authoritative S6 snapshot. S2 visit identity is obtained by the caller's authenticated directory. */
-export async function readVisitFinancialSummary(store:BillingStore,a:Pick<Actor,'facilityId'>,v:VisitRef,includeSourceEvidence=false){
+export async function readVisitFinancialSummary(store:BillingStore,a:Pick<Actor,'facilityId'>,v:VisitRef,includeSourceEvidence=false,financialScope:'ALL'|'VISIT'='ALL'){
   check(v.facilityId===a.facilityId,'NOT_FOUND','Không tìm thấy lượt khám trong cơ sở',404);
   return store.read(a.facilityId,async s=>{
     let budget=8000;
@@ -14,10 +15,11 @@ export async function readVisitFinancialSummary(store:BillingStore,a:Pick<Actor,
       budget-=rows.length;check(rows.length<=cap&&budget>=0,'VISIT_FINANCIAL_LIMIT','Dữ liệu vượt giới hạn đối soát; không trả số liệu thiếu');
       check(rows.every(x=>x.facilityId===a.facilityId)&&new Set(rows.map(x=>x.id)).size===rows.length,'VISIT_FINANCIAL_SCOPE','Dữ liệu tài chính không nhất quán');return rows;
     };
-    const charges=await read('charges',{visitId:v.id},1000);
-    const invoices=await read('invoices',{visitId:v.id},100);
+    const allCharges=await read('charges',{visitId:v.id},1000);
+    const allInvoices=await read('invoices',{visitId:v.id},100);
     const cancellations=await read('diagnostic_cancellations',{visitId:v.id},1000);
-    check([...charges,...invoices,...cancellations].every(x=>x.visitId===v.id&&x.patientId===v.patientId),'VISIT_FINANCIAL_SCOPE','Nguồn tài chính không khớp bệnh nhân');
+    check([...allCharges,...allInvoices,...cancellations].every(x=>x.visitId===v.id&&x.patientId===v.patientId),'VISIT_FINANCIAL_SCOPE','Nguồn tài chính không khớp bệnh nhân');
+    const {charges,invoices}=financialScope==='VISIT'?selectVisitFinancialScope(allCharges,allInvoices):{charges:allCharges,invoices:allInvoices};
     const events=await s.find('inbox_events',{}, {diagnosticVisitId:v.id,limit:1001});
     check(events.length<=1000,'VISIT_FINANCIAL_LIMIT','Quá giới hạn sự kiện CLS');
     check(events.every(x=>x.facilityId===a.facilityId&&x.batch.facilityId===a.facilityId&&x.batch.visitId===v.id&&x.batch.patientId===v.patientId&&x.batch.sourceType==='DIAGNOSTIC'),'VISIT_FINANCIAL_SCOPE','Nguồn CLS không khớp bệnh nhân');
@@ -46,7 +48,7 @@ export async function readVisitFinancialSummary(store:BillingStore,a:Pick<Actor,
         openIntents:intents.filter(x=>['CREATED','PENDING'].includes(x.status)).length});
     }
     const result=summarizeVisitFinancial({facilityId:a.facilityId,visitId:v.id,expectedPatientId:v.patientId,charges,invoices,ledger,cancellations,pendingDiagnosticEvents:events.filter(x=>x.status!=='PROCESSED').length,sourceConflict});
-    return {...result,checkedAt:new Date().toISOString(),visitStatus:v.status,scope:'S6_SNAPSHOT_ONLY' as const,
+    return {...result,financialScope,checkedAt:new Date().toISOString(),visitStatus:v.status,scope:'S6_SNAPSHOT_ONLY' as const,
       ...(includeSourceEvidence?{sourceEvidence:{charges:charges.map(c=>({id:c.id,sourceType:c.sourceType,sourceId:c.sourceId,sourceLineId:c.sourceLineId,serviceId:c.serviceId,status:c.status,invoiceId:c.invoiceId,amount:c.amount})),invoices:invoices.map(i=>({id:i.id,status:i.status,balanceDue:i.balanceDue,netTotal:i.netTotal,collectedAmount:i.collectedAmount,refundedAmount:i.refundedAmount})),cancellations:cancellations.map(x=>({sourceId:x.sourceId,sourceLineId:x.sourceLineId,serviceId:x.serviceId,status:x.status}))}}:{})};
   });
 }

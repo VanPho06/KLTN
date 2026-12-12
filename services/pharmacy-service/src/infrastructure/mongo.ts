@@ -92,7 +92,7 @@ export class MongoPharmacy {
  async prescriptionQueue(a:Actor,raw:unknown,reader?:PrescriptionProofReader){
   const b=object(raw,['q','after','limit']);const q=b.q===undefined||b.q===''?'':text(b.q,100),after=b.after===undefined?undefined:id(b.after);const limit=b.limit===undefined?25:(check(typeof b.limit==='string'&&/^[1-9]\d*$/.test(b.limit),'INVALID_PAGINATION'),integer(Number(b.limit),1,50));
   check(reader?.list,'S3_QUEUE_NOT_CONFIGURED',503);const page=object(await reader.list(a.facilityId,q,after,limit),['items','nextAfter']);check(Array.isArray(page.items)&&page.items.length<=limit,'S3_QUEUE_INVALID',503);
-  const rows=page.items.map(raw=>{const x=object(raw,['id','facilityId','prescriptionNo','patientId','doctorId','patientName','patientCode','signedAt','items']);check(x.facilityId===a.facilityId&&typeof x.signedAt==='string'&&Number.isFinite(Date.parse(x.signedAt))&&Array.isArray(x.items)&&x.items.length>0&&x.items.length<=100,'S3_QUEUE_INVALID',503);const items=x.items.map(v=>{const i=object(v,['drugId','name','quantity','unit','dose','frequency','instruction']);return{drugId:id(i.drugId),name:text(i.name,300),quantity:qstr(quantity(i.quantity)),unit:text(i.unit,100),dose:text(i.dose,100),frequency:text(i.frequency,200),instruction:text(i.instruction,1000)};});return{id:id(x.id),prescriptionNo:text(x.prescriptionNo,100),patientId:id(x.patientId),doctorId:id(x.doctorId),patientName:text(x.patientName,300),patientCode:text(x.patientCode,100),signedAt:x.signedAt,items};});
+  const rows=page.items.map(raw=>{const x=object(raw,['id','visitId','facilityId','prescriptionNo','patientId','doctorId','patientName','patientCode','signedAt','items']);check(x.facilityId===a.facilityId&&typeof x.signedAt==='string'&&Number.isFinite(Date.parse(x.signedAt))&&Array.isArray(x.items)&&x.items.length>0&&x.items.length<=100,'S3_QUEUE_INVALID',503);const items=x.items.map(v=>{const i=object(v,['drugId','name','quantity','unit','dose','frequency','instruction']);return{drugId:id(i.drugId),name:text(i.name,300),quantity:qstr(quantity(i.quantity)),unit:text(i.unit,100),dose:text(i.dose,100),frequency:text(i.frequency,200),instruction:text(i.instruction,1000)};});return{id:id(x.id),visitId:id(x.visitId),prescriptionNo:text(x.prescriptionNo,100),patientId:id(x.patientId),doctorId:id(x.doctorId),patientName:text(x.patientName,300),patientCode:text(x.patientCode,100),signedAt:x.signedAt,items};});
   const nextAfter=page.nextAfter===null?null:id(page.nextAfter);check(nextAfter===null||(!after||nextAfter>after),'S3_QUEUE_INVALID',503);check(new Set(rows.map(x=>x.id)).size===rows.length&&rows.every(x=>!after||x.id>after),'S3_QUEUE_INVALID',503);
   const used=await this.c('prescription_reservations').find({...this.scope(a),prescriptionId:{$in:rows.map(x=>oid(x.id))},status:{$in:['RESERVED','DISPENSED']}},{projection:{prescriptionId:1}}).toArray();const excluded=new Set(used.map(x=>x.prescriptionId.toHexString()));return{items:rows.filter(x=>!excluded.has(x.id)),nextAfter};
  }
@@ -208,6 +208,16 @@ export class MongoPharmacy {
  private async verifyLots(a:Actor,row:Document,now:Date,s:ClientSession){
   await this.active(a,'warehouses',row.warehouseId.toHexString(),s);
   for(const x of row.allocations as Document[]){const l=await this.get(a,'stock_lots',x.lotId.toHexString(),s);check(l.drugId.equals(x.drugId)&&l.warehouseId.equals(row.warehouseId)&&l.expiryDate.getTime()===x.expiryDate.getTime(),'STOCK_INCONSISTENT',409);check(l.status==='ACTIVE'&&usable(l.expiryDate.toISOString().slice(0,10),now),'LOT_NOT_DISPENSABLE',409);const n=changeStock({onHand:quantity(l.onHand.toString(),true),reserved:quantity(l.reserved.toString(),true)},'DISPENSE',quantity(x.quantity.toString()));check(n.ok,n.ok?'':n.code,409);}
+ }
+ async drugPaymentStatus(a:Actor,rawId:unknown,raw:unknown,bridge?:DispensingBridge){
+  object(raw,[]);check(bridge,'DISPENSING_NOT_CONFIGURED',503);
+  const row=await this.get(a,'prescription_reservations',rawId);
+  check(row.status==='RESERVED'&&row.billingState==='INVOICED'&&row.invoiceId&&row.saleQuote,'BILLING_REQUIRED',409);
+  const proof=invoiceProof(await bridge.invoice(row.saleQuote,true),row.saleQuote,false);
+  check(row.invoiceId.equals(oid(proof.invoiceId)),'BILLING_PROOF_INVALID',503);
+  const current=await this.get(a,'prescription_reservations',rawId);
+  check(current.status==='RESERVED'&&current.billingState==='INVOICED'&&Number(current.version)===Number(row.version)&&current.invoiceId?.equals(row.invoiceId),'VERSION_CONFLICT',409);
+  return {...proof,reservationId:row._id.toHexString(),version:Number(row.version),checkedAt:this.clock().toISOString()};
  }
  async startDrugBilling(a:Actor,rawId:unknown,raw:unknown,bridge?:DispensingBridge){
   const b=object(raw,['expectedVersion']),ver=expected(b.expectedVersion);check(bridge,'DISPENSING_NOT_CONFIGURED',503);

@@ -24,6 +24,7 @@ export function createApp(auth:Authorization,svc:MongoPharmacy,clinicalKey:strin
  route('get','/reservations/:id','pha.reservation.read',(a,q)=>svc.detail(a,'prescription_reservations',q.params.id));
  route('post','/reservations','pha.reservation.manage',(a,q)=>svc.reservePrescription(a,q.body,proofReader));
  route('post','/reservations/:id/release','pha.reservation.manage',(a,q)=>svc.releasePrescription(a,q.params.id,q.body));
+ route('get','/reservations/:id/payment-status','pha.reservation.read',(a,q)=>svc.drugPaymentStatus(a,q.params.id,q.query,bridge));
  route('post','/reservations/:id/billing','pha.billing.manage',(a,q)=>svc.startDrugBilling(a,q.params.id,q.body,bridge));
  route('post','/reservations/:id/reallocate','pha.reservation.manage',(a,q)=>svc.reallocatePrescription(a,q.params.id,q.body));
  route('post','/reservations/:id/cancel-billing','pha.billing.manage',(a,q)=>svc.cancelDrugBilling(a,q.params.id,q.body,bridge));
