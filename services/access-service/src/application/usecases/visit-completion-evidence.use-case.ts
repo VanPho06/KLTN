@@ -12,6 +12,17 @@ function config(service:Service){
  const url=new URL(raw);if(!['http:','https:'].includes(url.protocol)||url.username||url.password||url.search||url.hash||url.pathname!=='/'||process.env.NODE_ENV==='production'&&url.protocol!=='https:')throw Error('EVIDENCE_ORIGIN_INVALID');
  return {url:new URL('/internal/s2/visit-completion-evidence',url),key};
 }
+export type ClosureIdentity={operationId:string;facilityId:string;visitId:string;expectedVersion:number};
+export function assertClosureConfig(){for(const s of SERVICES)config(s);}
+export async function callClosureGate(s:Service,b:ClosureIdentity,action:'probe'|'acquire'|'release'){
+ const {url,key}=config(s);const target=new URL('/internal/s2/visit-closure-gate/'+action,url);
+ const response=await fetch(target,{method:'POST',redirect:'error',signal:AbortSignal.timeout(6000),headers:{'Content-Type':'application/json','X-SHMS-Visit-Completion-Key':key},body:JSON.stringify(b)});
+ if(!response.ok||!response.headers.get('content-type')?.includes('application/json')||!response.body)throw Error('CLOSURE_GATE_UNAVAILABLE');
+ const reader=response.body.getReader(),parts:Uint8Array[]=[];let size=0;
+ try{for(;;){const r=await reader.read();if(r.done)break;size+=r.value.byteLength;if(size>4096){await reader.cancel();throw Error('CLOSURE_GATE_RESPONSE_LIMIT');}parts.push(r.value);}}finally{reader.releaseLock();}
+ const data=obj(obj(JSON.parse(Buffer.concat(parts).toString('utf8'))).data);
+ if(data.protocol!=='SHMS_CLOSURE_GATE_V1'||data.state!==(action==='probe'?'READY':action==='acquire'?'ACQUIRED':'RELEASED')||data.operationId!==b.operationId||data.facilityId!==b.facilityId||data.visitId!==b.visitId||data.expectedVersion!==b.expectedVersion)throw Error('CLOSURE_GATE_IDENTITY_MISMATCH');
+}
 async function call(s:Service,b:Binding){
  const {url,key}=config(s),response=await fetch(url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(6000),headers:{'Content-Type':'application/json','X-SHMS-Visit-Completion-Key':key},body:JSON.stringify(b)});
  if(!response.ok||!response.headers.get('content-type')?.includes('application/json')||!response.body)throw Error('EVIDENCE_UNAVAILABLE');

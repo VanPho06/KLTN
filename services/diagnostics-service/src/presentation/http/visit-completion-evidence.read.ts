@@ -31,5 +31,5 @@ export async function readDiagnosticsCompletionEvidence(b:Binding){
    out.push({id:taskId,orderId,itemId:t.orderItemId,serviceId:hex(t.serviceId)!,status:t.status,requiresPayment:t.requiresPayment,paymentStatus:t.paymentStatus,resultVersionId,resultHash,cancellationId});
   }
   return {blockers:[...blockers],orders:orders.map(o=>({orderId:hex(o._id),contentHash:o.contentHash})),tasks:out};
- });
+ },true);
 }

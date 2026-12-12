@@ -1,3 +1,5 @@
+import {registerClosureGate} from './visit-closure-gate.routes.js';
+import {changeDiagnosticsClosureGate} from '../../infrastructure/database/mongodb/connection.js';
 import {timingSafeEqual} from 'node:crypto';
 import express,{type Express,type ErrorRequestHandler} from 'express';
 import {binding,HASH,type Binding} from './visit-completion-evidence.protocol.js';
@@ -13,4 +15,5 @@ export function registerVisitCompletionEvidence(app:Express,keyName:string,scope
  });
  const errors:ErrorRequestHandler=(e,_q,r,_n)=>{r.status(e?.type==='entity.too.large'?413:400).json({error:{code:'INVALID_BODY'}});};router.use(errors);
  app.use('/internal/s2/visit-completion-evidence',router);
+ registerClosureGate(app,keyName,changeDiagnosticsClosureGate);
 }

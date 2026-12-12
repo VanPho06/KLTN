@@ -1,4 +1,5 @@
 import mongoose,{Types} from 'mongoose';
+import {readClosureSnapshot} from '../../infrastructure/database/mongoose/connection.js';
 import {diagnosticOrderView,pendingDiagnosticOrderCount} from '../../infrastructure/database/mongoose/diagnostic-order-data.js';
 import {diagnosticDraftReview} from '../../infrastructure/database/mongoose/diagnostic-draft-data.js';
 import {loadVisitPrescriptions} from '../../infrastructure/database/mongoose/prescription-signature-data.js';
@@ -13,7 +14,7 @@ import {requireThat,CAP,type Binding,type SourceOrder,type Rx} from './visit-com
 const hex=(v:unknown)=>v instanceof Types.ObjectId?v.toHexString():null;
 export async function readClinicalCompletionEvidence(b:Binding){
  const connection=mongoose.connection,db=connection.db;requireThat(db?.databaseName==='shms_clinical');if(!db)throw Error('S3_UNAVAILABLE');
- return connection.transaction(async session=>{
+ return readClosureSnapshot(async session=>{
   const where={facilityId:new Types.ObjectId(b.facilityId),visitId:new Types.ObjectId(b.visitId)};
   const opts={session,maxTimeMS:3000};const blockers=new Set<string>();
   const record=await db.collection<ClinicalRecordDocument>('clinical_records').findOne(where,opts);
@@ -54,5 +55,5 @@ export async function readClinicalCompletionEvidence(b:Binding){
    prescriptions.push({id:p._id.toHexString(),status:p.status,version:p.version,contentHash:p.signature?.contentHash??null,demoOnly:p.demoOnly,itemCount:p.items.length,fenceStatus:status as Rx['fenceStatus'],fenceReservationId:hex(fence?.reservationId),fenceHash:typeof fence?.contentHash==='string'?fence.contentHash:null});
   }
   return {blockers:[...blockers],orders,prescriptions};
- },{readPreference:'primary',readConcern:{level:'snapshot'},writeConcern:{w:'majority'},maxCommitTimeMS:5000});
+ });
 }

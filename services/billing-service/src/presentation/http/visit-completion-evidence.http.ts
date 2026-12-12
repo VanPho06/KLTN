@@ -1,8 +1,10 @@
+import {registerClosureGate} from './visit-closure-gate.routes.js';
+import type {ClosureIdentity} from '../../infrastructure/visit-closure-gate.js';
 import {timingSafeEqual} from 'node:crypto';
 import express,{type Express,type ErrorRequestHandler} from 'express';
 import {binding,HASH,type Binding} from './visit-completion-evidence.protocol.js';
 /** Separate purpose-bound S2->service key. Disabled by default. No patient details in logs/errors. */
-export function registerVisitCompletionEvidence(app:Express,keyName:string,scope:string,load:(b:Binding)=>Promise<object>){
+export function registerVisitCompletionEvidence(app:Express,keyName:string,scope:string,load:(b:Binding)=>Promise<object>,change?:(b:ClosureIdentity,action:'acquire'|'release')=>Promise<object>){
  const secret=process.env[keyName]?.trim();if(!secret)return;
  if(!HASH.test(secret)||Object.entries(process.env).some(([k,v])=>k!==keyName&&/(KEY|SECRET|TOKEN|PASSWORD)$/i.test(k)&&v?.trim().toLowerCase()===secret))throw Error('INVALID_VISIT_COMPLETION_KEY');
  const router=express.Router();
@@ -13,4 +15,5 @@ export function registerVisitCompletionEvidence(app:Express,keyName:string,scope
  });
  const errors:ErrorRequestHandler=(e,_q,r,_n)=>{r.status(e?.type==='entity.too.large'?413:400).json({error:{code:'INVALID_BODY'}});};router.use(errors);
  app.use('/internal/s2/visit-completion-evidence',router);
+ if(change)registerClosureGate(app,keyName,change);
 }

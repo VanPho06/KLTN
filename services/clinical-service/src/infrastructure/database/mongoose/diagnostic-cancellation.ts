@@ -52,7 +52,7 @@ export async function cancelDiagnosticItem(connection:Connection,c:ClinicalConte
  let proof=request.proof,mac=request.mac;
  if(!proof||!mac){
    let r:unknown;
-   try{r=await call(process.env.DIAGNOSTICS_BASE_URL??'http://127.0.0.1:3004','/internal/s3/diagnostic-cancellations',s4key,request.command);}catch(e){if(e instanceof ClinicalError){if(e.code==='INVALID_RECORD_STATE')await rows.updateOne({...scope,status:'REQUESTED'},{$set:{status:'REJECTED',updatedAt:new Date()}});throw e;}throw fail('Chưa nhận được xác nhận S4; thử lại cùng yêu cầu');}
+   try{r=await call(process.env.DIAGNOSTICS_BASE_URL??'http://127.0.0.1:3004','/internal/s3/diagnostic-cancellations',s4key,request.command);}catch(e){if(e instanceof ClinicalError){if(e.code==='INVALID_RECORD_STATE')await connection.transaction(async session=>{await rows.updateOne({...scope,status:'REQUESTED'},{$set:{status:'REJECTED',updatedAt:new Date()}},{session});},tx);throw e;}throw fail('Chưa nhận được xác nhận S4; thử lại cùng yêu cầu');}
    const envelope=r as {proof?:unknown;mac?:unknown};
    try{proof=parseProof(envelope?.proof);if(!sameCommand(proof,request.command)||typeof envelope.mac!=='string'||!proofMatches(proof,proofKey,envelope.mac))throw Error('binding');mac=envelope.mac;}catch{throw fail('S4 trả bằng chứng hủy không hợp lệ');}
    const acceptedProof=proof,acceptedMac=mac;
@@ -69,7 +69,24 @@ export async function cancelDiagnosticItem(connection:Connection,c:ClinicalConte
  try{
    const data=await call(process.env.BILLING_BASE_URL??'http://127.0.0.1:3006','/internal/s3/diagnostic-cancellations',s6key,{proof,mac}) as {cancellationId?:string;status?:CancellationRow['settlementStatus'];requestedAmount?:number;refundedAmount?:number;invoiceId?:string|null};
    if(!data||data.cancellationId!==cid||!data.status||!['WAITING_REFUND','COMPLETED','RECONCILIATION_REQUIRED'].includes(data.status))throw Error('Invalid billing response');
-   await rows.updateOne({...scope,status:'CANCELLED',settlementStatus:{$ne:'COMPLETED'}},{$set:{settlementStatus:data.status,updatedAt:new Date()}});
+   const settlementStatus = data.status;
+
+await connection.transaction(async session => {
+    await rows.updateOne(
+        {
+            ...scope,
+            status: 'CANCELLED',
+            settlementStatus: { $ne: 'COMPLETED' }
+        },
+        {
+            $set: {
+                settlementStatus,
+                updatedAt: new Date()
+            }
+        },
+        { session }
+    );
+}, tx);
    return {cancellationId:cid,status:'CANCELLED',settlementStatus:data.status,invoiceId:data.invoiceId??null,requiredRefundAmount:data.requestedAmount??0,completedRefundAmount:data.refundedAmount??0};
  }catch{return {cancellationId:cid,status:'CANCELLED',settlementStatus:'PENDING',message:'CLS đã hủy; S6 chưa xác nhận. Thử lại cùng yêu cầu.'};}
 }

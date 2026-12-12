@@ -1,5 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
 import {registerVisitCompletionEvidence} from './visit-completion-evidence.http.js';
+import {MongoBillingStore} from '../../infrastructure/database/mongodb/repositories/mongo-billing.repository.js';
 import {readBillingCompletionEvidence} from './visit-completion-evidence.read.js';
 import express, { type Request, type ErrorRequestHandler } from 'express';
 import {registerS5DrugInvoice} from './s5-drug-invoice.routes.js';
@@ -34,7 +35,7 @@ export function createApp(c: Dependencies) {
     const app = express();
     app.disable('x-powered-by');
     app.get('/health/live', (_q, r) => r.json({ status: 'ok', service: 'billing-service' }));
-  registerVisitCompletionEvidence(app,'VISIT_COMPLETION_S6_KEY','S6_EVIDENCE_V2',b=>readBillingCompletionEvidence(c.diagnosticCancellation?.store,b));
+  registerVisitCompletionEvidence(app,'VISIT_COMPLETION_S6_KEY','S6_EVIDENCE_V2',b=>readBillingCompletionEvidence(c.diagnosticCancellation?.store,b),c.diagnosticCancellation?.store instanceof MongoBillingStore?c.diagnosticCancellation.store.changeVisitClosureGate.bind(c.diagnosticCancellation.store):undefined);
     app.use('/billing', express.json({ limit: '256kb', strict: true, inflate: false }));
     function route(method: 'get' | 'post', path: string, permission: Permission, fn: (a: Actor, token: string, q: Request) => Promise<unknown>) { app[method]('/billing' + path, async (q, r) => { r.set('Cache-Control', 'no-store'); const token = /^Bearer (\S+)$/i.exec(q.get('authorization') ?? '')?.[1]; check(token, 'AUTHENTICATION_REQUIRED', 'Chưa đăng nhập', 401); if (method === 'post')
         check(q.is('application/json'), 'UNSUPPORTED_MEDIA_TYPE', 'Cần application/json', 415); const actor = await c.auth.authorize(token, permission); r.json({ data: await fn(actor, token, q) }); }); }

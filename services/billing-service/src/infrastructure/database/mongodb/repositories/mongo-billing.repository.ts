@@ -1,5 +1,6 @@
 import { ObjectId, type Db, type MongoClient, type ClientSession, type Filter, type Document, type WithoutId, type OptionalUnlessRequiredId } from 'mongodb';
 import { check, BillingError } from '../../../../domain/errors.js';
+import {assertClosureWriteOpen,changeClosureGate,type ClosureIdentity} from '../../../visit-closure-gate.js';
 import type { BillingSession, BillingStore, Tables, Table, ListOptions } from '../../../../application/ports/store.port.js';
 import type { BillingDocument, FacilityGuardDocument } from '../models/documents.js';
 import { fromDocument, toDocument, toFilter } from '../mappers/bson.mapper.js';
@@ -23,6 +24,7 @@ export class MongoBillingStore implements BillingStore {
     constructor(private readonly client: MongoClient, private readonly db: Db) { }
     private async run<T>(facilityId: string, writable: boolean, fn: (s: BillingSession) => Promise<T>): Promise<T> { const session = this.client.startSession(); try {
         return await session.withTransaction(async () => { if (writable) {
+            await assertClosureWriteOpen(this.db,session,facilityId);
             await this.db.collection<FacilityGuardDocument>('facility_write_guards').updateOne({ _id: new ObjectId(facilityId) }, { $inc: { version: 1 }, $set: { updatedAt: new Date() } }, { session, upsert: true });
         } return fn(new MongoBillingSession(this.db, facilityId, session, writable)); }, { readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' }, readPreference: 'primary', maxCommitTimeMS: 10000 });
     }
@@ -34,6 +36,7 @@ export class MongoBillingStore implements BillingStore {
     finally {
         await session.endSession();
     } }
+    changeVisitClosureGate(b:ClosureIdentity,action:'acquire'|'release'){return changeClosureGate(this.client,this.db,b,action,b.facilityId);}
     read<T>(facilityId: string, fn: (s: BillingSession) => Promise<T>): Promise<T> { return this.run(facilityId, false, fn); }
     write<T>(facilityId: string, fn: (s: BillingSession) => Promise<T>): Promise<T> { return this.run(facilityId, true, fn); }
 }

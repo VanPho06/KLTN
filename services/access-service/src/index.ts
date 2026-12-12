@@ -11,6 +11,7 @@ import { createAccessContainer } from './main/container.js';
 import { createApp } from './presentation/http/create-app.js';
 import { createSupervisionRouter } from './presentation/http/supervision.routes.js';
 import { connectAccessDatabase } from './infrastructure/database/mongoose/connection.js';
+import {VisitClosureRepository} from './infrastructure/database/mongoose/repositories/visit-closure.repository.js';
 
 async function start(): Promise<void> {
   const config = loadConfig();
@@ -31,7 +32,11 @@ async function start(): Promise<void> {
   const server = app.listen(config.port, '127.0.0.1', () => {
     console.log(`Access service chạy tại http://localhost:${config.port}`);
   });
+  const closureRecovery=new VisitClosureRepository(mongoose.connection);let recoveringClosure=false;
+  const recoverClosure=async()=>{if(recoveringClosure)return;recoveringClosure=true;try{await closureRecovery.recover();}catch{console.error('VISIT_CLOSURE_RECOVERY_PENDING');}finally{recoveringClosure=false;}};
+  const closureTimer=setInterval(()=>void recoverClosure(),15000);closureTimer.unref();void recoverClosure();
   server.on('error', (error: NodeJS.ErrnoException) => {
+    clearInterval(closureTimer);
     console.error('Không thể mở HTTP listener:', error.code ?? error.name);
     void mongoose.disconnect().finally(() => { process.exitCode = 1; });
   });
@@ -39,6 +44,7 @@ async function start(): Promise<void> {
   function shutdown() {
     if (stopping) return;
     stopping = true;
+    clearInterval(closureTimer);
     const deadline = setTimeout(() => process.exit(1), 10_000);
     deadline.unref();
     server.close(() => {

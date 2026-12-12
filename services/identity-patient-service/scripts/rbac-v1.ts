@@ -19,7 +19,7 @@ const h=(v:unknown)=>createHash('sha256').update(JSON.stringify(v)).digest('hex'
 const sorted=(a:readonly string[])=>[...a].sort();
 const demoFacility='65d000000000000000000001',demoDept='65d000000000000000000010',demoSpecialty='65d000000000000000000021',demoAdmin='65d000000000000000000003';
 const legacyAdmin='65d000000000000000000004',legacyDoctor='65d000000000000000000006';
-const oldRegistry=PERMISSION_CODES.filter(p=>!(SUPERVISION_PERMISSIONS as readonly string[]).includes(p)&&p!=='apt.appointment.no-show'&&p!=='apt.journey.apply');
+const oldRegistry=PERMISSION_CODES.filter(p=>!(SUPERVISION_PERMISSIONS as readonly string[]).includes(p)&&p!=='apt.appointment.no-show'&&p!=='apt.journey.apply'&&p!=='vis.visit.close');
 const oldDoctor=oldRegistry.filter(p=>p.startsWith('cln.')||p.startsWith('que.entry.')||(p.startsWith('cfg.')&&p.endsWith('.read'))||['iam.staff.read','apt.schedule.read','apt.slot.read','apt.appointment.read','vis.visit.read','dia.result.doctor-read','dia.result.acknowledge','pha.catalog.read','bil.price.read'].includes(p));
 const demoRows=[
  [5,'MANAGER','Quản lý cơ sở'],[6,'RECEPTIONIST','Lễ tân'],[7,'NURSE','Điều dưỡng'],[8,'DIAGNOS','Kỹ thuật viên CLS'],[9,'PHARMACIST','Dược sĩ'],[10,'CASHIER','Thu ngân'],[11,'RECEPTION_MANAGER','Trưởng tiếp nhận'],[12,'CLINICAL_MANAGER','Trưởng khoa'],[13,'NURSING_MANAGER','Điều dưỡng trưởng'],[14,'MANAGER_DIAGNOS','Trưởng CLS'],[15,'PHARMACY_MANAGER','Trưởng kho thuốc'],[16,'BILLING_MANAGER','Trưởng thu ngân'],
@@ -64,9 +64,10 @@ async function planRoles(db:Db,f:string,demo:boolean,s:ClientSession):Promise<Ro
     const expected=code==='ADMIN'?legacyAdmin:legacyDoctor, allowedAccounts=code==='ADMIN'?['65d000000000000000000002']:[1,2,3].map(i=>`65d00000000000000000005${i}`);
     if(String(row._id)!==expected||row.systemRole!==false||!samePermissions(before,code==='ADMIN'?oldRegistry:oldDoctor)||linked.length!==allowedAccounts.length||new Set(linked.map(a=>String(a.accountId))).size!==allowedAccounts.length||linked.some(a=>String(a.facilityId)!==f||!allowedAccounts.includes(String(a.accountId))||a.scope?.type!=='FACILITY'||a.scope?.departmentId!=null||!active(a,new Date()))){action='CONFLICT';reason='LEGACY_ROLE_OR_ASSIGNMENTS_CHANGED';}else action='RENAME';
     }else if(samePermissions(before,after))action='KEEP';
-   else if((code==='DOCTOR'||code==='RECEPTIONIST')&&row.systemRole===false&&samePermissions(before,after.filter(p=>p!=='apt.journey.apply'))){action='UPGRADE';reason='ADD_JOURNEY_APPLY_ONLY';}
-    else if(code==='RECEPTIONIST'&&row.systemRole===false&&samePermissions(before,after.filter(p=>p!=='apt.appointment.no-show'&&p!=='apt.journey.apply'))){action='UPGRADE';reason='ADD_NO_SHOW_AND_JOURNEY_APPLY_ONLY';}
-    else if(code==='RECEPTIONIST'&&row.systemRole===false&&samePermissions(before,after.filter(p=>p!=='apt.appointment.no-show'))){action='UPGRADE';reason='ADD_APPOINTMENT_NO_SHOW_ONLY';}
+   else if((code==='RECEPTIONIST'||code==='MANAGER')&&row.systemRole===false&&samePermissions(before,after.filter(p=>p!=='vis.visit.close'))){action='UPGRADE';reason='ADD_VISIT_CLOSE_ONLY';}
+   else if((code==='DOCTOR'||code==='RECEPTIONIST')&&row.systemRole===false&&samePermissions(before,after.filter(p=>p!=='apt.journey.apply'&&p!=='vis.visit.close'))){action='UPGRADE';reason='ADD_JOURNEY_APPLY_ONLY';}
+    else if(code==='RECEPTIONIST'&&row.systemRole===false&&samePermissions(before,after.filter(p=>p!=='apt.appointment.no-show'&&p!=='apt.journey.apply'&&p!=='vis.visit.close'))){action='UPGRADE';reason='ADD_NO_SHOW_AND_JOURNEY_APPLY_ONLY';}
+    else if(code==='RECEPTIONIST'&&row.systemRole===false&&samePermissions(before,after.filter(p=>p!=='apt.appointment.no-show'&&p!=='vis.visit.close'))){action='UPGRADE';reason='ADD_APPOINTMENT_NO_SHOW_ONLY';}
    else{action='CONFLICT';reason='EXISTING_ROLE_CUSTOMIZED';}
   }
   out.push({code,action,id:row?String(row._id):null,version:row?versionOf(row):null,oldCode:row?String(row.roleCode):null,before,after,assignments,...(reason?{reason}:{})});

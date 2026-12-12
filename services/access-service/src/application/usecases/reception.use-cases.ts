@@ -9,6 +9,7 @@ import { mutationId } from '../validation/catalog-mutation.js';
 import { strictObject } from '../validation/doctor-schedule-input.js';
 import { parseCheckIn, parseVisitQuery } from '../validation/reception-input.js';
 import { assessVisitCompletion } from './visit-completion-evidence.use-case.js';
+import {parseClosureCommand} from '../../domain/reception/visit-closure.policy.js';
 export class ReceptionUseCases {
   constructor(
     private readonly authorization: CatalogAuthorizationPort,
@@ -18,7 +19,7 @@ export class ReceptionUseCases {
     private readonly doctors: PractitionerDirectory,
     private readonly visits: ReceptionRepository,
   ) {}
-  private async context(token: string, permission:'apt.appointment.check-in'|'vis.visit.read') {
+  private async context(token: string, permission:'apt.appointment.check-in'|'vis.visit.read'|'vis.visit.close') {
     const a=await this.authorization.authorize(token,permission);
     const actor={accountId:mutationId(a.accountId),staffId:mutationId(a.staffId),facilityId:mutationId(a.facilityId),...(a.jobType?{jobType:a.jobType}:{})};
     const facility=await this.facilities.findFacility(actor.facilityId);
@@ -57,6 +58,13 @@ export class ReceptionUseCases {
     const visitId=mutationId(id),read=this.visits.completionReadiness?.bind(this.visits);
     if(!read)throw new CatalogError('CATALOG_STORAGE_NOT_READY','Chưa hỗ trợ đối chiếu hoàn tất');
     return assessVisitCompletion(()=>read(actor,visitId,true),actor.facilityId,visitId,actor.accountId);
+  }
+  async closeVisit(token:string,id:unknown,raw:unknown,correlationId:string){
+    const {actor}=await this.context(token,'vis.visit.close');
+    if(!['RECEPTIONIST','MANAGER'].includes(actor.jobType??''))throw new CatalogError('FORBIDDEN','Chỉ lễ tân hoặc quản lý được đóng lượt khám');
+    const visitId=mutationId(id);let command:ReturnType<typeof parseClosureCommand>;try{command=parseClosureCommand(raw);}catch{throw new CatalogError('INVALID_INPUT','Yêu cầu cần operationId 32 hex và expectedVersion hợp lệ');}
+    if(!this.visits.closeVisit)throw new CatalogError('CATALOG_STORAGE_NOT_READY','Chưa hỗ trợ đóng lượt khám');
+    return this.visits.closeVisit(actor,visitId,command,correlationId);
   }
   async displayReferences(token:string,raw:unknown){
     const {actor}=await this.context(token,'vis.visit.read');const b=strictObject(raw,['ids']);

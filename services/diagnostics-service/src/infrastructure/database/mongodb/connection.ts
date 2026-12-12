@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import {assertClosureWriteOpen,changeClosureGate,type ClosureIdentity} from '../../visit-closure-gate.js';
 import { MongoClient, ObjectId, type Db, type ClientSession, type Document, type Collection } from 'mongodb';
 import { createHash } from 'node:crypto';
 import { DiagnosticError } from '../../../domain/errors.js';
@@ -39,7 +40,7 @@ export function requireRow<T>(row:T|null,code='NOT_FOUND'):T{
  if(!row)throw new DiagnosticError(code,'Không tìm thấy dữ liệu trong cơ sở',404);return row;
 }
 export async function transaction<T>(
-  fn: (s: ClientSession) => Promise<T>
+  fn: (s: ClientSession) => Promise<T>, evidenceReadOnly=false
 ): Promise<T> {
   if (!client) {
     throw new Error('S4_DB_NOT_CONNECTED');
@@ -49,7 +50,7 @@ export async function transaction<T>(
 
   try {
     return await session.withTransaction(
-      () => fn(session),
+      async () => {if(!evidenceReadOnly)await assertClosureWriteOpen(db(),session);return fn(session);},
       {
         readConcern: { level: 'snapshot' },
         writeConcern: { w: 'majority' },
@@ -60,6 +61,7 @@ export async function transaction<T>(
     await session.endSession();
   }
 }
+export async function changeDiagnosticsClosureGate(b:ClosureIdentity,action:'acquire'|'release'){if(!client)throw Error('S4_DB_NOT_CONNECTED');return changeClosureGate(client,db(),b,action);}
 export async function audit(s:ClientSession,a:Actor,action:string,targetId:string,metadata:Record<string,unknown>={}){
  await col('audit_events').insertOne({ _id:new ObjectId(),facilityId:N(a.facilityId),actorId:N(a.accountId),staffId:N(a.staffId),action,targetId,metadata,occurredAt:now()},{session:s});
 }

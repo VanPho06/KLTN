@@ -1,3 +1,6 @@
+import {registerClosureGate} from './visit-closure-gate.routes.js';
+import mongoose from 'mongoose';
+import {changeClosureGate} from '../../infrastructure/visit-closure-gate.js';
 import {timingSafeEqual} from 'node:crypto';
 import express,{type Express,type ErrorRequestHandler} from 'express';
 import {binding,HASH,type Binding} from './visit-completion-evidence.protocol.js';
@@ -13,4 +16,5 @@ export function registerVisitCompletionEvidence(app:Express,keyName:string,scope
  });
  const errors:ErrorRequestHandler=(e,_q,r,_n)=>{r.status(e?.type==='entity.too.large'?413:400).json({error:{code:'INVALID_BODY'}});};router.use(errors);
  app.use('/internal/s2/visit-completion-evidence',router);
+ registerClosureGate(app,keyName,(b,action)=>{const db=mongoose.connection.db;if(!db||db.databaseName!=='shms_clinical')throw Error('S3_UNAVAILABLE');return changeClosureGate(mongoose.connection.getClient(),db,b,action);});
 }

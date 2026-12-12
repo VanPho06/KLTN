@@ -1,6 +1,7 @@
 import { enqueueVisitInSession } from './queue-transaction.js';
 import {scopeDoctorFilter} from '../../../../application/usecases/front-desk-scope.js';
 import { readLocalVisitCompletion } from './visit-completion-readiness.read.js';
+import {VisitClosureRepository} from './visit-closure.repository.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { Types, mongo, type Connection, type ClientSession } from 'mongoose';
 import type { CatalogActor } from '../../../../application/ports/catalog-authorization.port.js';
@@ -54,6 +55,7 @@ export class MongoReceptionRepository implements ReceptionRepository {
     return {summary:row.summary,replayed:true};
   }
   replay(actor:CatalogActor,c:CheckInCommand){return this.receipt(actor,c);}
+  closeVisit(actor:CatalogActor,visitId:string,command:{operationId:string;expectedVersion:number},correlationId:string){return new VisitClosureRepository(this.connection,this.clock).close(actor,visitId,command,correlationId);}
   async completionReadiness(actor:CatalogActor,visitId:string,includeSourceProof=false){
     return this.connection.transaction(session=>readLocalVisitCompletion(this.db(),session,actor,visitId,this.clock(),includeSourceProof),{readPreference:'primary',readConcern:{level:'snapshot'},writeConcern:{w:'majority'},maxCommitTimeMS:5000});
   }
