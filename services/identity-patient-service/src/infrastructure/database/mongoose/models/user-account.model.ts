@@ -11,6 +11,11 @@ import {model, Schema, Document} from 'mongoose';
     failedLoginCount: { type: Number, default: 0, min: 0 },
     lockedUntil: Date,
     tokenVersion: { type: Number, default: 0, min: 0 },
+    mustChangePassword: { type: Boolean, default: false, required: true },
+    temporaryPasswordExpiresAt: { type: Date, default: null },
+    passwordChangedAt: { type: Date, default: null },
+    passwordResetAt: { type: Date, default: null },
+    passwordResetBy: { type: Schema.Types.ObjectId, ref: 'Staff', default: null },
  },{
     collection: "user_accounts",
     timestamps: true,

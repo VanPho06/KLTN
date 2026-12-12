@@ -4,6 +4,7 @@ export interface CurrentAccountRecord {
   accountType: string;
   status: string;
   tokenVersion: number;
+  mustChangePassword?: boolean;
   phone: string | null;
   email: string | null;
   patientId: string | null;

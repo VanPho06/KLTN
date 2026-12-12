@@ -34,7 +34,7 @@ export async function acquireStaffCreateAuthority(
   const options = { session, timestamps: false };
 
   const account = await UserAccountModel.updateOne(
-    { _id: actorAccountId, accountType: 'STAFF', status: 'ACTIVE', staffId: actorStaffId },
+    { _id: actorAccountId, accountType: 'STAFF', status: 'ACTIVE', mustChangePassword: {$ne:true}, staffId: actorStaffId },
     { $inc: { version: 1 } },
     options,
   ).exec();

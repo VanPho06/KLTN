@@ -16,6 +16,7 @@ export interface VerifyCredentialsOutput {
   accountId: string;
   accountType: 'PATIENT' | 'STAFF';
   tokenVersion: number;
+  mustChangePassword?: boolean;
 }
 
 export class InvalidCredentialsError extends Error {
@@ -102,6 +103,7 @@ export class VerifyCredentialsUseCase {
       accountId: account.id,
       accountType,
       tokenVersion: account.tokenVersion,
+      ...(account.mustChangePassword ? { mustChangePassword: true } : {}),
     };
   }
 }

@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import {OwnPasswordChange} from './StaffPasswordPanels';
 import {
   NavLink,
   Outlet,
@@ -228,6 +229,7 @@ export function StaffLayout() {
   const [profile,setProfile]=useState(false);
   const nav=useNavigate(), location=useLocation();
   const {signOut}=useAuth();
+  const [changePasswordOpen,setChangePasswordOpen]=useState(false);
   const access=useStaffAccess();
   const drawer=useRef<HTMLDialogElement>(null);
   const profileBox=useRef<HTMLDivElement>(null);
@@ -283,9 +285,10 @@ export function StaffLayout() {
       <header className="sticky top-0 z-20 bg-white border-b border-slate-200 px-3 sm:px-6 py-3 flex justify-between items-center gap-3 no-print">
         <div className="flex items-center gap-3 min-w-0"><button type="button" className="btn-ghost lg:hidden" aria-label="Mở menu" aria-expanded={open} onClick={()=>setOpen(true)}><Menu size={20}/></button><div className="min-w-0"><div className="text-xs text-slate-600 hidden sm:block">Không gian làm việc nhân viên</div><div className="font-semibold text-sm sm:text-base break-words">{current}</div></div></div>
         <div ref={profileBox} className="relative flex items-center gap-3 shrink-0"><span className="hidden md:inline text-xs text-slate-600">Môi trường demo</span><button ref={profileButton} type="button" className="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-slate-100" aria-label="Tài khoản nhân viên" aria-expanded={profile} aria-controls="staff-profile-panel" onClick={()=>setProfile(v=>!v)}><span className="grid place-items-center w-9 h-9 bg-primary-50 text-primary-700 rounded-full"><Users size={18} aria-hidden="true"/></span><span className="hidden sm:block text-left"><span className="block text-sm font-semibold">Nhân viên</span><span className="block text-xs text-slate-600">{access.ready?'Đã xác minh quyền':'Chưa xác minh quyền'}</span></span><ChevronDown size={15} aria-hidden="true"/></button>
-        {profile&&<div id="staff-profile-panel" className="absolute right-0 top-full mt-2 panel w-[min(260px,85vw)] p-4 z-30"><p className="text-sm text-slate-600 mb-3">Quyền được quản lý theo cơ sở.</p><button type="button" className="btn-ghost w-full" onClick={async()=>{try{await signOut();setProfile(false);nav('/login',{replace:true})}catch{notify('Không thể đăng xuất. Vui lòng thử lại.')}}}><LogOut size={16}/> Đăng xuất</button></div>}
+        {profile&&<div id="staff-profile-panel" className="absolute right-0 top-full mt-2 panel w-[min(260px,85vw)] p-4 z-30"><p className="text-sm text-slate-600 mb-3">Quyền được quản lý theo cơ sở.</p><button type="button" className="btn-soft w-full mb-2" onClick={()=>{setProfile(false);setChangePasswordOpen(true);}}>Đổi mật khẩu</button><button type="button" className="btn-ghost w-full" onClick={async()=>{try{await signOut();setProfile(false);nav('/login',{replace:true})}catch{notify('Không thể đăng xuất. Vui lòng thử lại.')}}}><LogOut size={16}/> Đăng xuất</button></div>}
         </div>
       </header>
+      {changePasswordOpen&&<OwnPasswordChange onClose={()=>setChangePasswordOpen(false)}/>}
       <main id="shms-main" tabIndex={-1} className="flex-1 w-full max-w-[1710px] mx-auto p-3 sm:p-5 lg:p-6">
         <Outlet/>
       </main>

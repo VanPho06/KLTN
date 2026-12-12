@@ -1,4 +1,5 @@
 import type { ErrorRequestHandler } from 'express';
+import { PasswordChangeRequiredError } from '../../../application/usecases/login.use-case.js';
 import { PhoneAlreadyRegisteredError } from '../../../application/errors/phone-already-registered.error.js';
 import {
   InvalidCredentialsError,
@@ -21,6 +22,9 @@ export const authErrorHandler: ErrorRequestHandler = (
   if (res.headersSent) {
     next(error);
     return;
+  }
+  if (error instanceof PasswordChangeRequiredError) {
+    res.status(409).json({error:{code:'PASSWORD_CHANGE_REQUIRED',message:error.message}});return;
   }
   if (error instanceof InvalidPhoneVerificationCodeError) {
   res.status(400).json({

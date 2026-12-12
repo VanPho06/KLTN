@@ -1,4 +1,6 @@
 import { Types } from 'mongoose';
+import { UserAccount as UserAccountModel } from '../models/user-account.model.js';
+import { InvalidCredentialsError } from '../../../../application/usecases/verify-credentials.use-case.js';
 
 import type {
   CreateRefreshSessionInput,
@@ -30,7 +32,10 @@ export class MongoRefreshSessionRepository
       throw new Error('Refresh token hash không hợp lệ');
     }
 
-    const session = await RefreshSessionModel.create({
+    return UserAccountModel.db.transaction(async tx => {
+    const guard = await UserAccountModel.updateOne({_id:new Types.ObjectId(input.accountId),status:'ACTIVE',accountType:{$in:['STAFF','PATIENT']},tokenVersion:input.tokenVersion,mustChangePassword:{$ne:true}},{$inc:{version:1}},{session:tx,timestamps:false}).exec();
+    if(guard.modifiedCount!==1)throw new InvalidCredentialsError();
+    const session = new RefreshSessionModel({
   accountId: new Types.ObjectId(input.accountId),
 
   tokenHash: input.tokenHash,
@@ -47,6 +52,8 @@ export class MongoRefreshSessionRepository
   createdAt: new Date(),
 });
 
+    await session.save({session:tx});
     return session._id.toString();
+    },{readPreference:'primary',readConcern:{level:'snapshot'},writeConcern:{w:'majority'}});
   }
 }

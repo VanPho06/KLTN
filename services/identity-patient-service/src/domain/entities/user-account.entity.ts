@@ -11,6 +11,8 @@ export interface UserAccountProps {
     tokenVersion: number;
     failedLoginCount: number;
     lockedUntil: Date | null;
+    mustChangePassword?: boolean;
+    temporaryPasswordExpiresAt?: Date | null;
 }
 
 
@@ -28,6 +30,8 @@ export class UserAccount {
   get accountType(): UserAccountType {
     return this.props.type;
   }
+
+  get mustChangePassword(): boolean { return this.props.mustChangePassword === true; }
 
   get tokenVersion(): number {
     return this.props.tokenVersion;
@@ -48,6 +52,7 @@ export class UserAccount {
       return false;
     }
 
+    if (this.mustChangePassword && (this.props.type !== 'STAFF' || !(this.props.temporaryPasswordExpiresAt instanceof Date) || !(this.props.temporaryPasswordExpiresAt.getTime() > now.getTime()))) return false;
     return this.props.lockedUntil === null || this.props.lockedUntil.getTime() <= now.getTime();
   }
   canRequestPhoneVerification(): boolean {

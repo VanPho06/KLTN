@@ -64,6 +64,18 @@ async function verifyStaff(raw:unknown):Promise<StaffAccount> {
   setAccessToken(d.accessToken);
   return {accountId:d.account.accountId,accountType:'STAFF'};
 }
+export function isPasswordChangeRequired(error:unknown):boolean {
+  return axios.isAxiosError(error)&&error.response?.status===409&&error.response.data?.error?.code==='PASSWORD_CHANGE_REQUIRED';
+}
+export async function completeRequiredPasswordChange(identifier:Credentials['identifier'],currentPassword:string,newPassword:string){
+  await gateway.post('/auth/password-change-required/complete',{identifier,currentPassword,newPassword});
+  setAccessToken(null);
+}
+export async function changeOwnPassword(currentPassword:string,newPassword:string){
+  await authenticatedGateway.post('/auth/me/change-password',{currentPassword,newPassword});
+  setAccessToken(null);
+  window.dispatchEvent(new Event('shms:auth-expired'));
+}
 export async function loginStaff(credentials:Credentials):Promise<StaffAccount> {
   const response=await gateway.post<unknown>(paths.login,{
     identifier:{type:credentials.identifier.type,value:credentials.identifier.value.trim()},

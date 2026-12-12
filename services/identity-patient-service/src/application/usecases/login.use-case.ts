@@ -16,6 +16,10 @@ import type {
   RefreshSessionRepository,
 } from '../ports/refresh-session.repository.js';
 
+export class PasswordChangeRequiredError extends Error {
+  constructor() { super('Cần đổi mật khẩu tạm thời trước khi đăng nhập'); this.name = 'PasswordChangeRequiredError'; }
+}
+
 export interface LoginInput extends VerifyCredentialsInput {
   deviceInfo?: RefreshSessionDeviceInfo | null;
 }
@@ -60,6 +64,9 @@ export class LoginUseCase {
       identifier: input.identifier,
       password: input.password,
     });
+
+    // Never mint normal access/refresh tokens for temporary credentials.
+    if (account.mustChangePassword === true) throw new PasswordChangeRequiredError();
 
     // 2. Xác định thời hạn của phiên đăng nhập.
     const issuedAt = new Date();

@@ -158,6 +158,8 @@ export class MongoUserAccountRepository
       tokenVersion: record.tokenVersion,
       failedLoginCount: record.failedLoginCount ?? 0,
       lockedUntil: record.lockedUntil ?? null,
+      mustChangePassword: record.mustChangePassword === true,
+      temporaryPasswordExpiresAt: record.temporaryPasswordExpiresAt ?? null,
     });
   }
   //@overide
@@ -257,9 +259,12 @@ export class MongoUserAccountRepository
         $in: ['PATIENT', 'STAFF'],
       },
       $expr: {
-        $lte: [
-          { $ifNull: ['$lockedUntil', new Date(0)] },
-          '$$NOW',
+        $and: [
+          { $lte: [{ $ifNull: ['$lockedUntil', new Date(0)] }, '$$NOW'] },
+          { $or: [
+            { $eq: [{ $ifNull: ['$mustChangePassword', false] }, false] },
+            { $and: [{ $eq: ['$mustChangePassword', true] }, { $eq: ['$accountType', 'STAFF'] }, { $eq: [{ $type: '$temporaryPasswordExpiresAt' }, 'date'] }, { $gt: ['$temporaryPasswordExpiresAt', '$$NOW'] }] }
+          ] }
         ],
       },
     };

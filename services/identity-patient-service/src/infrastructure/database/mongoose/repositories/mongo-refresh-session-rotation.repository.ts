@@ -21,6 +21,7 @@ export class MongoRefreshSessionRotationRepository implements RefreshSessionRota
         const account = await UserAccountModel.findOne({
             _id: session.accountId,
             status: 'ACTIVE',
+            mustChangePassword: { $ne: true },
             tokenVersion: session.tokenVersion,
             accountType: { $in: ['PATIENT', 'STAFF'] },
         }).select('accountType')
@@ -50,6 +51,7 @@ export class MongoRefreshSessionRotationRepository implements RefreshSessionRota
           {
             _id: new Types.ObjectId(input.accountId),
             status: 'ACTIVE',
+            mustChangePassword: { $ne: true },
             accountType: input.accountType,
             tokenVersion: input.expectedTokenVersion,
           },

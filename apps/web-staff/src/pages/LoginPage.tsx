@@ -5,7 +5,8 @@ import {Activity,ArrowRight,CalendarDays,CheckCircle2,Eye,EyeOff,HeartPulse,
   LockKeyhole,Mail,Phone,ShieldCheck,LoaderCircle,AlertCircle} from 'lucide-react';
 import {Brand} from '../components/Brand';
 import {useAuth} from '../lib/AuthContext';
-import {readableAuthError,type IdentifierType} from '../lib/auth.api';
+import {readableAuthError,isPasswordChangeRequired,type IdentifierType} from '../lib/auth.api';
+import {RequiredPasswordChange} from '../components/StaffPasswordPanels';
 
 const badges=[
   {icon:CalendarDays,label:'Lịch khám tập trung',text:'Theo dõi lịch hẹn và ca làm việc'},
@@ -20,8 +21,11 @@ export function LoginPage(){
   const [showPassword,setShowPassword]=useState(false);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState<string|null>(null);
+  const [required,setRequired]=useState(false);
+  const [changed,setChanged]=useState(false);
   if(session.status==='authenticated')return <Navigate to="/dashboard" replace/>;
   if(session.status==='loading')return <LoginLoading/>;
+  if(required)return <RequiredPasswordChange identifier={{type:kind,value:identifier.trim()}} onCancel={()=>{setRequired(false);setPassword('');}} onDone={()=>{setRequired(false);setChanged(true);setPassword('');}}/>;
 
   const changeKind=(next:IdentifierType)=>{
     setKind(next);setIdentifier('');setError(null);
@@ -45,7 +49,7 @@ export function LoginPage(){
       await signIn({identifier:{type:kind,value:input},password});
       navigate('/dashboard',{replace:true});
     }catch(e:unknown){
-      setError(readableAuthError(e));
+      if(isPasswordChangeRequired(e)){setRequired(true);setPassword('');}else setError(readableAuthError(e));
     }finally{setBusy(false);}
   };
 
@@ -104,6 +108,7 @@ export function LoginPage(){
             <p className="mt-3 text-[13px] leading-6 text-[#738793] sm:text-sm">Đăng nhập tài khoản nhân viên để tiếp tục công việc.</p>
           </div>
 
+          {changed&&<p role="status" className="mb-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">Đổi mật khẩu thành công. Đăng nhập bằng mật khẩu mới.</p>}
           <form noValidate onSubmit={submit} aria-busy={busy} className="space-y-5">
             <fieldset disabled={busy}>
               <legend className="mb-3 text-[12px] font-bold text-[#28495a]">Đăng nhập bằng</legend>

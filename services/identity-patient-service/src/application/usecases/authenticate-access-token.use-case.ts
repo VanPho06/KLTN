@@ -28,6 +28,7 @@ export class AuthenticateAccessTokenUseCase {
             !account ||
             account.accountId !== claims.accountId ||
             account.status !== 'ACTIVE' ||
+            account.mustChangePassword === true ||
             account.accountType !== claims.accountType ||
             !Number.isSafeInteger(account.tokenVersion) ||
             account.tokenVersion < 0 ||

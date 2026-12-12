@@ -1,4 +1,6 @@
 import { registerBookingPatientSearchRoute } from './register-booking-patient-search.route.js';
+import { registerStaffPasswordRoutes } from './staff-password.routes.js';
+import type { VerifyCredentialsUseCase } from '../../../application/usecases/verify-credentials.use-case.js';
 import type { GetMyPermissionsUseCase } from '../../../application/usecases/get-my-permissions.use-case.js';
 import { PermissionDeniedError } from '../../../application/errors/permission-denied.error.js';
 import { RequestHandler, Router, json } from 'express';
@@ -58,6 +60,7 @@ export interface AuthUseCases extends RoleCatalogRouteUseCases, CreateStaffAccou
   logoutUseCase: LogoutUseCase;
   authenticateAccessTokenUseCase: AuthenticateAccessTokenUseCase;
   getMyPermissionsUseCase: GetMyPermissionsUseCase;
+  verifyCredentialsUseCase?: VerifyCredentialsUseCase;
 }
 export function createAuthRouter(
   authUseCases: AuthUseCases,
@@ -150,6 +153,7 @@ export function createAuthRouter(
     allowedOrigins: options.allowedOrigins,
   });
   registerRoleCatalogRoute(router, authenticateMiddleware, authUseCases);
+  if(authUseCases.verifyCredentialsUseCase) registerStaffPasswordRoutes(router, authenticateMiddleware, authUseCases, authUseCases.verifyCredentialsUseCase);
   registerBookingPatientSearchRoute(router, authenticateMiddleware, authUseCases);
   const controller = new AuthController(
     authUseCases.loginUseCase,

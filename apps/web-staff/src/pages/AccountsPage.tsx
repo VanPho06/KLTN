@@ -1,4 +1,5 @@
 import { useActionAccess } from '../lib/action-access';
+import {AdminPasswordResetPanel} from '../components/StaffPasswordPanels';
 import { AdminRoleAssignmentPanel } from '../components/AdminRoleAssignmentPanel';
 import { AdminRoleCatalogPanel } from '../components/AdminRoleCatalogPanel';
 import {StaffAssignmentFields,StaffCatalogFilters,StaffProfileDetails,emptyAssignment} from '../components/StaffAssignmentFields';
@@ -504,6 +505,7 @@ export function AccountsPage() {
             />
             <StaffProfileDetails key={detailQuery.data.staffId} detail={detailQuery.data}/>
             <AdminRoleAssignmentPanel key={'roles:'+detailQuery.data.staffId} staffId={detailQuery.data.staffId} />
+            <AdminPasswordResetPanel key={'password:'+detailQuery.data.staffId} staffId={detailQuery.data.staffId}/>
 
             <InfoPair
               name="Số điện thoại"
