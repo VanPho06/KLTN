@@ -139,7 +139,7 @@ export function createApp() {
 
     xfwd: false,
 
-    proxyTimeout: 15_000,
+    proxyTimeout: 45_000,
 
     on: {
       proxyReq(proxyReq, req, res) {
