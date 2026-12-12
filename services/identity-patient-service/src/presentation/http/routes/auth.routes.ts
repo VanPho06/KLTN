@@ -1,5 +1,6 @@
 import { registerBookingPatientSearchRoute } from './register-booking-patient-search.route.js';
 import { registerStaffPasswordRoutes } from './staff-password.routes.js';
+import { registerStaffAccountLockRoutes } from './staff-account-lock.routes.js';
 import type { VerifyCredentialsUseCase } from '../../../application/usecases/verify-credentials.use-case.js';
 import type { GetMyPermissionsUseCase } from '../../../application/usecases/get-my-permissions.use-case.js';
 import { PermissionDeniedError } from '../../../application/errors/permission-denied.error.js';
@@ -153,6 +154,7 @@ export function createAuthRouter(
     allowedOrigins: options.allowedOrigins,
   });
   registerRoleCatalogRoute(router, authenticateMiddleware, authUseCases);
+  registerStaffAccountLockRoutes(router, authenticateMiddleware, authUseCases);
   if(authUseCases.verifyCredentialsUseCase) registerStaffPasswordRoutes(router, authenticateMiddleware, authUseCases, authUseCases.verifyCredentialsUseCase);
   registerBookingPatientSearchRoute(router, authenticateMiddleware, authUseCases);
   const controller = new AuthController(
