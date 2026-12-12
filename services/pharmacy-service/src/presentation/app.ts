@@ -22,8 +22,8 @@ export function createApp(auth:Authorization,svc:MongoPharmacy,clinicalKey:strin
  route('get','/reservations','pha.reservation.read',(a,q)=>svc.list(a,'prescription_reservations',q.query));
  route('get','/visits/:id/reservation-readiness','pha.reservation.read',(a,q)=>svc.visitReservationReadiness(a,q.params.id,q.query));
  route('get','/reservations/:id','pha.reservation.read',(a,q)=>svc.detail(a,'prescription_reservations',q.params.id));
- route('post','/reservations','pha.reservation.manage',(a,q)=>svc.reservePrescription(a,q.body,proofReader));
- route('post','/reservations/:id/release','pha.reservation.manage',(a,q)=>svc.releasePrescription(a,q.params.id,q.body));
+ route('post','/reservations','pha.reservation.manage',(a,q)=>{check(bridge,'DISPENSING_NOT_CONFIGURED',503);return svc.reservePrescription(a,q.body,proofReader,bridge);});
+ route('post','/reservations/:id/release','pha.reservation.manage',(a,q)=>svc.releasePrescription(a,q.params.id,q.body,bridge));
  route('get','/reservations/:id/payment-status','pha.reservation.read',(a,q)=>svc.drugPaymentStatus(a,q.params.id,q.query,bridge));
  route('post','/reservations/:id/billing','pha.billing.manage',(a,q)=>svc.startDrugBilling(a,q.params.id,q.body,bridge));
  route('post','/reservations/:id/reallocate','pha.reservation.manage',(a,q)=>svc.reallocatePrescription(a,q.params.id,q.body));

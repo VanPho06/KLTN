@@ -10,6 +10,7 @@ async function main(){
  if(!bridge){console.log('S5_RECOVERY_IDLE: dispensing bridge not configured');while(!stop.signal.aborted)await sleep(15000,undefined,{signal:stop.signal}).catch(()=>{});return;}
  const {client,db}=await connect(cfg.uri);try{await createIndexes(db);const svc=new MongoPharmacy(client,db);console.log('S5_RECOVERY_READY');
   while(!stop.signal.aborted){
+   try{await svc.recoverReservationFences(bridge);}catch{console.error('S5_RESERVATION_FENCE_RECOVERY_FAILED');}
    try{await svc.recoverPendingBilling(bridge);}catch{console.error('S5_BILLING_RECOVERY_FAILED');}
    if(!stop.signal.aborted)try{await svc.syncPendingDispenses(bridge);}catch{console.error('S5_DISPENSE_SYNC_FAILED');}
    if(!stop.signal.aborted)await sleep(15000,undefined,{signal:stop.signal}).catch(()=>{});

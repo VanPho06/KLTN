@@ -8,6 +8,7 @@ import {cancellationProof} from '../domain/cancellation-proof.js';
 import {saleLine,quoteTotal,invoiceProof,type SaleLine,type BillingQuote} from '../domain/sale-quote.js';
 import type {DispensingBridge,RxLock} from './dispensing-bridge.js';
 import {parseProof} from '../domain/prescription-proof.js';
+import {canStartBilling,canExpireHold,holdExpiry,unbilledHoldMinutes} from '../domain/reservation-lifecycle.policy.js';
 import type {PrescriptionProofReader} from './s3-proof.js';
 import {selections,subtractSelection,literalPattern} from '../domain/fulfillment-selection.js';
 import {changeStock,reconcileStock} from '../domain/stock-balance.js';
@@ -38,9 +39,12 @@ export async function createIndexes(db:Db){check(db.databaseName==='shms_pharmac
  await db.collection('prescription_reservations').createIndex({facilityId:1,prescriptionId:1},{unique:true,partialFilterExpression:{status:'RESERVED'}});
  await db.collection('prescription_reservations').createIndex({facilityId:1,prescriptionId:1},{name:'one_live_or_dispensed_prescription',unique:true,partialFilterExpression:{status:{$in:['RESERVED','DISPENSED']}}});
  await db.collection('prescription_reservations').createIndex({facilityId:1,status:1,_id:1});
+ await db.collection('prescription_reservations').createIndex({facilityId:1,visitId:1,_id:1});
  await db.collection('prescription_reservations').createIndex({facilityId:1,status:1,'allocations.lotId':1});
  await db.collection('prescription_reservations').createIndex({status:1,billingState:1,billingLastAttemptAt:1,_id:1});
  await db.collection('prescription_reservations').createIndex({status:1,s3Sync:1,s3LastAttemptAt:1,_id:1});
+ await db.collection('prescription_reservations').createIndex({status:1,fenceState:1,fenceLastAttemptAt:1,_id:1});
+ await db.collection('prescription_reservations').createIndex({status:1,holdExpiresAt:1,_id:1});
  await db.collection('reservation_reallocations').createIndex({facilityId:1,reservationId:1,createdAt:1});
  await db.collection('partial_dispense_receipts').createIndex({facilityId:1,operationId:1},{unique:true});
  await db.collection('partial_dispense_receipts').createIndex({facilityId:1,reservationId:1,_id:1});
@@ -58,7 +62,7 @@ export class MongoPharmacy {
  private async audit(a:Actor,action:string,targetId:ObjectId,now:Date,s:ClientSession){await this.c('audit_events').insertOne({_id:new ObjectId(),...this.scope(a),actorAccountId:oid(a.accountId),actorStaffId:oid(a.staffId),action,targetId,occurredAt:now},{session:s});}
  // All receipt mutations write the same master records as catalog updates, preventing stale active checks.
  private async active(a:Actor,t:Catalog,raw:unknown,s:ClientSession){const d=await this.c(t).findOneAndUpdate({...this.scope(a),_id:oid(raw),status:'ACTIVE'},{$inc:{writeFence:1}},{session:s,returnDocument:'after'});check(d,'CATALOG_NOT_ACTIVE_OR_NOT_FOUND',409);return d;}
- async list(a:Actor,t:ReadTable,raw:unknown,cost=false){const b=object(raw,['page','limit','status','drugId','warehouseId','lotId','q','supplierId','from','to','expiryWithinDays']);const num=(x:unknown,def:number,max:number)=>x===undefined?def:(check(typeof x==='string'&&/^[1-9]\d*$/.test(x),'INVALID_PAGINATION'),integer(Number(x),1,max));const page=num(b.page,1,1000),limit=num(b.limit,25,100);const filter:Document=this.scope(a);if(b.status!==undefined){check(typeof b.status==='string'&&/^[A-Z_]{1,20}$/.test(b.status)&&t!=='stock_movements'&&t!=='stock_issues','INVALID_STATUS');filter.status=b.status;}for(const k of ['drugId','warehouseId','lotId'] as const)if(b[k]!==undefined){check((t==='stock_lots'&&k!=='lotId')||(t==='stock_movements'||t==='stock_issues')||((t==='goods_receipts'||t==='prescription_reservations')&&k==='warehouseId')||(t==='goods_receipts'&&k==='drugId'),'INVALID_FILTER');filter[t==='goods_receipts'&&k==='drugId'?'items.drugId':k]=oid(b[k]);}if(b.q!==undefined&&b.q!==''){const term=text(b.q,100),pattern=new RegExp(literalPattern(term),'i');const fields:Partial<Record<ReadTable,string[]>>={drugs:['drugCode','displayName','originalName','registrationNo','activeIngredients.name'],suppliers:['supplierCode','name','taxCode'],warehouses:['warehouseCode','name'],goods_receipts:['receiptNo','supplierInvoiceRef','items.lotNo'],stock_lots:['lotNo'],prescription_reservations:['prescriptionNo']};const f=fields[t];check(f,'INVALID_FILTER');filter.$or=f.map(k=>({[k]:pattern}));}if(b.supplierId!==undefined){check(t==='goods_receipts','INVALID_FILTER');filter.supplierId=oid(b.supplierId);}if(b.from!==undefined||b.to!==undefined){check(t==='goods_receipts','INVALID_FILTER');const from=b.from===undefined?undefined:toDate(date(b.from)),to=b.to===undefined?undefined:toDate(date(b.to));check(!from||!to||from<=to,'INVALID_DATE_RANGE');const range:Document={};if(from)range.$gte=new Date(+from-7*3600000);if(to)range.$lt=new Date(+to+17*3600000);filter.createdAt=range;}if(b.expiryWithinDays!==undefined){check(t==='stock_lots'&&typeof b.expiryWithinDays==='string'&&/^[1-9]\d*$/.test(b.expiryWithinDays),'INVALID_FILTER');const days=integer(Number(b.expiryWithinDays),1,365),today=toDate(vietnamDate(this.clock()));filter.expiryDate={$gt:today,$lte:new Date(+today+days*86400000)};filter.onHand={$gt:decimal(0)};}const rows=await this.c(t).find(filter,{maxTimeMS:5000}).sort({_id:1}).skip((page-1)*limit).limit(limit+1).toArray();return{items:asView(rows.slice(0,limit),cost),page,limit,hasMore:rows.length>limit};}
+ async list(a:Actor,t:ReadTable,raw:unknown,cost=false){const b=object(raw,['page','limit','status','drugId','warehouseId','lotId','q','supplierId','from','to','expiryWithinDays']);const num=(x:unknown,def:number,max:number)=>x===undefined?def:(check(typeof x==='string'&&/^[1-9]\d*$/.test(x),'INVALID_PAGINATION'),integer(Number(x),1,max));const page=num(b.page,1,1000),limit=num(b.limit,25,100);const filter:Document=this.scope(a);if(b.status!==undefined){check(typeof b.status==='string'&&/^[A-Z_]{1,20}$/.test(b.status)&&t!=='stock_movements'&&t!=='stock_issues','INVALID_STATUS');filter.status=b.status;}for(const k of ['drugId','warehouseId','lotId'] as const)if(b[k]!==undefined){check((t==='stock_lots'&&k!=='lotId')||(t==='stock_movements'||t==='stock_issues')||((t==='goods_receipts'||t==='prescription_reservations')&&k==='warehouseId')||(t==='goods_receipts'&&k==='drugId'),'INVALID_FILTER');filter[t==='goods_receipts'&&k==='drugId'?'items.drugId':k]=oid(b[k]);}if(b.q!==undefined&&b.q!==''){const term=text(b.q,100),pattern=new RegExp(literalPattern(term),'i');const fields:Partial<Record<ReadTable,string[]>>={drugs:['drugCode','displayName','originalName','registrationNo','activeIngredients.name'],suppliers:['supplierCode','name','taxCode'],warehouses:['warehouseCode','name'],goods_receipts:['receiptNo','supplierInvoiceRef','items.lotNo'],stock_lots:['lotNo'],prescription_reservations:['prescriptionNo']};const f=fields[t];check(f,'INVALID_FILTER');filter.$or=f.map(k=>({[k]:pattern}));if(t==='prescription_reservations'&&/^[a-f0-9]{24}$/i.test(term)){const x=new ObjectId(term);filter.$or.push({_id:x},{visitId:x},{prescriptionId:x},{patientId:x});}}if(b.supplierId!==undefined){check(t==='goods_receipts','INVALID_FILTER');filter.supplierId=oid(b.supplierId);}if(b.from!==undefined||b.to!==undefined){check(t==='goods_receipts','INVALID_FILTER');const from=b.from===undefined?undefined:toDate(date(b.from)),to=b.to===undefined?undefined:toDate(date(b.to));check(!from||!to||from<=to,'INVALID_DATE_RANGE');const range:Document={};if(from)range.$gte=new Date(+from-7*3600000);if(to)range.$lt=new Date(+to+17*3600000);filter.createdAt=range;}if(b.expiryWithinDays!==undefined){check(t==='stock_lots'&&typeof b.expiryWithinDays==='string'&&/^[1-9]\d*$/.test(b.expiryWithinDays),'INVALID_FILTER');const days=integer(Number(b.expiryWithinDays),1,365),today=toDate(vietnamDate(this.clock()));filter.expiryDate={$gt:today,$lte:new Date(+today+days*86400000)};filter.onHand={$gt:decimal(0)};}const rows=await this.c(t).find(filter,{maxTimeMS:5000}).sort({_id:1}).skip((page-1)*limit).limit(limit+1).toArray();return{items:asView(rows.slice(0,limit),cost),page,limit,hasMore:rows.length>limit};}
  async visitCompletionEvidence(b:VisitCompletionBinding){
   return this.tx(async session=>{
    const rows=await this.c('prescription_reservations').find({facilityId:oid(b.facilityId),visitId:oid(b.visitId)},{session,maxTimeMS:3000}).limit(101).toArray();
@@ -159,12 +163,13 @@ export class MongoPharmacy {
   check(!held[0]||held[0].invalid===0,'INVALID_RESERVATION_LEDGER',409);const reservationTotal=held[0]?signed(held[0].total.toString()):0n;
   return{lotId:lot._id.toHexString(),onHand:qstr(onHand),reserved:qstr(reserved),reservationTotal:format(reservationTotal),reservationDifference:format(reserved-reservationTotal),reservationConsistent:reservationTotal===reserved,ledgerTotal:format(total),difference:format(result.difference),consistent:result.consistent,movementCount:summary?.movementCount??0,version:Number(lot.version)};
  });}
- async reservePrescription(a:Actor,raw:unknown,reader?:PrescriptionProofReader){
+ async reservePrescription(a:Actor,raw:unknown,reader?:PrescriptionProofReader,bridge?:DispensingBridge){
   const b=object(raw,['operationId','prescriptionId','warehouseId']),operationId=id(b.operationId),prescriptionId=id(b.prescriptionId),warehouseId=id(b.warehouseId);
   const requestHash=hash({operationId,prescriptionId,warehouseId,staffId:a.staffId});
   const key={...this.scope(a),operationId:oid(operationId)};
-  const replay=(p:Document)=>{check(p.requestHash===requestHash,'RESERVATION_REPLAY_CONFLICT',409);return asView(p);};
-  const prior=await this.c('prescription_reservations').findOne(key);if(prior)return replay(prior);
+  const replay=(p:Document)=>{check(p.requestHash===requestHash,'RESERVATION_REPLAY_CONFLICT',409);return p;};
+   const finish=(row:Document)=>this.ensureReservationFence(a,row,bridge);
+   const prior=await this.c('prescription_reservations').findOne(key);if(prior)return finish(replay(prior));
   check(reader,'S3_PROOF_NOT_CONFIGURED',503);
   const proof=parseProof(await reader.read(a.facilityId,prescriptionId),a.facilityId,prescriptionId);
   const execute=()=>this.tx(async s=>{
@@ -186,13 +191,55 @@ export class MongoPharmacy {
      allocations.push({lotId:lot._id,drugId:oid(item.drugId),quantity:decimal(x.quantity),expiryDate:lot.expiryDate});
     }
    }
-   const row={...this.base(a,now),...key,prescriptionId:oid(prescriptionId),patientId:oid(proof.patientId),visitId:oid(proof.visitId),prescriptionNo:proof.prescriptionNo,prescriptionVersion:proof.version,contentHash:proof.contentHash,warehouseId:oid(warehouseId),items:proof.items,allocations,requestHash,status:'RESERVED',reservedBy:oid(a.staffId),reservedAt:now,releasedAt:null,releaseReason:null};
-   await this.c('prescription_reservations').insertOne(row,{session:s});await this.audit(a,'prescription.reserve',row._id,now,s);return asView(row);
+   const row={...this.base(a,now),...key,prescriptionId:oid(prescriptionId),patientId:oid(proof.patientId),visitId:oid(proof.visitId),prescriptionNo:proof.prescriptionNo,prescriptionVersion:proof.version,contentHash:proof.contentHash,warehouseId:oid(warehouseId),items:proof.items,allocations,requestHash,status:'RESERVED',reservedBy:oid(a.staffId),reservedAt:now,releasedAt:null,releaseReason:null,...(bridge?{fenceState:'PENDING',reservationActorAccountId:oid(a.accountId),holdExpiresAt:holdExpiry(now,unbilledHoldMinutes(process.env.PHARMACY_UNBILLED_HOLD_MINUTES))}:{})};
+    await this.c('prescription_reservations').insertOne(row,{session:s});await this.audit(a,'prescription.reserve',row._id,now,s);return row;
   });
-  try{return await execute();}catch(e){if(e instanceof PharmacyError&&e.code==='DUPLICATE_KEY'){const p=await this.c('prescription_reservations').findOne(key);if(p)return replay(p);throw new PharmacyError('PRESCRIPTION_ALREADY_RESERVED',409);}throw e;}
+  let row:Document;try{row=await execute();}catch(e){if(e instanceof PharmacyError&&e.code==='DUPLICATE_KEY'){const p=await this.c('prescription_reservations').findOne(key);if(!p)throw new PharmacyError('PRESCRIPTION_ALREADY_RESERVED',409);row=replay(p);}else throw e;}return finish(row);
  }
- async releasePrescription(a:Actor,rawId:unknown,raw:unknown){
-  const b=object(raw,['expectedVersion','reason']),ver=expected(b.expectedVersion),reason=text(b.reason,500);
+  private async ensureReservationFence(a:Actor,row:Document,bridge?:DispensingBridge){
+   if(row.status!=='RESERVED'||row.fenceState===undefined||row.fenceState==='LOCKED')return asView(row);
+   check(row.fenceState==='PENDING'&&!row.billingState,'RESERVATION_FENCE_PENDING_RELEASE',409);
+   check(bridge,'DISPENSING_NOT_CONFIGURED',503);
+   // A local durable row exists before the remote write; retry the exact same reservation ID.
+   await bridge.lock(this.rxLock(a,row));
+   return this.tx(async s=>{
+    const current=await this.get(a,'prescription_reservations',row._id.toHexString(),s);
+    if(current.status==='RESERVED'&&current.fenceState==='LOCKED')return asView(current);
+    check(current.status==='RESERVED'&&current.fenceState==='PENDING'&&!current.billingState,'RESERVATION_FENCE_PENDING_RELEASE',409);
+    const now=this.clock(),next=await this.c('prescription_reservations').findOneAndUpdate({...this.scope(a),_id:current._id,version:current.version,status:'RESERVED',fenceState:'PENDING'},{$set:{fenceState:'LOCKED',updatedAt:now},$inc:{version:1}},{session:s,returnDocument:'after'});
+    check(next,'VERSION_CONFLICT',409);await this.audit(a,'prescription.reserve-fenced',current._id,now,s);return asView(next);
+   });
+  }
+  async releasePrescription(a:Actor,rawId:unknown,raw:unknown,bridge?:DispensingBridge){
+   const b=object(raw,['expectedVersion','reason']),ver=expected(b.expectedVersion),reason=text(b.reason,500);
+   const initial=await this.get(a,'prescription_reservations',rawId);
+   if(initial.fenceState!==undefined){
+    check(bridge,'DISPENSING_NOT_CONFIGURED',503);
+    const row=await this.tx(async s=>{
+     const r=await this.get(a,'prescription_reservations',rawId,s);
+     if(r.status==='RELEASED'&&r.fenceState==='UNLOCKED'){
+      check(r.releaseReason===reason&&r.releasedBy.equals(oid(a.staffId))&&(ver===r.releaseStartVersion||ver===Number(r.version)),'RELEASE_REPLAY_CONFLICT',409);return r;
+     }
+     check(r.status==='RESERVED'&&!r.billingState,'BILLING_LOCKED_RELEASE_UNSUPPORTED',409);
+     if(r.fenceState==='RELEASING'){
+      check(r.releaseReason===reason&&r.releaseRequestedBy.equals(oid(a.staffId))&&(ver===r.releaseStartVersion||ver===Number(r.version)),'RELEASE_REPLAY_CONFLICT',409);return r;
+     }
+     check(['PENDING','LOCKED'].includes(r.fenceState)&&Number(r.version)===ver,'VERSION_CONFLICT',409);
+     const now=this.clock(),next=await this.c('prescription_reservations').findOneAndUpdate({...this.scope(a),_id:r._id,version:r.version,status:'RESERVED',fenceState:r.fenceState},{$set:{fenceState:'RELEASING',releaseStartVersion:ver,releaseReason:reason,releaseRequestedBy:oid(a.staffId),releaseRequestedAccountId:oid(a.accountId),updatedAt:now},$inc:{version:1}},{session:s,returnDocument:'after'});
+     check(next,'VERSION_CONFLICT',409);await this.audit(a,'prescription.release-requested',r._id,now,s);return next;
+    });
+    if(row.status==='RELEASED')return asView(row);
+    // S3 tombstone prevents a late reserve/lock retry from re-acquiring this ID.
+    await bridge.unlock(this.rxLock(a,row));
+    return this.tx(async s=>{
+     const r=await this.get(a,'prescription_reservations',rawId,s);
+     if(r.status==='RELEASED'&&r.fenceState==='UNLOCKED')return asView(r);
+     check(r.status==='RESERVED'&&r.fenceState==='RELEASING'&&!r.billingState,'VERSION_CONFLICT',409);
+     const now=this.clock();await this.releaseAllocations(a,r,now,s);
+     const next=await this.c('prescription_reservations').findOneAndUpdate({...this.scope(a),_id:r._id,version:r.version,status:'RESERVED',fenceState:'RELEASING'},{$set:{status:'RELEASED',fenceState:'UNLOCKED',releasedBy:r.releaseRequestedBy,releasedAt:now,updatedAt:now},$inc:{version:1}},{session:s,returnDocument:'after'});
+     check(next,'VERSION_CONFLICT',409);await this.audit(a,'prescription.release',r._id,now,s);return asView(next);
+    });
+   }
   return this.tx(async s=>{const row=await this.get(a,'prescription_reservations',rawId,s);
    if(row.status==='RELEASED'&&Number(row.version)===ver+1&&row.releaseReason===reason&&row.releasedBy.equals(oid(a.staffId)))return asView(row);
    check(Number(row.version)===ver,'VERSION_CONFLICT',409);check(row.status==='RESERVED','RESERVATION_NOT_ACTIVE',409);check(!row.billingState,'BILLING_LOCKED_RELEASE_UNSUPPORTED',409);
@@ -223,7 +270,7 @@ export class MongoPharmacy {
   const b=object(raw,['expectedVersion']),ver=expected(b.expectedVersion);check(bridge,'DISPENSING_NOT_CONFIGURED',503);
   const row=await this.tx(async s=>{const r=await this.get(a,'prescription_reservations',rawId,s);check(r.status==='RESERVED','RESERVATION_NOT_ACTIVE',409);
    if(r.billingState){check(['PENDING','INVOICED'].includes(r.billingState),'BILLING_CANCELLING',409);check(ver===Number(r.version)||ver===r.billingStartVersion,'VERSION_CONFLICT',409);return r;}
-   check(Number(r.version)===ver,'VERSION_CONFLICT',409);const now=this.clock();await this.verifyLots(a,r,now,s);
+   check(Number(r.version)===ver,'VERSION_CONFLICT',409);const now=this.clock();check(canStartBilling(r.fenceState,r.holdExpiresAt,now),'RESERVATION_FENCE_OR_HOLD_EXPIRED',409);await this.verifyLots(a,r,now,s);
    const totals=new Map<string,{unit:string;amount:bigint}>();for(const i of r.items as Document[]){const prev=totals.get(i.drugId);check(!prev||prev.unit===i.unit,'UNIT_MISMATCH',409);totals.set(i.drugId,{unit:i.unit,amount:(prev?.amount??0n)+quantity(i.quantity)});}
    const items:SaleLine[]=[];for(const [drugId,x] of [...totals].sort(([a],[b])=>a.localeCompare(b))){const d=await this.active(a,'drugs',drugId,s);const p=(d.unitConversions as Document[]).find(u=>u.unit===x.unit&&u.factor.toString()==='1.000'&&u.saleEnabled===true);check(d.baseUnit===x.unit&&p,'DRUG_SALE_PRICE_NOT_FOUND',409);items.push(saleLine(drugId,d.displayName,x.unit,qstr(x.amount),Number(p.salePrice.toString())));}
    quoteTotal(items);const saleQuote:BillingQuote={facilityId:a.facilityId,reservationId:r._id.toHexString(),patientId:r.patientId.toHexString(),visitId:r.visitId.toHexString(),actorAccountId:a.accountId,items};
@@ -298,7 +345,7 @@ export class MongoPharmacy {
   return this.tx(async s=>{
    const r=await this.get(a,'prescription_reservations',rawId,s);
    if(r.status==='RESERVED'&&Number(r.version)===ver+1&&r.lastReallocation?.fromVersion===ver&&r.lastReallocation.reason===reason&&r.lastReallocation.staffId.equals(oid(a.staffId))){check((r.lastReallocation.selectionHash??hash(null))===selectionHash,'REALLOCATION_REPLAY_CONFLICT',409);return asView(r);}
-   check(r.status==='RESERVED'&&(!r.billingState||r.billingState==='INVOICED'),'RESERVATION_NOT_REALLOCATABLE',409);check(Number(r.version)===ver,'VERSION_CONFLICT',409);
+   check(r.status==='RESERVED'&&(!r.billingState||r.billingState==='INVOICED')&&(r.fenceState===undefined||r.fenceState==='LOCKED'),'RESERVATION_NOT_REALLOCATABLE',409);check(Number(r.version)===ver,'VERSION_CONFLICT',409);
    const now=this.clock();await this.active(a,'warehouses',r.warehouseId.toHexString(),s);
    // Recompute quantities from immutable prescription items; release old allocations inside the same transaction.
    const totals=new Map<string,{unit:string;amount:bigint}>();for(const i of r.items as Document[]){const p=totals.get(i.drugId);check(!p||p.unit===i.unit,'UNIT_MISMATCH',409);totals.set(i.drugId,{unit:i.unit,amount:(p?.amount??0n)+quantity(i.quantity)});}
@@ -337,8 +384,18 @@ export class MongoPharmacy {
   if(proof.state!=='CANCELLED'){await this.c('prescription_reservations').updateOne({...this.scope(a),_id:row._id,billingState:'CANCEL_PENDING'},{$set:{cancelProgress:proof.state,cancelNetCollected:proof.netCollected,invoiceId:oid(proof.invoiceId),saleTotal:quoteTotal(row.saleQuote.items)}});return asView(await this.get(a,'prescription_reservations',rawId));}
   await bridge.unlock(this.rxLock(a,row));
   return this.tx(async s=>{const r=await this.get(a,'prescription_reservations',rawId,s);if(r.billingState==='CANCELLED')return asView(r);check(r.status==='RESERVED'&&r.billingState==='CANCEL_PENDING'&&(!r.invoiceId||r.invoiceId.equals(oid(proof.invoiceId))),'VERSION_CONFLICT',409);const now=this.clock();await this.releaseAllocations(a,r,now,s);
-   const n=await this.c('prescription_reservations').findOneAndUpdate({...this.scope(a),_id:r._id,version:r.version,billingState:'CANCEL_PENDING'},{$set:{status:'RELEASED',billingState:'CANCELLED',invoiceId:oid(proof.invoiceId),saleTotal:quoteTotal(row.saleQuote.items),cancelProgress:'CANCELLED',cancelNetCollected:0,releasedAt:now,releasedBy:r.cancelStaffId,releaseReason:r.cancelReason,updatedAt:now},$inc:{version:1}},{session:s,returnDocument:'after'});check(n,'VERSION_CONFLICT',409);await this.audit(a,'prescription.cancel-complete',r._id,now,s);return asView(n);
+   const n=await this.c('prescription_reservations').findOneAndUpdate({...this.scope(a),_id:r._id,version:r.version,billingState:'CANCEL_PENDING'},{$set:{status:'RELEASED',billingState:'CANCELLED',...(r.fenceState!==undefined?{fenceState:'UNLOCKED'}:{}),invoiceId:oid(proof.invoiceId),saleTotal:quoteTotal(row.saleQuote.items),cancelProgress:'CANCELLED',cancelNetCollected:0,releasedAt:now,releasedBy:r.cancelStaffId,releaseReason:r.cancelReason,updatedAt:now},$inc:{version:1}},{session:s,returnDocument:'after'});check(n,'VERSION_CONFLICT',409);await this.audit(a,'prescription.cancel-complete',r._id,now,s);return asView(n);
   });
+ }
+ async recoverReservationFences(bridge:DispensingBridge){
+  const now=this.clock(),rows=await this.c('prescription_reservations').find({status:'RESERVED',billingState:{$exists:false},$or:[{fenceState:{$in:['PENDING','RELEASING']}},{holdExpiresAt:{$type:'date',$lte:now},fenceState:'LOCKED'}]}).sort({fenceLastAttemptAt:1,_id:1}).limit(20).toArray();
+  for(const r of rows){try{
+   await this.c('prescription_reservations').updateOne({_id:r._id,facilityId:r.facilityId,status:'RESERVED'},{$set:{fenceLastAttemptAt:this.clock()}});
+   const releasing=r.fenceState==='RELEASING';
+   const a={facilityId:r.facilityId.toHexString(),staffId:(releasing?r.releaseRequestedBy:r.reservedBy).toHexString(),accountId:(releasing?r.releaseRequestedAccountId:r.reservationActorAccountId).toHexString()};
+   if(releasing||canExpireHold(r.status,r.billingState,r.holdExpiresAt,now))await this.releasePrescription(a,r._id.toHexString(),{expectedVersion:Number(r.version),reason:releasing?r.releaseReason:'UNBILLED_HOLD_EXPIRED'},bridge);
+   else if(r.fenceState==='PENDING')await this.ensureReservationFence(a,r,bridge);
+  }catch{/* durable pending marker; next scan retries. No automatic billed cancellation. */}}
  }
  async recoverPendingBilling(bridge:DispensingBridge){
   const rows=await this.c('prescription_reservations').find({status:'RESERVED',billingState:{$in:['PENDING','CANCEL_PENDING']}}).sort({billingLastAttemptAt:1,_id:1}).limit(10).toArray();
