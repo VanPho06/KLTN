@@ -1,5 +1,5 @@
 import { canModifyAppointment, canMarkAppointmentNoShow, appointmentActionBlocker, type AppointmentLifecycleAction } from '../features/appointment-lifecycle-policy';
-import { BookingPatientPicker } from '../components/BookingPatientPicker';
+import { NewPatientBookingPicker } from '../components/NewPatientBookingPicker';
 import { useActionAccess } from '../lib/action-access';
 import { highlightParts } from '../components/appointment-search-highlight';
 import { appointmentActionPermission } from '../lib/action-access-policy';
@@ -118,6 +118,7 @@ function CreateAppointmentModal({
 }) {
   const actionAccess = useActionAccess();
   const [patientId, setPatientId] = useState('');
+  const [patientBusy, setPatientBusy] = useState(false);
   const [patient, setPatient] = useState<PatientEligibility | null>(
     null
   );
@@ -221,6 +222,7 @@ function CreateAppointmentModal({
     event.preventDefault();
     setError('');
 
+    if (patientBusy || saving) return;
     if (!patient || patient.patientId !== patientId.trim().toLowerCase()) {
       setError('Vui lòng kiểm tra bệnh nhân trước khi đặt lịch.');
       return;
@@ -287,7 +289,7 @@ function CreateAppointmentModal({
     <Modal
       open
       onClose={() => {
-        if (!saving) onClose();
+        if (!saving && !patientBusy) onClose();
       }}
       title="Đặt lịch khám cho bệnh nhân"
       size="lg"
@@ -302,7 +304,7 @@ function CreateAppointmentModal({
             1. Thông tin bệnh nhân
           </h3>
 
-          <BookingPatientPicker patient={patient} disabled={saving} onChange={value=>{
+          <NewPatientBookingPicker patient={patient} disabled={saving} onBusyChange={setPatientBusy} onChange={value=>{
             setPatient(value);
             setPatientId(value?.patientId ?? '');
             setError('');
@@ -468,7 +470,7 @@ function CreateAppointmentModal({
           <button
             type="button"
             className="btn-ghost"
-            disabled={saving}
+            disabled={saving || patientBusy}
             onClick={onClose}
           >
             Đóng
@@ -477,7 +479,7 @@ function CreateAppointmentModal({
           <button
             type="submit"
             className="btn-primary"
-            disabled={(saving ||
+            disabled={(saving || patientBusy ||
               !patient ||
               !practitionerId ||
               !selectedSlot ||

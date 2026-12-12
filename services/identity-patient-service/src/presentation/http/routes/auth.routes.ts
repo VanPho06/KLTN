@@ -1,4 +1,5 @@
 import { registerBookingPatientSearchRoute } from './register-booking-patient-search.route.js';
+import { registerBookingPatientRegistrationRoutes } from './booking-patient-registration.routes.js';
 import { registerStaffPasswordRoutes } from './staff-password.routes.js';
 import { registerStaffAccountLockRoutes } from './staff-account-lock.routes.js';
 import type { VerifyCredentialsUseCase } from '../../../application/usecases/verify-credentials.use-case.js';
@@ -157,6 +158,7 @@ export function createAuthRouter(
   registerStaffAccountLockRoutes(router, authenticateMiddleware, authUseCases);
   if(authUseCases.verifyCredentialsUseCase) registerStaffPasswordRoutes(router, authenticateMiddleware, authUseCases, authUseCases.verifyCredentialsUseCase);
   registerBookingPatientSearchRoute(router, authenticateMiddleware, authUseCases);
+  registerBookingPatientRegistrationRoutes(router, authenticateMiddleware, authUseCases);
   const controller = new AuthController(
     authUseCases.loginUseCase,
     options.secureCookies,

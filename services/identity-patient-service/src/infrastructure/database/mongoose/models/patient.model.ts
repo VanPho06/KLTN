@@ -58,7 +58,8 @@ const patientSchema = new Schema({
     normalizedFullName: { type: String, required: true },
     dateOfBirth: { type: Date, required: true, validate: {
         validator: function(value:Date) {
-            return value <= new Date();
+            // Date-only DOB is stored at midnight UTC. Compare calendar dates in clinic timezone.
+        return Number.isFinite(value.getTime()) && value.toISOString().slice(0, 10) <= new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
         },
         message: 'Ngày sinh không được lớn hơn ngày hiện tại'
     }
