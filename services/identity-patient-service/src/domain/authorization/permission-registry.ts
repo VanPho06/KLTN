@@ -31,7 +31,7 @@ export const S2_APPOINTMENT_PERMISSIONS = [
   'apt.journey.apply',
 ] as const;
 export const S2_RESCHEDULE_PERMISSIONS = ['apt.appointment.reschedule'] as const;
-export const S2_RECEPTION_PERMISSIONS = ['apt.appointment.check-in','vis.visit.read','vis.visit.close'] as const;
+export const S2_RECEPTION_PERMISSIONS = ['apt.appointment.check-in','vis.visit.read','vis.visit.close','vis.visit.cancel'] as const;
 export const S2_QUEUE_PERMISSIONS = ['que.entry.read', 'que.entry.enqueue', 'que.entry.call', 'que.entry.recall', 'que.entry.mark-absent', 'que.entry.start-service'] as const;
 export const S2_QUEUE_COMPLETION_PERMISSIONS = ['que.entry.complete-service'] as const;
 export const S3_PERMISSION_CODES = [

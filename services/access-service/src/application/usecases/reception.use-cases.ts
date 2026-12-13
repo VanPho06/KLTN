@@ -10,6 +10,7 @@ import { strictObject } from '../validation/doctor-schedule-input.js';
 import { parseCheckIn, parseVisitQuery } from '../validation/reception-input.js';
 import { assessVisitCompletion } from './visit-completion-evidence.use-case.js';
 import {parseClosureCommand} from '../../domain/reception/visit-closure.policy.js';
+import {parseCancellationCommand} from '../../domain/reception/visit-cancellation.policy.js';
 export class ReceptionUseCases {
   constructor(
     private readonly authorization: CatalogAuthorizationPort,
@@ -19,7 +20,7 @@ export class ReceptionUseCases {
     private readonly doctors: PractitionerDirectory,
     private readonly visits: ReceptionRepository,
   ) {}
-  private async context(token: string, permission:'apt.appointment.check-in'|'vis.visit.read'|'vis.visit.close') {
+  private async context(token: string, permission:'apt.appointment.check-in'|'vis.visit.read'|'vis.visit.close'|'vis.visit.cancel') {
     const a=await this.authorization.authorize(token,permission);
     const actor={accountId:mutationId(a.accountId),staffId:mutationId(a.staffId),facilityId:mutationId(a.facilityId),...(a.jobType?{jobType:a.jobType}:{})};
     const facility=await this.facilities.findFacility(actor.facilityId);
@@ -65,6 +66,13 @@ export class ReceptionUseCases {
     const visitId=mutationId(id);let command:ReturnType<typeof parseClosureCommand>;try{command=parseClosureCommand(raw);}catch{throw new CatalogError('INVALID_INPUT','Yêu cầu cần operationId 32 hex và expectedVersion hợp lệ');}
     if(!this.visits.closeVisit)throw new CatalogError('CATALOG_STORAGE_NOT_READY','Chưa hỗ trợ đóng lượt khám');
     return this.visits.closeVisit(actor,visitId,command,correlationId);
+  }
+  async cancelVisit(token:string,id:unknown,raw:unknown,correlationId:string){
+    const {actor}=await this.context(token,'vis.visit.cancel');
+    if(actor.jobType!=='RECEPTIONIST')throw new CatalogError('FORBIDDEN','Chỉ lễ tân có quyền hủy lượt khám trước khi bắt đầu');
+    const visitId=mutationId(id);let command:ReturnType<typeof parseCancellationCommand>;try{command=parseCancellationCommand(raw);}catch{throw new CatalogError('INVALID_INPUT','Cần operationId 32 hex, expectedVersion và lý do hủy 3–500 ký tự');}
+    if(!this.visits.cancelVisit)throw new CatalogError('CATALOG_STORAGE_NOT_READY','Chưa hỗ trợ hủy lượt khám');
+    return this.visits.cancelVisit(actor,visitId,command,correlationId);
   }
   async displayReferences(token:string,raw:unknown){
     const {actor}=await this.context(token,'vis.visit.read');const b=strictObject(raw,['ids']);

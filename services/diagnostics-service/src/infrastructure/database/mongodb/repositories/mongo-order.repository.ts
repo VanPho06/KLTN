@@ -5,6 +5,8 @@ import type {DiagnosticOrderDocument} from '../models/diagnostic-order.document.
 import type {DiagnosticTaskDocument} from '../models/diagnostic-task.document.js';
 import type {DiagnosticOrderIssuedData} from '../../../../application/dto/diagnostic-order-issued.dto.js';
 import {ObjectId} from 'mongodb';
+import {db as cancellationDb} from '../connection.js';
+import {hasCancellationFence} from '../../../visit-cancellation.js';
 import type {Actor} from '../../../../application/dto/actor.dto.js';
 import {AppError,oid,hex,N,now,scope,transaction,col,requireRow,type D} from '../connection.js';
 import {taskView} from '../mappers/diagnostic-task.mapper.js';
@@ -12,6 +14,7 @@ import {orderView} from '../mappers/diagnostic-order.mapper.js';
 export async function receiveOrder(e: DiagnosticOrderIssuedData) {
     const snap = e.payload;
     await transaction(async (s) => {
+        if(await hasCancellationFence(cancellationDb(),s,snap.facilityId,snap.visitId))throw Error('VISIT_CANCELLED');
         const r = await col('inbox_events').findOne({ consumerName: 'diagnostics.order-intake.v1', eventId: e.eventId }, { session: s });
         if(r){
             if(r.payloadHash!==snap.contentHash)throw Error('INBOX_EVENT_COLLISION');

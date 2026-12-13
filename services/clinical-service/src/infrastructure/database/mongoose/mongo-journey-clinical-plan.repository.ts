@@ -1,3 +1,4 @@
+import {hasCancellationFence} from '../../visit-cancellation.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { parseJourneyClinicalEvent, JOURNEY_EVENT_TYPE } from '@shms/clinical-events/journey';
 import { Types, type Connection } from 'mongoose';
@@ -63,6 +64,7 @@ export class MongoJourneyClinicalPlanRepository implements JourneyClinicalPlanRe
       throw new ClinicalError('CLINICAL_UNAVAILABLE','S3 storage chưa sẵn sàng');
     try {
       return await this.connection.transaction(async session=>{
+        if(await hasCancellationFence(db,session,c.actor.facilityId,c.visit.id))throw Error('VISIT_CANCELLED');
         const old=await col.findOne(filter,{session});
         if(old)return replay(old);
         const now=this.clock(),eventId=randomUUID();

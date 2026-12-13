@@ -12,6 +12,7 @@ import { createApp } from './presentation/http/create-app.js';
 import { createSupervisionRouter } from './presentation/http/supervision.routes.js';
 import { connectAccessDatabase } from './infrastructure/database/mongoose/connection.js';
 import {VisitClosureRepository} from './infrastructure/database/mongoose/repositories/visit-closure.repository.js';
+import {VisitCancellationRepository} from './infrastructure/database/mongoose/repositories/visit-cancellation.repository.js';
 
 async function start(): Promise<void> {
   const config = loadConfig();
@@ -35,8 +36,12 @@ async function start(): Promise<void> {
   const closureRecovery=new VisitClosureRepository(mongoose.connection);let recoveringClosure=false;
   const recoverClosure=async()=>{if(recoveringClosure)return;recoveringClosure=true;try{await closureRecovery.recover();}catch{console.error('VISIT_CLOSURE_RECOVERY_PENDING');}finally{recoveringClosure=false;}};
   const closureTimer=setInterval(()=>void recoverClosure(),15000);closureTimer.unref();void recoverClosure();
+  const cancellationRecovery=new VisitCancellationRepository(mongoose.connection);let recoveringCancellation=false;
+  const recoverCancellation=async()=>{if(recoveringCancellation)return;recoveringCancellation=true;try{await cancellationRecovery.recover();}catch{console.error('VISIT_CANCELLATION_RECOVERY_PENDING');}finally{recoveringCancellation=false;}};
+  const cancellationTimer=setInterval(()=>void recoverCancellation(),15000);cancellationTimer.unref();void recoverCancellation();
   server.on('error', (error: NodeJS.ErrnoException) => {
     clearInterval(closureTimer);
+    clearInterval(cancellationTimer);
     console.error('Không thể mở HTTP listener:', error.code ?? error.name);
     void mongoose.disconnect().finally(() => { process.exitCode = 1; });
   });
@@ -45,6 +50,7 @@ async function start(): Promise<void> {
     if (stopping) return;
     stopping = true;
     clearInterval(closureTimer);
+    clearInterval(cancellationTimer);
     const deadline = setTimeout(() => process.exit(1), 10_000);
     deadline.unref();
     server.close(() => {

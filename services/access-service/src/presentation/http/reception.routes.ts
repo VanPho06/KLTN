@@ -21,6 +21,7 @@ export function createReceptionRouter(useCases:ReceptionUseCases){
     const r=await useCases.checkIn(bearer(req),req.params.id,req.body,req.get('idempotency-key'),res.locals.correlationId);
     res.location(`/access/reception/visits/${r.summary.visitId}`).status(r.replayed?200:201).json({data:r.summary,replayed:r.replayed});
   });
+  router.post('/visits/:id/cancel',requireJson,json({limit:'4kb',inflate:false,strict:true}),async(req,res)=>{res.set('Cache-Control','no-store');res.json({data:await useCases.cancelVisit(bearer(req),req.params.id,req.body,res.locals.correlationId)});});
   router.get('/visits/by-appointment/:id',async(req,res)=>{res.json({data:await useCases.byAppointment(bearer(req),req.params.id,req.query)});});
   router.get('/visits/:id/completion-readiness',async(req,res)=>{res.json({data:await useCases.completionReadiness(bearer(req),req.params.id,req.query)});});
   router.get('/visits/:id/completion-evidence',async(req,res)=>{res.set('Cache-Control','no-store');res.json({data:await useCases.completionEvidence(bearer(req),req.params.id,req.query)});});

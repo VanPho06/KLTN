@@ -1,5 +1,6 @@
 import { storedDiagnoses } from '../../../domain/clinical-diagnosis.js';
 import { assertRoomWorkflowWritable } from './clinical-room-workflow-guard.js';
+import {hasCancellationFence} from '../../visit-cancellation.js';
 import { createHash } from 'node:crypto';
 import { Types, mongo, type Connection } from 'mongoose';
 import { DRAFT_FIELDS, canEditDraft, emptyDraft } from '../../../domain/clinical-record.js';
@@ -343,6 +344,7 @@ export class MongoClinicalRecordRepository implements ClinicalRecordRepository {
     try {
       return await this.connection.transaction(
         async (session) => {
+          if(await hasCancellationFence(db,session,c.actor.facilityId,c.visit.id))throw new ClinicalError('INVALID_RECORD_STATE','Lượt khám đã hủy');
           const records = db.collection<ClinicalRecordDocument>('clinical_records');
           const existing = await records.findOne(filter, { session });
           if (existing) return { record: await this.view(existing, c), created: false };

@@ -1,5 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
 import {registerVisitCompletionEvidence} from './visit-completion-evidence.http.js';
+import {registerVisitCancellationRoute} from '../../infrastructure/visit-cancellation.js';
 import {MongoBillingStore} from '../../infrastructure/database/mongodb/repositories/mongo-billing.repository.js';
 import {readBillingCompletionEvidence} from './visit-completion-evidence.read.js';
 import express, { type Request, type ErrorRequestHandler } from 'express';
@@ -34,6 +35,8 @@ export interface Dependencies {
 export function createApp(c: Dependencies) {
     const app = express();
     app.disable('x-powered-by');
+    const cancellationStore=c.diagnosticCancellation?.store;
+    if(cancellationStore instanceof MongoBillingStore)registerVisitCancellationRoute(app,'VISIT_COMPLETION_S6_KEY',(action,b)=>cancellationStore.visitCancellation(action,b));
     app.get('/health/live', (_q, r) => r.json({ status: 'ok', service: 'billing-service' }));
   registerVisitCompletionEvidence(app,'VISIT_COMPLETION_S6_KEY','S6_EVIDENCE_V2',b=>readBillingCompletionEvidence(c.diagnosticCancellation?.store,b),c.diagnosticCancellation?.store instanceof MongoBillingStore?c.diagnosticCancellation.store.changeVisitClosureGate.bind(c.diagnosticCancellation.store):undefined);
     app.use('/billing', express.json({ limit: '256kb', strict: true, inflate: false }));

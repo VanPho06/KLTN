@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import {hasCancellationFence} from '../../visit-cancellation.js';
 import { Types, type Connection } from 'mongoose';
 
 import { ClinicalError } from '../../../application/errors/clinical.error.js';
@@ -109,6 +110,7 @@ export class MongoNursingIntakeRepository
 
     try {
       return await this.connection.transaction(async (session) => {
+        if(await hasCancellationFence(db,session,c.actor.facilityId,c.visit.id))throw new ClinicalError('INVALID_RECORD_STATE','Lượt khám đã hủy, không thể lưu tiếp nhận điều dưỡng');
         const receipts =
           db.collection<Receipt>('nursing_intake_requests');
 

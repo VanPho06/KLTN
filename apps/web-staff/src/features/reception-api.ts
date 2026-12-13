@@ -18,6 +18,8 @@ export interface Visit {
   appointmentId: string | null;
   patientId: string;
   status: string;
+  cancelledAt?: string|null;
+  cancelReason?: string|null;
   version: number;
   serviceDate: string;
   timeZone: string;

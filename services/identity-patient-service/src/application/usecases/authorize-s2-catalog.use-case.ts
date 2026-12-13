@@ -22,6 +22,7 @@ export class AuthorizeS2CatalogUseCase {
         if (permission === 'vis.nursing.overview' && scope.jobType !== 'NURSE') throw new PermissionDeniedError();
         if (permission === 'vis.reception.overview' && !['RECEPTIONIST','MANAGER'].includes(scope.jobType ?? '')) throw new PermissionDeniedError();
         if (permission === 'vis.visit.close' && !['RECEPTIONIST','MANAGER'].includes(scope.jobType ?? '')) throw new PermissionDeniedError();
+        if (permission === 'vis.visit.cancel' && scope.jobType !== 'RECEPTIONIST') throw new PermissionDeniedError();
         const target = departmentId === undefined ? scope : {type:'DEPARTMENT' as const, facilityId:scope.facilityId,departmentId};
         await this.dependencies.requireStaffPermissionUseCase.execute({ accountId: account.accountId, permission, scope:target })
         return {
