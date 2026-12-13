@@ -12,6 +12,7 @@ import express, { type Router as ExpressRouter } from 'express';
 import {registerS5PrescriptionProof} from './s5-prescription-proof.routes.js';
 import {registerVisitCompletionEvidence} from './visit-completion-evidence.http.js';
 import mongoose from 'mongoose';
+import {createPatientHistoryModule} from '../../main/create-patient-history-module.js';
 import {readClosureSnapshot} from '../../infrastructure/database/mongoose/connection.js';
 import {registerVisitCancellationRoute,handleVisitCancellation} from '../../infrastructure/visit-cancellation.js';
 import {readClinicalCompletionEvidence} from './visit-completion-evidence.read.js';
@@ -66,6 +67,7 @@ export function createClinicalApp(
   registerVisitCompletionEvidence(app,'VISIT_COMPLETION_S3_KEY','S3_EVIDENCE_V2',readClinicalCompletionEvidence);
   registerVisitCancellationRoute(app,'VISIT_COMPLETION_S3_KEY',(action,b)=>{const db=mongoose.connection.db;if(!db)throw Error('S3_UNAVAILABLE');return handleVisitCancellation(db,readClosureSnapshot,'global',action,b);});
   registerS5PrescriptionProof(app);
+  app.use('/clinical/patient',createPatientHistoryModule(mongoose.connection));
   app.use(
     '/clinical',
     createClinicalRouter(

@@ -8,6 +8,7 @@ import { AccessAuthenticationError } from "../../../application/errors/access-au
 export function createPatientPortalDirectoryRouter(
   useCase: PatientPortalDirectoryUseCase,
   secret: string,
+  contextOnly = false,
 ) {
   if (!/^[a-f0-9]{64}$/i.test(secret))
     throw new Error("IAM_S2_SHARED_KEY không hợp lệ");
@@ -59,7 +60,7 @@ export function createPatientPortalDirectoryRouter(
     if (!token) throw new AccessAuthenticationError("AUTHENTICATION_REQUIRED");
     res.json({ data: await useCase.context(token) });
   });
-  r.post("/doctors", async (req, res) => {
+  if (!contextOnly) r.post("/doctors", async (req, res) => {
     res.json({ data: await useCase.doctors(req.body) });
   });
   const errors: ErrorRequestHandler = (e: unknown, _req, res, next) => {

@@ -6,6 +6,7 @@ import { createPatientPortalDirectoryRouter } from "../presentation/http/routes/
 export function createPatientPortalDirectoryModule(
   auth: Pick<AuthenticateAccessTokenUseCase, "execute">,
   sharedKey: string,
+  contextOnly = false,
 ) {
   return createPatientPortalDirectoryRouter(
     new PatientPortalDirectoryUseCase(
@@ -13,5 +14,6 @@ export function createPatientPortalDirectoryModule(
       new MongoPatientPortalDirectoryRepository(mongoose.connection),
     ),
     sharedKey,
+    contextOnly,
   );
 }

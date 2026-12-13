@@ -52,7 +52,7 @@ function limiter(): RequestHandler {
     next();
   };
 }
-export function createPatientPortalRouter(useCases: PatientPortalUseCases) {
+export function createPatientPortalRouter(useCases: PatientPortalUseCases,historyRouter?:ReturnType<typeof Router>) {
   const r = Router();
   r.use((req, res, next) => {
     res.set("Cache-Control", "no-store");
@@ -60,6 +60,7 @@ export function createPatientPortalRouter(useCases: PatientPortalUseCases) {
     res.set("X-Request-Id", res.locals.correlationId);
     next();
   }, limiter());
+  if(historyRouter)r.use(historyRouter);
   for (const kind of [
     "facilities",
     "specialties",

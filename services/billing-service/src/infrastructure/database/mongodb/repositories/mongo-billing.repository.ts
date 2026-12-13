@@ -10,7 +10,7 @@ class MongoBillingSession implements BillingSession {
     private collection<K extends Table>(table: K) { return this.db.collection<BillingDocument<K>>(table); }
     private scope<K extends Table>(where: Document): Filter<BillingDocument<K>> { return { ...where, facilityId: new ObjectId(this.facilityId) } as unknown as Filter<BillingDocument<K>>; }
     async get<K extends Table>(table: K, id: string): Promise<Tables[K] | null> { const row = await this.collection(table).findOne(this.scope<K>({ _id: new ObjectId(id) }), { session: this.session }); return row ? fromDocument<K>(table, row) : null; }
-    async find<K extends Table>(table: K, where: Partial<Tables[K]>, o: ListOptions): Promise<Tables[K][]> { const filter = toFilter<K>(where); if (o.diagnosticVisitId !== undefined) {
+    async find<K extends Table>(table: K, where: Partial<Tables[K]>, o: ListOptions): Promise<Tables[K][]> { const filter = toFilter<K>(where); if(o.patientVisibleInvoices){check(!this.writable&&table==='invoices'&&typeof (where as Partial<Tables['invoices']>).patientId==='string','INVALID_FILTER');filter.status={$in:['ISSUED','PARTIALLY_PAID','PAID','CANCELLED']};filter.issuedAt={$type:'date'};} if (o.diagnosticVisitId !== undefined) {
         check(table === 'inbox_events' && /^[a-f0-9]{24}$/.test(o.diagnosticVisitId), 'INVALID_FILTER');
         // batch is stored as transport JSON, not ObjectId. Facility scope is enforced below.
         filter['batch.visitId'] = o.diagnosticVisitId;

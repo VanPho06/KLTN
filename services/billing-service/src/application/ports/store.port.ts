@@ -58,6 +58,8 @@ export interface Tables {
 }
 export type Table = keyof Tables;
 export interface ListOptions {
+    /** Only issued patient-visible invoices; never used by write paths. */
+    patientVisibleInvoices?: true;
     /** Internal, typed query option only for diagnostic inbox rows; batch is transport JSON. */
     diagnosticVisitId?: string;
     limit: number;

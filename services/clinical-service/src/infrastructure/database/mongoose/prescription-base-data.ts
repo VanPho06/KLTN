@@ -1,6 +1,6 @@
 import { Types } from 'mongoose';
 import { replacementView } from './prescription-replacement-data.js';
-import type { ClinicalContext } from '../../../application/ports/clinical-context.port.js';
+export type PrescriptionReadScope = {actor:{facilityId:string};visit:{id:string;patientId:string}};
 import type { PrescriptionDraftView } from '../../../application/ports/prescription-draft.repository.js';
 import {
   normalizePrescriptionItems,
@@ -12,7 +12,7 @@ export { checkedPrescribingDrug as checkedDrug } from '../../../application/vali
 import { checkedPrescribingDrug as checkedDrug } from '../../../application/validation/prescription-catalog.js';
 export async function prescriptionView(
   r: PrescriptionDocument,
-  c: ClinicalContext,
+  c: PrescriptionReadScope,
   recordId: string,
 ): Promise<PrescriptionDraftView> {
   try {

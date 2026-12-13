@@ -12,7 +12,7 @@ import { canonicalDiagnoses, storedDiagnoses } from '../../../domain/clinical-di
 import { MAX_ACTIVE_ALERTS, isOpenAlert } from '../../../domain/patient-alert.js';
 import { prescriptionText } from '../../../domain/prescription-draft.js';
 import { PrescriptionModel, type PrescriptionDocument } from './models/prescription.model.js';
-import { prescriptionView } from './prescription-base-data.js';
+import { prescriptionView,type PrescriptionReadScope } from './prescription-base-data.js';
 import { canonicalAlert, alertView, validateAlert } from './patient-alert-data.js';
 type Db = NonNullable<Connection['db']>;
 export function hashSignedPrescription(r: PrescriptionDocument): string {
@@ -75,7 +75,7 @@ export function hashSignedPrescription(r: PrescriptionDocument): string {
 }
 export async function signedPrescriptionView(
   r: PrescriptionDocument,
-  c: ClinicalContext,
+  c: PrescriptionReadScope,
   recordId: string,
 ): Promise<SignedPrescriptionView> {
   try {
@@ -295,7 +295,7 @@ export function hashPrescriptionRevocation(r: PrescriptionDocument): string {
 }
 export async function revokedPrescriptionView(
   r: PrescriptionDocument,
-  c: ClinicalContext,
+  c: PrescriptionReadScope,
   recordId: string,
 ): Promise<RevokedPrescriptionView> {
   try {

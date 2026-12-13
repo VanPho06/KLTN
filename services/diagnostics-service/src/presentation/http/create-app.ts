@@ -12,6 +12,7 @@ import type {Actor, Permission} from '../../application/dto/actor.dto.js';
 import {identifier} from '../../domain/policies.js';
 import {DiagnosticError} from '../../domain/errors.js';
 import {registerVisitCompletionEvidence} from './visit-completion-evidence.http.js';
+import {createPatientHistoryModule} from '../../main/create-patient-history-module.js';
 import {db as cancellationDb,transaction as cancellationTransaction} from '../../infrastructure/database/mongodb/connection.js';
 import {registerVisitCancellationRoute,handleVisitCancellation} from '../../infrastructure/visit-cancellation.js';
 import {readDiagnosticsCompletionEvidence} from './visit-completion-evidence.read.js';
@@ -29,6 +30,7 @@ export interface HttpDependencies {
 }
 export function createApp(c:HttpDependencies){
  const app=express();app.disable('x-powered-by');app.set('query parser','simple');
+ app.use('/diagnostics/patient',createPatientHistoryModule());
  app.use((_q,r,n)=>{r.set('Cache-Control','no-store');r.set('X-Request-Id',randomUUID());n();});
  app.get('/health',(_q,r)=>r.json({service:'diagnostics',status:'ok'}));
  app.get('/health/ready',async(_q,r)=>{try{await c.isReady();r.json({service:'diagnostics',status:'ready',database:'shms_diagnostics'});}catch{r.status(503).json({service:'diagnostics',status:'not_ready'});}});

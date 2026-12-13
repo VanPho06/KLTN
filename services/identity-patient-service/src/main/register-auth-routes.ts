@@ -84,6 +84,12 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
     requireStaffPermissionUseCase: container.requireStaffPermissionUseCase,
   }, process.env.IAM_S6_SHARED_KEY ?? ''));
   app.use('/internal/s2/patient-portal', createPatientPortalDirectoryModule(container.authenticateAccessTokenUseCase, process.env.IAM_S2_SHARED_KEY ?? ''));
+  // Medical history is read-only; independent keys, no caller-supplied patient scope.
+  const historyKeys = ['S3','S4','S6'].map(service=>({service,key:process.env[`PATIENT_HISTORY_${service}_KEY`]?.trim()}));
+  const configured = historyKeys.flatMap(x=>x.key?[x.key.toLowerCase()]:[]);
+  const existing = [process.env.IAM_S2_SHARED_KEY,process.env.IAM_S3_SHARED_KEY,process.env.IAM_S4_SHARED_KEY,process.env.IAM_S5_SHARED_KEY,process.env.IAM_S6_SHARED_KEY].flatMap(k=>k?[k.toLowerCase()]:[]);
+  if (configured.some(k=>! /^[a-f0-9]{64}$/.test(k)||existing.includes(k))||new Set(configured).size!==configured.length) throw Error('PATIENT_HISTORY_KEYS_INVALID');
+  for (const {service,key} of historyKeys) if(key) app.use(`/internal/${service.toLowerCase()}/patient-history`,createPatientPortalDirectoryModule(container.authenticateAccessTokenUseCase,key,true));
 
   const cookieSetting = process.env.AUTH_COOKIE_SECURE;
 
