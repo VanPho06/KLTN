@@ -1,5 +1,7 @@
 import { canModifyAppointment, canMarkAppointmentNoShow, appointmentActionBlocker, type AppointmentLifecycleAction } from '../features/appointment-lifecycle-policy';
 import { NewPatientBookingPicker } from '../components/NewPatientBookingPicker';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { checkBookingEligibility } from '../features/appointments-api';
 import { useActionAccess } from '../lib/action-access';
 import { highlightParts } from '../components/appointment-search-highlight';
 import { appointmentActionPermission } from '../lib/action-access-policy';
@@ -106,6 +108,7 @@ function statusTone(
 // ============================================================
 
 function CreateAppointmentModal({
+  initialPatientId,
   onClose,
   onSaved,
   doctors,
@@ -115,10 +118,14 @@ function CreateAppointmentModal({
   onSaved: (message: string) => void;
   doctors: Practitioner[];
   doctorsLoading: boolean;
+  initialPatientId?: string;
 }) {
   const actionAccess = useActionAccess();
   const [patientId, setPatientId] = useState('');
   const [patientBusy, setPatientBusy] = useState(false);
+  const [prefillBusy, setPrefillBusy] = useState(Boolean(initialPatientId));
+  const [prefillError, setPrefillError] = useState('');
+  useEffect(()=>{if(!initialPatientId)return;let live=true;setPrefillBusy(true);checkBookingEligibility(initialPatientId).then(p=>{if(p.patientId!==initialPatientId)throw Error('Hồ sơ xác minh không khớp');if(live){setPatient(p);setPatientId(p.patientId);}}).catch(e=>{if(live)setPrefillError('Không thể chọn bệnh nhân từ hồ sơ: '+appointmentError(e));}).finally(()=>{if(live)setPrefillBusy(false);});return()=>{live=false;};},[initialPatientId]);
   const [patient, setPatient] = useState<PatientEligibility | null>(
     null
   );
@@ -222,7 +229,7 @@ function CreateAppointmentModal({
     event.preventDefault();
     setError('');
 
-    if (patientBusy || saving) return;
+    if (prefillBusy || patientBusy || saving) return;
     if (!patient || patient.patientId !== patientId.trim().toLowerCase()) {
       setError('Vui lòng kiểm tra bệnh nhân trước khi đặt lịch.');
       return;
@@ -289,7 +296,7 @@ function CreateAppointmentModal({
     <Modal
       open
       onClose={() => {
-        if (!saving && !patientBusy) onClose();
+        if (!saving && !patientBusy && !prefillBusy) onClose();
       }}
       title="Đặt lịch khám cho bệnh nhân"
       size="lg"
@@ -304,7 +311,9 @@ function CreateAppointmentModal({
             1. Thông tin bệnh nhân
           </h3>
 
-          <NewPatientBookingPicker patient={patient} disabled={saving} onBusyChange={setPatientBusy} onChange={value=>{
+          {prefillBusy&&<p role="status" className="text-sm text-slate-600">Đang xác minh hồ sơ bệnh nhân đã chọn…</p>}
+          {prefillError&&!patient&&<p role="alert" className="text-sm text-rose-700">{prefillError}. Hãy tìm lại hồ sơ.</p>}
+          <NewPatientBookingPicker patient={patient} disabled={saving||prefillBusy} onBusyChange={setPatientBusy} onChange={value=>{
             setPatient(value);
             setPatientId(value?.patientId ?? '');
             setError('');
@@ -470,7 +479,7 @@ function CreateAppointmentModal({
           <button
             type="button"
             className="btn-ghost"
-            disabled={saving || patientBusy}
+            disabled={saving || patientBusy || prefillBusy}
             onClick={onClose}
           >
             Đóng
@@ -807,6 +816,8 @@ function highlightAppointmentCode(code: string, term: string) {
 
 export function AppointmentsPage() {
   const actionAccess = useActionAccess();
+  const location=useLocation(),navigate=useNavigate();
+  const [profilePatientId,setProfilePatientId]=useState<string|undefined>();
   const { notify } = useStore();
   const [doctors, setDoctors] = useState<Practitioner[]>([]);
   const [doctorsLoading, setDoctorsLoading] = useState(true);
@@ -835,6 +846,9 @@ export function AppointmentsPage() {
   const [error, setError] = useState('');
 
   const [createOpen, setCreateOpen] = useState(false);
+  const requestedPatientId=location.state?.profilePatientId;
+  const canCreateFromProfile=actionAccess.can("apt.appointment.create");
+  useEffect(()=>{if(typeof requestedPatientId!=="string"||! /^[a-f0-9]{24}$/.test(requestedPatientId)||!canCreateFromProfile)return;setProfilePatientId(requestedPatientId);setCreateOpen(true);navigate(location.pathname+location.search,{replace:true,state:null});},[requestedPatientId,canCreateFromProfile,navigate,location.pathname,location.search]);
 
   const [detailOpen, setDetailOpen] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -1042,7 +1056,7 @@ export function AppointmentsPage() {
             <button
               type="button"
               className="btn-primary"
-              onClick={actionAccess.protect("apt.appointment.create", () => setCreateOpen(true))} data-required-permission={String(("apt.appointment.create"))} disabled={!actionAccess.can("apt.appointment.create")}
+              onClick={actionAccess.protect("apt.appointment.create", () => {setProfilePatientId(undefined);setCreateOpen(true);})} data-required-permission={String(("apt.appointment.create"))} disabled={!actionAccess.can("apt.appointment.create")}
             >
               <Plus size={16} />
               Đặt lịch mới
@@ -1502,6 +1516,7 @@ export function AppointmentsPage() {
 
       {createOpen && (
         <CreateAppointmentModal
+          initialPatientId={profilePatientId}
           doctors={doctors}
           doctorsLoading={doctorsLoading}
           onClose={() => setCreateOpen(false)}

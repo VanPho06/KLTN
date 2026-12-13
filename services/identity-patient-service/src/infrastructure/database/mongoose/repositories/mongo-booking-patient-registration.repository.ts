@@ -20,19 +20,20 @@ function db(){const d=Patient.db.db;if(!d||d.databaseName!=='shms_identity_patie
 const fail=(status:number,code:string,msg:string,review?:Review):never=>{throw new BookingPatientError(status,code,msg,review);};
 const limit=50;
 function oid(v:unknown):string|null{return v instanceof Types.ObjectId?v.toHexString():null;}
-async function reviewFor(facilityId:Types.ObjectId,p:Registration,session?:ClientSession):Promise<Review>{
- const phones=phoneAliases(p.phone),email=p.email?new RegExp('^'+escapeRegex(p.email)+'$','i'):null;
+export async function reviewFor(facilityId:Types.ObjectId,p:Registration,session?:ClientSession,excludeId?:Types.ObjectId,extra?:{phones:readonly string[];emails:readonly string[]}):Promise<Review>{
+ const normalizedPhones=[...new Set([p.phone,...(extra?.phones??[])])],phones=normalizedPhones.flatMap(phoneAliases);
+ const emails=[...new Set([...(p.email?[p.email]:[]),...(extra?.emails??[])])].map(v=>new RegExp('^'+escapeRegex(v)+'$','i'));
  // Legacy contact formatting: match only the same complete number, with optional separators.
  const separators='[\\s().-]*';
  const phoneValues=[...phones,...phones.map(v=>new RegExp('^'+separators+Array.from(v).map(escapeRegex).join(separators)+separators+'$'))];
  const start=new Date(p.dateOfBirth+'T00:00:00.000Z'),end=new Date(start.getTime()+86400000);
- const accountConditions:Record<string,unknown>[]=[{phone:{$in:phoneValues}}];if(email)accountConditions.push({email});
+ const accountConditions:Record<string,unknown>[]=[{phone:{$in:phoneValues}}];if(emails.length)accountConditions.push({email:{$in:emails}});
  const contactPhone={contacts:{$elemMatch:{type:'PHONE',$or:[{normalizedValue:{$in:phoneValues}},{value:{$in:phoneValues}}]}}};
- const contactEmail=email?{contacts:{$elemMatch:{type:'EMAIL',$or:[{normalizedValue:email},{value:email}]}}}:null;
+ const contactEmail=emails.length?{contacts:{$elemMatch:{type:'EMAIL',$or:[{normalizedValue:{$in:emails}},{value:{$in:emails}}]}}}:null;
  const conditions:Record<string,unknown>[]=[{normalizedFullName:normalizePatientName(p.fullName),dateOfBirth:{$gte:start,$lt:end}},{normalizedFullName:{$in:[null,'']},dateOfBirth:{$gte:start,$lt:end}},contactPhone,{'matchedAccounts.0':{$exists:true}}];if(contactEmail)conditions.push(contactEmail);
  // Scope to facility FIRST. Include inactive and merged records, plus contacts on linked PATIENT accounts.
  const rows=await db().collection('patients').aggregate([
-  {$match:{facilityId}},
+  {$match:{facilityId,...(excludeId?{_id:{$ne:excludeId}}:{})}},
   {$lookup:{from:'user_accounts',localField:'_id',foreignField:'patientId',pipeline:[{$match:{accountType:'PATIENT',$or:accountConditions}},{$project:{_id:0,phone:1,email:1}},{$limit:2}],as:'matchedAccounts'}},
   {$match:{$or:conditions}},{$sort:{_id:1}},{$limit:limit+1},
   {$project:{_id:1,patientCode:1,fullName:1,dateOfBirth:1,sex:1,status:1,mergedIntoId:1,version:1,contacts:1,matchedAccounts:1}},
@@ -44,10 +45,14 @@ async function reviewFor(facilityId:Types.ObjectId,p:Registration,session?:Clien
  const candidates:Candidate[]=rows.slice(0,limit).map(row=>{
   const patientId=oid(row._id);if(!patientId||typeof row.fullName!=='string'||typeof row.patientCode!=='string')throw Error('INVALID_PATIENT_STORAGE');
   const contacts=Array.isArray(row.contacts)?row.contacts:[],accounts=Array.isArray(row.matchedAccounts)?row.matchedAccounts:[];
-  const phoneMatch=contacts.some(c=>c?.type==='PHONE'&&(normalizeBookingPhone(c.normalizedValue)===p.phone||normalizeBookingPhone(c.value)===p.phone))||accounts.some(a=>normalizeBookingPhone(a.phone)===p.phone);
-  const emailMatch=!!email&&(contacts.some(c=>c?.type==='EMAIL'&&[c.normalizedValue,c.value].some(v=>typeof v==='string'&&email.test(v)))||accounts.some(a=>typeof a.email==='string'&&email.test(a.email)));
+  const phoneMatched=(v:unknown)=>{const n=normalizeBookingPhone(v);return n!==null&&normalizedPhones.includes(n);};
+  const matchedPhone=contacts.find(c=>c?.type==='PHONE'&&(phoneMatched(c.normalizedValue)||phoneMatched(c.value)));
+  const matchedAccount=accounts.find(a=>phoneMatched(a.phone));
+  const phoneMatch=!!matchedPhone||!!matchedAccount;
+  const emailMatched=(v:unknown)=>typeof v==='string'&&emails.some(email=>email.test(v));
+  const emailMatch=contacts.some(c=>c?.type==='EMAIL'&&[c.normalizedValue,c.value].some(emailMatched))||accounts.some(a=>emailMatched(a.email));
   const primary=contacts.find(c=>c?.type==='PHONE'&&c.isPrimary)||contacts.find(c=>c?.type==='PHONE');
-  const hint=phoneMatch?p.phone:typeof primary?.normalizedValue==='string'?primary.normalizedValue:null;
+  const hint=phoneMatch?(normalizeBookingPhone(matchedPhone?.normalizedValue)??normalizeBookingPhone(matchedPhone?.value)??normalizeBookingPhone(matchedAccount?.phone)??p.phone):typeof primary?.normalizedValue==='string'?primary.normalizedValue:null;
   return {patientId,patientCode:row.patientCode,fullName:row.fullName,dateOfBirth:row.dateOfBirth instanceof Date&&Number.isFinite(row.dateOfBirth.getTime())?row.dateOfBirth.toISOString().slice(0,10):null,sex:String(row.sex??'UNKNOWN'),status:String(row.status??'UNKNOWN'),mergedIntoId:row.mergedIntoId==null?null:(visibleTargets.has(String(row.mergedIntoId))?oid(row.mergedIntoId)??'UNAVAILABLE':'UNAVAILABLE'),version:Number.isSafeInteger(row.version)?row.version:null,phoneMatch,emailMatch,phoneHint:hint&&hint.replace(/\D/g,'').length>=4?'•••• '+hint.replace(/\D/g,'').slice(-4):null};
  });
  return buildReview(p,candidates,rows.length>limit);
@@ -63,7 +68,7 @@ async function resultFor(facilityId:Types.ObjectId,patientId:Types.ObjectId,sess
 }
 export class MongoBookingPatientRegistrationRepository {
  async inspect(actor:Actor,p:Registration){return reviewFor(O(actor.facilityId),p);}
- async create(actor:Actor,p:Registration,key:string,confirmation:Confirmation){
+ async create(actor:Actor,p:Registration,key:string,confirmation:Confirmation,permission:'apt.appointment.create'|'pat.patient.create'='apt.appointment.create'){
   await assertCodeIndex();
   // Provision the receipt collection outside the snapshot transaction (first deployment).
   const database=db();
@@ -78,7 +83,7 @@ export class MongoBookingPatientRegistrationRepository {
   try{await counters.updateOne({_id:counterId},{$setOnInsert:{sequence:0}},{upsert:true,writeConcern:{w:'majority'}});}catch(e){if(!(e&&typeof e==='object'&&'code' in e&&e.code===11000))throw e;}
   return Patient.db.transaction(async session=>{
    const staff=await StaffModel.findOne({_id:staffId,userAccountId:actorId,facilityId,status:'ACTIVE',jobType:'RECEPTIONIST'}).session(session).lean().exec();if(!staff)throw new PermissionDeniedError();
-   const authority=await acquireStaffCreateAuthority({actorAccountId:actorId,actorStaffId:staffId,facilityId},session,'apt.appointment.create');
+   const authority=await acquireStaffCreateAuthority({actorAccountId:actorId,actorStaffId:staffId,facilityId},session,permission);
    const guard=await counters.updateOne({_id:counterId},{$inc:{bookingPatientGuard:1}},{session});if(guard.modifiedCount!==1)throw Error('PATIENT_CREATE_GUARD_MISSING');
    const receipts=db().collection<Receipt>('booking_patient_requests');
    const prior=await receipts.findOne({_id:receiptId},{session});
@@ -95,7 +100,7 @@ export class MongoBookingPatientRegistrationRepository {
    const doc=new Patient({facilityId,patientCode,fullName:p.fullName,normalizedFullName:normalizePatientName(p.fullName),dateOfBirth:new Date(p.dateOfBirth+'T00:00:00.000Z'),sex:p.sex,contacts,addresses:p.address?[{line:p.address,countryCode:'VN'}]:null,status:'ACTIVE',mergedIntoId:null});
    await doc.save({session});
    await receipts.insertOne({_id:receiptId,actorAccountId:actor.accountId,fingerprint,patientId:doc._id,createdAt:now},{session});
-   await db().collection('audit_events').insertOne({_id:new Types.ObjectId(),facilityId,actorId,actorRoleSnapshot:authority.roleCode,action:'IAM_BOOKING_PATIENT_CREATED',targetType:'PATIENT',targetId:doc._id.toHexString(),outcome:'SUCCESS',reason:'Tạo hồ sơ phục vụ đặt lịch',correlationId:randomUUID(),occurredAt:now,createdAt:now,metadata:{actorStaffId:actor.staffId,duplicateLevel:review.level,matchedPatientIds:review.matches.map(m=>m.patientId),...(confirmation.confirmedDifferentPerson?{duplicateOverrideReason:confirmation.reason}:{})}},{session});
+   await db().collection('audit_events').insertOne({_id:new Types.ObjectId(),facilityId,actorId,actorRoleSnapshot:authority.roleCode,action:permission==='pat.patient.create'?'IAM_PATIENT_PROFILE_CREATED':'IAM_BOOKING_PATIENT_CREATED',targetType:'PATIENT',targetId:doc._id.toHexString(),outcome:'SUCCESS',reason:permission==='pat.patient.create'?'Tạo hồ sơ từ quản lý bệnh nhân':'Tạo hồ sơ phục vụ đặt lịch',correlationId:randomUUID(),occurredAt:now,createdAt:now,metadata:{actorStaffId:actor.staffId,duplicateLevel:review.level,matchedPatientIds:review.matches.map(m=>m.patientId),...(confirmation.confirmedDifferentPerson?{duplicateOverrideReason:confirmation.reason}:{})}},{session});
    return {data:await resultFor(facilityId,doc._id,session),replayed:false};
   },transactionOptions);
  }

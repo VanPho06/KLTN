@@ -5,6 +5,8 @@ import type { VisitStatus } from '../../domain/reception/visit.js';
 export interface CheckInCommand { appointmentId: string; expectedVersion: number; idempotencyKey: string; }
 export interface CheckInSummary {
   checkInId: string; appointmentId: string; appointmentCode: string;
+  patientProfileChanged?: boolean;
+  patientFullNameAtCheckIn?: string;
   appointmentStatusAtCheckIn: 'CHECKED_IN'; appointmentVersionAfter: number;
   visitId: string; visitCode: string; visitStatusAtCheckIn: 'CHECKED_IN' | 'WAITING'; visitVersionAtCheckIn: number;
   // Absent on receipts created before S2.10; never rewrite old receipts.

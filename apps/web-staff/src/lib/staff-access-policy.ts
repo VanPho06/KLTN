@@ -11,6 +11,7 @@ const requirements: Readonly<Record<string, readonly string[]>> = {
   '/scheduling/slots': ['apt.slot.read'],
   '/scheduling/ai-preview': ['apt.schedule.read'],
   '/scheduling/ai-proposals': ['apt.schedule.read', 'apt.appointment.read'],
+  '/patients': ['pat.patient.read'],
   '/appointments': ['apt.appointment.read'],
   '/reception': ['apt.appointment.read', 'vis.visit.read'],
   '/queue': ['que.entry.read'],

@@ -6,6 +6,7 @@ import { StaffLayout, RequireModule } from '../components/Layout';
 import type { ModuleKey } from '../mock/data';
 import { DashboardPage } from '../pages/DashboardPage';
 import { AppointmentsPage } from '../pages/AppointmentsPage';
+import { PatientProfilesPage } from '../pages/PatientProfilesPage';
 import { QueueRealPage } from '../pages/QueueRealPage';
 import { ClinicalWorkspacePage } from '../pages/ClinicalWorkspacePage';
 import { NursingPage } from '../pages/NursingPage';
@@ -35,9 +36,10 @@ const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, ref
 
 
 
-const pages: { path: string; module: ModuleKey; node: ReactElement }[] = [
+const pages: { path: string; module: ModuleKey | 'patients'; node: ReactElement }[] = [
     { path: 'dashboard', module: 'dashboard', node: <DashboardPage /> },
     { path: 'appointments', module: 'appointments', node: <AppointmentsPage /> },
+    { path: 'patients', module: 'patients', node: <PatientProfilesPage /> },
     { path: 'reception', module: 'reception', node: <ReceptionRealPage /> },
     { path: 'queue', module: 'queue', node: <QueueRealPage /> },
     { path: 'nursing', module: 'nursing', node: <NursingPage /> },

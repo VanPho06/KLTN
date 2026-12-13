@@ -59,7 +59,7 @@ import { settingsPaths } from '../lib/staff-access-policy';
 // ============================================================
 
 export const menuItems: {
-  id: ModuleKey | 'supervision';
+  id: ModuleKey | 'supervision' | 'patients';
   label: string;
   path: string;
   icon: typeof House;
@@ -79,6 +79,7 @@ export const menuItems: {
       icon: CalendarDays,
     },
 
+    {id:'patients',label:'Bệnh nhân',path:'/patients',icon:Users},
     // [S2-SCHEDULING: MODIFIED]
     {
       id: 'schedules',
@@ -205,9 +206,9 @@ export function RequireModule({ path }: { path: string }) {
 // STAFF LAYOUT
 // ============================================================
 
-export const menuGroups: { label: string; ids: (ModuleKey|'supervision')[] }[] = [
+export const menuGroups: { label: string; ids: (ModuleKey|'supervision'|'patients')[] }[] = [
   {label:'Không gian làm việc', ids:['dashboard','supervision']},
-  {label:'Tiếp đón & điều phối', ids:['appointments','schedules','reception','queue']},
+  {label:'Tiếp đón & điều phối', ids:['patients','appointments','schedules','reception','queue']},
   {label:'Chuyên môn', ids:['nursing','examinations','laboratory','consultations','journeys']},
   {label:'Tài chính & nhà thuốc', ids:['payments','pharmacy','reports']},
   {label:'Quản trị', ids:['accounts','settings']},

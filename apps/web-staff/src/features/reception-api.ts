@@ -40,6 +40,8 @@ export interface Visit {
 }
 
 export interface CheckInReceipt {
+  patientProfileChanged?: boolean;
+  patientFullNameAtCheckIn?: string;
   appointmentId: string;
   appointmentCode: string;
   visitId: string;

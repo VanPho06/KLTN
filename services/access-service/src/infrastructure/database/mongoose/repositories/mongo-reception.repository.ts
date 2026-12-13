@@ -145,7 +145,7 @@ export class MongoReceptionRepository implements ReceptionRepository {
         if(updated.modifiedCount!==1)throw new CatalogError('VERSION_CONFLICT','Lịch đã thay đổi khi tiếp nhận');
         await db.collection<StoredVisit>('visits').insertOne(visit.toObject() as StoredVisit,{session});
         const queued = await enqueueVisitInSession(db,session,actor,visit.toObject() as StoredVisit,now,correlationId);
-        const summary:CheckInSummary={checkInId:receiptId.toHexString(),appointmentId:a._id.toHexString(),appointmentCode:a.appointmentCode,appointmentStatusAtCheckIn:'CHECKED_IN',appointmentVersionAfter:a.version+1,
+        const summary:CheckInSummary={patientProfileChanged:patient.patientVersion!==a.patientSnapshot.version||patient.fullName!==a.patientSnapshot.fullName||patient.patientCode!==a.patientSnapshot.patientCode,patientFullNameAtCheckIn:patient.fullName,checkInId:receiptId.toHexString(),appointmentId:a._id.toHexString(),appointmentCode:a.appointmentCode,appointmentStatusAtCheckIn:'CHECKED_IN',appointmentVersionAfter:a.version+1,
           visitId:visitId.toHexString(),visitCode:visit.visitCode,visitStatusAtCheckIn:'WAITING',visitVersionAtCheckIn:queued.visitVersionAfter,
           queue:{entryId:queued.entry._id.toHexString(),queueId:queued.entry.queueId,ticketNumber:queued.entry.ticketNumber,displayCode:queued.entry.displayCode,statusAtCheckIn:'WAITING'},patientId:a.patientId.toHexString(),checkedInAt:now.toISOString(),serviceDate:day,timeZone:facility.timezone,
           assignment:{doctorId:a.practitionerId.toHexString(),specialtyId:a.specialtyId.toHexString(),departmentId:departmentId.toHexString(),roomId:slot.roomId.toHexString()}};
