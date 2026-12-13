@@ -1,4 +1,6 @@
 import {ConfigurationUseCases} from '../application/usecases/configuration.use-cases.js';
+import {DiagnosticsDashboardUseCase} from '../application/usecases/diagnostics-dashboard.use-case.js';
+import {MongoDiagnosticsDashboardRepository} from '../infrastructure/database/mongodb/repositories/mongo-diagnostics-dashboard.repository.js';
 import {DiagnosticOrderUseCases} from '../application/usecases/order.use-cases.js';
 import {DiagnosticTaskUseCases} from '../application/usecases/task.use-cases.js';
 import {DiagnosticResultUseCases} from '../application/usecases/result.use-cases.js';
@@ -32,6 +34,7 @@ export function createContainer(){
   amend:results.amend,doctorRead:results.doctorRead,doctorProgress:results.doctorProgress,acknowledge:results.acknowledge};
  return {
   auth:new HttpIamAuthorizationAdapter(base,key),
+  dashboard:new DiagnosticsDashboardUseCase(new MongoDiagnosticsDashboardRepository()),
   configs:new ConfigurationUseCases(configRepo,new HttpCatalogAdapter(process.env.ACCESS_BASE_URL??'http://127.0.0.1:3002'),new HttpStaffDirectoryAdapter(base,key)),
   orders:new DiagnosticOrderUseCases(orderRepo),
   tasks:new DiagnosticTaskUseCases(taskRepo,configRepo),

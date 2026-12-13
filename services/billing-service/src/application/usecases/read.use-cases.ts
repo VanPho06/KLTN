@@ -3,6 +3,7 @@ import type { BillingStore, Tables, Table } from '../ports/store.port.js';
 import { BillingError, check } from '../../domain/errors.js';
 import { InvoiceEntity } from '../../domain/entities/invoice.entity.js';
 import { Money } from '../../domain/value-objects/money.vo.js';
+import {dailyCashflow} from '../../domain/daily-cashflow.policy.js';
 import { obj, id, instant } from '../validation/input.js';
 import { required } from './common.js';
 export class ReadUseCases {
@@ -63,6 +64,10 @@ export class ReadUseCases {
             }
         return this.store.read(a.facilityId, async (s) => { const rows = await s.find(table, filter as Partial<Tables[K]>, { limit: limit + 1, offset: (page - 1) * limit, ...dates }); return { items: rows.slice(0, limit), page, limit, hasMore: rows.length > limit }; });
     }
+    async cashierDashboard(a:Actor,query:unknown){obj(query,[]);const now=Date.now(),date=new Date(now+25200000).toISOString().slice(0,10),from=new Date(date+'T00:00:00+07:00').toISOString(),to=new Date(Date.parse(from)+86400000).toISOString();return this.store.read(a.facilityId,async s=>{
+        const issued=await s.find('invoices',{status:'ISSUED'},{limit:10001});const partial=await s.find('invoices',{status:'PARTIALLY_PAID'},{limit:10001});const refunds=await s.find('refunds',{status:'REQUESTED'},{limit:10001});const approved=await s.find('refunds',{status:'APPROVED'},{limit:10001});const payments=await s.find('payments',{receivedBy:a.accountId,status:'CONFIRMED'},{limit:10001,from,to,dateField:'confirmedAt'});
+        check([issued,partial,refunds,approved,payments].every(r=>r.length<=10000),'WORK_SUMMARY_TOO_LARGE');return{facilityId:a.facilityId,accountId:a.accountId,date,observedAt:new Date(now).toISOString(),issued:issued.length,partial:partial.length,requestedRefunds:refunds.length,approvedRefunds:approved.length,personalPaymentCount:payments.length,personalCollected:Money.sum(payments.map(x=>x.amount)).value};
+    });}
     async workSummary(a:Actor){return this.store.read(a.facilityId,async s=>{
         const requested=await s.find('refunds',{status:'REQUESTED'},{limit:10001});
         const approved=await s.find('refunds',{status:'APPROVED'},{limit:10001});
@@ -114,6 +119,6 @@ export class ReadUseCases {
             const prev = services.get(item.serviceId);
             services.set(item.serviceId, { serviceId: item.serviceId, description: item.descriptionSnapshot, grossBilled: Money.sum([prev?.grossBilled ?? 0, item.amount]).value });
         }
-    } return { grossBilledByService: [...services.values()], from, to, currency: 'VND', collected, refunded, netCash: Money.sum([collected, -refunded], true).value, balanceDueCurrent: balanceDue, paymentCount: payments.length, refundCount: refunds.length, refundByMethod:['CASH','CARD','BANK_TRANSFER','UNKNOWN'].map(method=>({method,amount:Money.sum(refunds.filter(r=>(r.refundMethod??'UNKNOWN')===method).map(r=>r.amount)).value})), byMethod: ['CASH', 'CARD', 'BANK_TRANSFER'].map(method => ({ method, amount: Money.sum(payments.filter(p => p.method === method).map(p => p.amount)).value })) }; }); }
+    } return { dailyCashflow:dailyCashflow(from,to,payments,refunds), grossBilledByService: [...services.values()], from, to, currency: 'VND', collected, refunded, netCash: Money.sum([collected, -refunded], true).value, balanceDueCurrent: balanceDue, paymentCount: payments.length, refundCount: refunds.length, refundByMethod:['CASH','CARD','BANK_TRANSFER','UNKNOWN'].map(method=>({method,amount:Money.sum(refunds.filter(r=>(r.refundMethod??'UNKNOWN')===method).map(r=>r.amount)).value})), byMethod: ['CASH', 'CARD', 'BANK_TRANSFER'].map(method => ({ method, amount: Money.sum(payments.filter(p => p.method === method).map(p => p.amount)).value })) }; }); }
 }
 // SHMS Billing Workspace B patch: v1

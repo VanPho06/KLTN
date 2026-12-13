@@ -37,7 +37,7 @@ export function useStaffAccess() {
   const ready = accountId !== null && query.isSuccess && query.data.accountId === accountId;
   const permissions = ready && query.data ? query.data.permissions : [];
   const clinicalDepartmentIds=ready?(query.data?.clinicalDepartmentIds??[]):[];
-  return { clinicalDepartmentIds, ready, staffId: ready ? query.data?.staffId ?? null : null, loading: accountId !== null && query.isPending, failed: query.isError,
+  return { clinicalDepartmentIds, ready, facilityId:ready?query.data?.facilityId??null:null, staffId: ready ? query.data?.staffId ?? null : null, loading: accountId !== null && query.isPending, failed: query.isError,
     permissions, can: (permission: string) => ready && permissions.includes(permission),
     canOpen: (path: string) => ready && canOpenStaffPath(path, permissions,clinicalDepartmentIds),
     reload: () => query.refetch() };

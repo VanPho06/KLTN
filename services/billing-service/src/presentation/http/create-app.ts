@@ -53,6 +53,7 @@ export function createApp(c: Dependencies) {
     route('post', '/price-lists/:id/replace', 'bil.price.manage', (a, t, q) => c.pricing.replacePriceList(a,t,q.params.id,q.body));
     route('post', '/price-lists/:id/close', 'bil.price.manage', (a, t, q) => c.pricing.close(a, q.params.id, q.body));
     route('get', '/work-summary','bil.invoice.read',a=>c.read.workSummary(a));
+    route('get','/dashboard/cashier','bil.invoice.read',(a,t,q)=>c.read.cashierDashboard(a,q.query));
     route('get', '/counter-queue', 'bil.charge.read', async(a,t)=>{const other=await c.auth.authorize(t,'bil.invoice.read');check(other.accountId===a.accountId&&other.facilityId===a.facilityId,'FORBIDDEN','Sai phạm vi',403);return c.read.counterQueue(a);});
     route('get', '/charges', 'bil.charge.read', (a, t, q) => c.read.list(a, 'charges', q.query));
     route('get','/visits/:id/financial-summary','bil.charge.read',async(a,t,q)=>{const other=await c.auth.authorize(t,'bil.invoice.read');check(other.accountId===a.accountId&&other.facilityId===a.facilityId&&other.staffId===a.staffId,'FORBIDDEN','Sai phạm vi',403);return c.charges.visitFinancialSummary(a,t,q.params.id,q.query);});

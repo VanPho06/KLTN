@@ -1,4 +1,6 @@
 import {json,type Router,type RequestHandler} from 'express';
+import {PatientCreatedReportUseCase} from '../../../application/usecases/patient-created-report.use-case.js';
+import {MongoPatientCreatedReportRepository} from '../../../infrastructure/database/mongoose/repositories/mongo-patient-created-report.repository.js';
 import {rateLimit} from 'express-rate-limit';
 import {z} from 'zod';
 import {PermissionDeniedError} from '../../../application/errors/permission-denied.error.js';
@@ -39,6 +41,10 @@ export function registerPatientProfileRoutes(router:Router,authenticate:Authenti
   if(e&&typeof e==='object'&&'code' in e&&e.code===11000){r.status(409).json({error:{code:'PATIENT_WRITE_CONFLICT',message:'Có thao tác đồng thời. Tải lại hồ sơ hoặc thử lại cùng yêu cầu tạo.'}});return;}
   n(e);
  }};
+ const createdReport=new PatientCreatedReportUseCase(new MongoPatientCreatedReportRepository());
+ router.get('/patients/statistics/created',authenticate,read,readLimit,wrap(async(q,r)=>{
+  const a=actor(r.locals,'pat.patient.read');try{r.json({data:await createdReport.execute(a.facilityId,q.query)});}catch(e){if(e instanceof Error&&e.message==='INVALID_REPORT_QUERY'){r.status(400).json({error:{code:'INVALID_REPORT_QUERY',message:'Khoảng ngày không hợp lệ (tối đa 92 ngày).'}});return;}r.status(503).json({error:{code:'REPORT_UNAVAILABLE',message:'Chưa thể thống kê hồ sơ bệnh nhân.'}});}
+ }));
  router.get('/patients',authenticate,read,readLimit,wrap(async(q,r)=>{
   const a=actor(r.locals,'pat.patient.read');if(Object.keys(q.query).some(k=>!['q','status','sex','page','limit'].includes(k)))throw invalid();
   const term=q.query.q??'',status=q.query.status??'ALL',sex=q.query.sex??'ALL';

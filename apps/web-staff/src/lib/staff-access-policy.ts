@@ -26,6 +26,7 @@ const requirements: Readonly<Record<string, readonly string[]>> = {
 export const settingsPaths = ['/settings','/settings/departments','/settings/specialties','/settings/rooms','/settings/services'];
 export function canOpenStaffPath(path: string, permissions: readonly string[], clinicalDepartmentIds:readonly string[]=[]): boolean {
   const has=(...codes:string[])=>codes.some(code=>permissions.includes(code));
+  if(path==='/reports')return has('bil.report.read')||['vis.reception.overview','apt.appointment.read','apt.slot.read'].every(p=>permissions.includes(p))||clinicalDepartmentIds.length>0;
   if(path==='/supervision')return clinicalDepartmentIds.length>0||has('vis.reception.overview','vis.nursing.overview');
   if(path==='/reception')return permissions.includes('apt.appointment.read')&&permissions.includes('vis.visit.read')&&has('apt.appointment.check-in');
   if(path==='/accounts')return permissions.includes('iam.staff.read')&&has('iam.staff.create','iam.staff.update','iam.staff.lock','iam.staff.unlock','iam.role.read');

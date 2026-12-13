@@ -1,0 +1,3 @@
+import {nursingDay,sameNurse,NursingDashboardError} from '../../domain/nursing-dashboard.policy.js';
+import type {NursingDashboardAuthority,NursingDashboardRepository} from '../ports/nursing-dashboard.port.js';
+export class NursingDashboardUseCase{constructor(private readonly auth:NursingDashboardAuthority,private readonly repo:NursingDashboardRepository,private readonly clock=()=>Date.now()){}async execute(token:string){const scope=await this.auth.authorize(token),now=this.clock(),d=nursingDay(now),data=await this.repo.read(scope,d.from,d.to);if(!sameNurse(scope,await this.auth.authorize(token)))throw new NursingDashboardError(403,'FORBIDDEN','Phạm vi đã thay đổi');return {facilityId:scope.facilityId,date:d.date,observedAt:new Date(now).toISOString(),...data};}}

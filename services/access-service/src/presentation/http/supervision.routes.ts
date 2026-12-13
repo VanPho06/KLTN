@@ -5,8 +5,9 @@ import { supervisionFilter, validServiceDate } from '../../domain/supervision/su
 const id=(v:unknown):v is string=>typeof v==='string'&&/^[a-f0-9]{24}$/.test(v);
 const obj=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const permissions={department:'vis.department.overview',reception:'vis.reception.overview',nursing:'vis.nursing.overview'} as const;
-export function createSupervisionRouter(config:IamCatalogConfig,connection:Connection) {
+export function createSupervisionRouter(config:IamCatalogConfig,connection:Connection,operationsRouter?:Router) {
   const router=Router();
+  if(operationsRouter)router.use('/operations',operationsRouter);
   router.get('/:kind', async (req,res)=>{
     const kind=req.params.kind;
     if(kind!=='department'&&kind!=='reception'&&kind!=='nursing'){res.status(404).json({error:{code:'NOT_FOUND'}});return;}

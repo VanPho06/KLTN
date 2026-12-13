@@ -10,6 +10,7 @@ import { loadConfig } from './main/config.js';
 import { createAccessContainer } from './main/container.js';
 import { createApp } from './presentation/http/create-app.js';
 import { createSupervisionRouter } from './presentation/http/supervision.routes.js';
+import {createOperationsReportModule} from './main/create-operations-report-module.js';
 import { connectAccessDatabase } from './infrastructure/database/mongoose/connection.js';
 import {VisitClosureRepository} from './infrastructure/database/mongoose/repositories/visit-closure.repository.js';
 import {VisitCancellationRepository} from './infrastructure/database/mongoose/repositories/visit-cancellation.repository.js';
@@ -29,7 +30,7 @@ async function start(): Promise<void> {
   const app = createApp(container.checkReadinessUseCase, container.readCatalogUseCase, container.writeCatalogUseCase, container.serviceCatalogUseCases, 
                         container.doctorScheduleUseCases, container.appointmentSlotUseCases, container.appointmentUseCases, container.rescheduleAppointmentUseCase, 
                         container.receptionUseCases, container.queueUseCases,container.aiPreviewRouter, container.patientPortalRouter,container.clinicalContextRouter, container.aiProposalUseCases,
-                      container.journeyRequestRouter,createSupervisionRouter(config.iam,mongoose.connection));
+                      container.journeyRequestRouter,createSupervisionRouter(config.iam,mongoose.connection,createOperationsReportModule(config.iam,mongoose.connection)));
   const server = app.listen(config.port, '127.0.0.1', () => {
     console.log(`Access service chạy tại http://localhost:${config.port}`);
   });

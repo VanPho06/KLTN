@@ -12,7 +12,7 @@ import { ClinicalWorkspacePage } from '../pages/ClinicalWorkspacePage';
 import { NursingPage } from '../pages/NursingPage';
 import { LaboratoryPage, ConsultationsPage } from '../pages/DiagnosticsPages';
 import { PaymentsPage, PharmacyPage } from '../pages/FinancialPages';
-import {  ReportsPage,  } from '../pages/ManagementPages';
+import { ReportsWorkspacePage } from '../pages/ReportsWorkspacePage';
 import { AccountsPage } from '../pages/AccountsPage';
 import {FacilitySettingsPage} from '../pages/FacilitySettingsPage'
 import { LoginPage } from '../pages/LoginPage';
@@ -49,7 +49,7 @@ const pages: { path: string; module: ModuleKey | 'patients'; node: ReactElement 
     { path: 'payments', module: 'payments', node: <PaymentsPage /> },
     { path: 'pharmacy', module: 'pharmacy', node: <PharmacyPage /> },
     { path: 'accounts', module: 'accounts', node: <AccountsPage /> },
-    { path: 'reports', module: 'reports', node: <ReportsPage /> },
+    { path: 'reports', module: 'reports', node: <ReportsWorkspacePage /> },
     { path: 'settings', module: 'settings', node: <FacilitySettingsPage /> },
     { path: 'settings/departments', module: 'settings', node: <DepartmentsPage />},
     // [S2-SPECIALTY: ADDED]

@@ -90,6 +90,11 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
   const existing = [process.env.IAM_S2_SHARED_KEY,process.env.IAM_S3_SHARED_KEY,process.env.IAM_S4_SHARED_KEY,process.env.IAM_S5_SHARED_KEY,process.env.IAM_S6_SHARED_KEY].flatMap(k=>k?[k.toLowerCase()]:[]);
   if (configured.some(k=>! /^[a-f0-9]{64}$/.test(k)||existing.includes(k))||new Set(configured).size!==configured.length) throw Error('PATIENT_HISTORY_KEYS_INVALID');
   for (const {service,key} of historyKeys) if(key) app.use(`/internal/${service.toLowerCase()}/patient-history`,createPatientPortalDirectoryModule(container.authenticateAccessTokenUseCase,key,true));
+  const nursingDashboardKey=process.env.NURSING_DASHBOARD_KEY?.trim();
+  if(nursingDashboardKey){
+    const k=nursingDashboardKey.toLowerCase();if(!/^[a-f0-9]{64}$/.test(k)||existing.includes(k)||configured.includes(k))throw Error('NURSING_DASHBOARD_KEY_INVALID');
+    app.use('/internal/s3/nursing-dashboard',createS2CatalogAuthorizationRouter(s4Dependencies,nursingDashboardKey,['cln.nursing.read']));
+  }
 
   const cookieSetting = process.env.AUTH_COOKIE_SECURE;
 

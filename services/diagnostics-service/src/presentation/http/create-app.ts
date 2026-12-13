@@ -12,6 +12,7 @@ import type {Actor, Permission} from '../../application/dto/actor.dto.js';
 import {identifier} from '../../domain/policies.js';
 import {DiagnosticError} from '../../domain/errors.js';
 import {registerVisitCompletionEvidence} from './visit-completion-evidence.http.js';
+import type {DiagnosticsDashboardUseCase} from '../../application/usecases/diagnostics-dashboard.use-case.js';
 import {createPatientHistoryModule} from '../../main/create-patient-history-module.js';
 import {db as cancellationDb,transaction as cancellationTransaction} from '../../infrastructure/database/mongodb/connection.js';
 import {registerVisitCancellationRoute,handleVisitCancellation} from '../../infrastructure/visit-cancellation.js';
@@ -26,6 +27,7 @@ export interface HttpDependencies {
  tasks:DiagnosticTaskUseCases;results:DiagnosticResultUseCases;
  billing:ConfirmBillingPaymentUseCase;evidence:ReadDiagnosticEvidenceUseCase;
  files:AttachmentRepository;isReady:()=>Promise<boolean>;
+ dashboard?:DiagnosticsDashboardUseCase;
  cancelDiagnosticTask?:(raw:unknown)=>Promise<unknown>;
 }
 export function createApp(c:HttpDependencies){
@@ -44,6 +46,7 @@ export function createApp(c:HttpDependencies){
    res.json({data:await handler(req,actor,token)});
   });
  };
+ const dashboard=c.dashboard;if(dashboard)route('get','/diagnostics/dashboard','dia.order.read',(q,a)=>dashboard.execute(a,q.query));
  route('get','/diagnostics/catalog/configs','dia.catalog.read',(_q,a)=>c.configs.list(a));
  route('put','/diagnostics/catalog/configs/:serviceId','dia.catalog.manage',(q,a,t)=>c.configs.configure(a,t,q.params.serviceId,q.body));
  route('get','/diagnostics/catalog/shifts','dia.catalog.read',(_q,a)=>c.configs.shifts(a));

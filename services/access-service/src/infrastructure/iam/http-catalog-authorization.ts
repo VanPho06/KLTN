@@ -16,13 +16,14 @@ async function readBoundedJson(response: Response): Promise<unknown> {
 }
 export class HttpCatalogAuthorization implements CatalogAuthorizationPort {
   constructor(private readonly config: IamCatalogConfig) {}
-  async authorize(rawToken: string, permission: S2CatalogPermission): Promise<CatalogActor> {
+  async authorize(rawToken: string, permission: S2CatalogPermission|'vis.reception.overview'|'vis.department.overview'|'vis.nursing.overview', departmentId?:string): Promise<CatalogActor> {
+    if ((permission==='vis.department.overview') !== (departmentId!==undefined) || (departmentId!==undefined&&!/^[a-f0-9]{24}$/.test(departmentId))) throw new CatalogError('FORBIDDEN','Sai phạm vi khoa');
     if (!rawToken || rawToken.length > 8192) throw new CatalogError('AUTHENTICATION_REQUIRED', 'Vui lòng đăng nhập');
     try {
       const response = await fetch(`${this.config.baseUrl}/internal/s2/catalog/authorize`, {
         method: 'POST', redirect: 'error', signal: AbortSignal.timeout(this.config.timeoutMs),
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${rawToken}`, 'X-SHMS-Service-Key': this.config.sharedKey },
-        body: JSON.stringify({ permission }),
+        body: JSON.stringify({ permission,...(departmentId===undefined?{}:{departmentId}) }),
       });
       const body = await readBoundedJson(response);
       const code = object(body) && object(body.error) ? body.error.code : undefined;
@@ -32,7 +33,7 @@ export class HttpCatalogAuthorization implements CatalogAuthorizationPort {
       if (response.status === 403 && code === 'FORBIDDEN') throw new CatalogError('FORBIDDEN', 'Bạn không có quyền thực hiện thao tác này');
       if (response.status !== 200 || !object(body) || !object(body.data)) throw new Error('IAM authorization unavailable');
       const d = body.data;
-      if (d.contractVersion !== 1 || d.allowed !== true || d.permission !== permission || !id(d.accountId) || !id(d.staffId) || !id(d.facilityId)) throw new Error('Invalid IAM decision');
+      if (d.contractVersion !== 1 || d.allowed !== true || d.permission !== permission || d.departmentId !== departmentId || !id(d.accountId) || !id(d.staffId) || !id(d.facilityId)) throw new Error('Invalid IAM decision');
       return { accountId: d.accountId.toLowerCase(), staffId: d.staffId.toLowerCase(), facilityId: d.facilityId.toLowerCase(), ...(typeof d.jobType === 'string' ? { jobType: d.jobType } : {}) };
     } catch (error: unknown) {
       if (error instanceof CatalogError) throw error;

@@ -16,6 +16,9 @@ export function createApp(auth:Authorization,svc:MongoPharmacy,clinicalKey:strin
  route('get','/lots/:id/reconciliation','pha.inventory.read',(a,q)=>svc.reconcileLot(a,q.params.id));
  route('post','/inventory/fefo-preview','pha.inventory.read',(a,q)=>svc.preview(a,q.body));
  route('get','/prescription-queue','pha.reservation.read',(a,q)=>svc.prescriptionQueue(a,q.query,proofReader));
+ route('get','/dashboard/reservations','pha.reservation.read',(a,q)=>svc.dashboardReservations(a,q.query));
+ route('get','/dashboard/prescription-queue','pha.reservation.read',(a,q)=>svc.dashboardQueue(a,q.query,proofReader));
+ route('get','/dashboard/stock','pha.inventory.read',(a,q)=>svc.dashboardStock(a,q.query));
  route('get','/inventory/low-stock','pha.inventory.read',(a,q)=>svc.lowStock(a,q.query));
  route('post','/reservations/:id/dispense-part','pha.dispense.manage',(a,q)=>svc.dispensePart(a,q.params.id,q.body,bridge));
  route('post','/display-references/reservations','pha.reservation.read',async(a,q)=>{const {patientIds,staffIds,...refs}=await svc.displayReferences(a,'prescription_reservations',q.body);check(auth.displayReferences,'DISPLAY_REFERENCES_UNAVAILABLE',503);const identity=await auth.displayReferences(q.get('authorization')??'',a.facilityId,patientIds,staffIds);return {...refs,...(identity&&typeof identity==='object'?identity:{})};});
