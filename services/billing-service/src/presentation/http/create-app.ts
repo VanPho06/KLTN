@@ -1,4 +1,5 @@
 import { timingSafeEqual } from 'node:crypto';
+import {registerPatientPortalPriceRoute} from './patient-portal-price.routes.js';
 import {registerVisitCompletionEvidence} from './visit-completion-evidence.http.js';
 import {registerVisitCancellationRoute} from '../../infrastructure/visit-cancellation.js';
 import {MongoBillingStore} from '../../infrastructure/database/mongodb/repositories/mongo-billing.repository.js';
@@ -35,6 +36,7 @@ export interface Dependencies {
 export function createApp(c: Dependencies) {
     const app = express();
     app.disable('x-powered-by');
+    registerPatientPortalPriceRoute(app,c.pricing,process.env.PATIENT_PORTAL_PRICE_KEY?.trim()??'');
     const cancellationStore=c.diagnosticCancellation?.store;
     if(cancellationStore instanceof MongoBillingStore)registerVisitCancellationRoute(app,'VISIT_COMPLETION_S6_KEY',(action,b)=>cancellationStore.visitCancellation(action,b));
     app.get('/health/live', (_q, r) => r.json({ status: 'ok', service: 'billing-service' }));

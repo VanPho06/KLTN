@@ -1,6 +1,8 @@
 import { registerBookingPatientSearchRoute } from './register-booking-patient-search.route.js';
 import { registerBookingPatientRegistrationRoutes } from './booking-patient-registration.routes.js';
 import { registerPatientProfileRoutes } from './patient-profile.routes.js';
+import {registerPatientSelfServiceRoutes} from './patient-self-service.routes.js';
+import type {PatientSelfServiceUseCases} from '../../../application/usecases/patient-self-service.use-cases.js';
 import { registerStaffPasswordRoutes } from './staff-password.routes.js';
 import { registerStaffAccountLockRoutes } from './staff-account-lock.routes.js';
 import type { VerifyCredentialsUseCase } from '../../../application/usecases/verify-credentials.use-case.js';
@@ -52,6 +54,7 @@ export interface AuthRouterOptions {
   phoneVerificationLimiter: PhoneVerificationRequestLimiter;
   staffActivation: StaffActivationHttpDependencies;
   staffAccountRead: StaffAccountReadRouteUseCases;
+  patientSelfService?:PatientSelfServiceUseCases;
 }
 export interface AuthUseCases extends RoleCatalogRouteUseCases, CreateStaffAccountRouteUseCases {
   loginUseCase: LoginUseCase;
@@ -161,6 +164,7 @@ export function createAuthRouter(
   registerBookingPatientSearchRoute(router, authenticateMiddleware, authUseCases);
   registerBookingPatientRegistrationRoutes(router, authenticateMiddleware, authUseCases);
   registerPatientProfileRoutes(router, authenticateMiddleware, authUseCases);
+  if(options.patientSelfService)registerPatientSelfServiceRoutes(router,authenticateMiddleware,authUseCases,options.patientSelfService,options.phoneVerificationLimiter);
   const controller = new AuthController(
     authUseCases.loginUseCase,
     options.secureCookies,

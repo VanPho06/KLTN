@@ -5,6 +5,7 @@ export interface EsmsConfig {
     brandname: string;
     messageTemplate: string;
     isUnicode: string;
+    sandbox?: '0'|'1';
 }
 const ESMS_ENDPOINT =
     'https://rest.esms.vn/MainService.svc/json/SendMultipleMessage_V4_post_json/';
@@ -19,6 +20,7 @@ export class EsmsPhoneVerificationSender implements PhoneVerificationSender {
                 throw new Error(`Thiếu cấu hình eSMS: ${name}`);
             }
         }
+        if(config.sandbox!==undefined&&config.sandbox!=='0'&&config.sandbox!=='1')throw Error('INVALID_ESMS_SANDBOX');
         const placeholders = config.messageTemplate.match(/\{\{code\}\}/g) ?? [];
         if (placeholders.length !== 1) {
             throw new Error(
@@ -50,7 +52,7 @@ export class EsmsPhoneVerificationSender implements PhoneVerificationSender {
                 Content: content,
                 SmsType: '2',
                 IsUnicode: this.config.isUnicode,
-                Sandbox: '1',
+                Sandbox: this.config.sandbox ?? '1',
 
                 RequestId: input.challengeId,
             }),

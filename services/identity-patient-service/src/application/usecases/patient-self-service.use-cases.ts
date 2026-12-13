@@ -1,0 +1,20 @@
+import {randomBytes,randomInt} from 'node:crypto';
+import type {AuthenticateAccount} from './authenticate-access-token.use-case.js';
+import type {PatientSelfServiceRepository,ActiveFacilityDirectory,PortalStaff,ResetSender} from '../ports/patient-self-service.port.js';
+import {exact,identifier,version,registration,phone,reason,password,linkCode,challengeId,resetCode,fail} from '../../domain/patient/patient-portal.policy.js';
+export class PatientSelfServiceUseCases{
+ constructor(private readonly repo:PatientSelfServiceRepository,private readonly facilities:ActiveFacilityDirectory,private readonly sender?:ResetSender){}
+ private account(a:AuthenticateAccount){if(a.accountType!=='PATIENT')return fail(403,'FORBIDDEN','Chỉ dành cho bệnh nhân.');return identifier(a.accountId);}
+ profile(a:AuthenticateAccount){return this.repo.profile(this.account(a));}
+ async create(a:AuthenticateAccount,raw:unknown){const accountId=this.account(a),b=exact(raw,['facilityId','patient']),f=identifier(b.facilityId),p=registration(b.patient);if(p.phone!==phone(a.phone))return fail(400,'PHONE_MISMATCH','Hồ sơ mới phải sử dụng số điện thoại đã xác thực.');const existing=await this.repo.profile(accountId);if(existing){if(existing.facilityId!==f)return fail(409,'PROFILE_ALREADY_LINKED','Tài khoản đã liên kết cơ sở khác.');return existing;}await this.facilities.assertActive(f);return this.repo.create(accountId,f,p);}
+ issue(a:PortalStaff,id:unknown,raw:unknown){const b=exact(raw,['phone','expectedVersion','identityVerified']);if(b.identityVerified!==true)return fail(400,'IDENTITY_REQUIRED','Cần xác minh danh tính trực tiếp trước khi cấp mã.');return this.repo.issueLink(a,identifier(id),phone(b.phone),version(b.expectedVersion));}
+ claim(a:AuthenticateAccount,raw:unknown){return this.repo.claim(this.account(a),linkCode(exact(raw,['code']).code));}
+ request(a:AuthenticateAccount,raw:unknown){const b=exact(raw,['patient','expectedVersion','reason']);return this.repo.request(this.account(a),registration(b.patient),version(b.expectedVersion),reason(b.reason));}
+ ownRequest(a:AuthenticateAccount){return this.repo.ownRequest(this.account(a));}
+ staffRequest(a:PortalStaff,id:unknown){return this.repo.staffRequest(a,identifier(id));}
+ pendingRequests(a:PortalStaff,page:unknown){const p=page===undefined?1:typeof page==='string'&&/^[1-9]\d*$/.test(page)?Number(page):0;if(!Number.isSafeInteger(p)||p<1||p>1000)return fail(400,'INVALID_QUERY','Trang không hợp lệ.');return this.repo.pendingRequests(a,p);}
+ decide(a:PortalStaff,id:unknown,raw:unknown){const b=exact(raw,['requestId','decision','reason']);if(b.decision!=='RESOLVED'&&b.decision!=='REJECTED')return fail(400,'INVALID_INPUT','Quyết định không hợp lệ.');return this.repo.decide(a,identifier(id),identifier(b.requestId),b.decision,reason(b.reason));}
+ async changePassword(a:AuthenticateAccount,raw:unknown){const b=exact(raw,['currentPassword','newPassword']);await this.repo.changePassword(this.account(a),password(b.currentPassword,1),password(b.newPassword));return {changed:true};}
+ async requestReset(raw:unknown){if(!this.sender)return fail(503,'RESET_NOT_CONFIGURED','Dịch vụ gửi mã đặt lại mật khẩu chưa sẵn sàng.');const b=exact(raw,['phone']),p=phone(b.phone),id=randomBytes(16).toString('hex'),code=String(randomInt(1000000)).padStart(6,'0'),expiresAt=new Date(Date.now()+300000);if(await this.repo.beginReset(p,id,code,expiresAt)){try{await this.sender.send({phone:p,code,challengeId:id,expiresAt});await this.repo.markResetSent(p,id);}catch{/* Never expose account existence, code, or provider secrets. Pending challenge cannot be used. */}}return {challengeId:id,expiresAt:expiresAt.toISOString()};}
+ async reset(raw:unknown){const b=exact(raw,['phone','challengeId','code','newPassword']);if(!this.sender)return fail(503,'RESET_NOT_CONFIGURED','Dịch vụ đặt lại mật khẩu chưa sẵn sàng.');if(!await this.repo.completeReset(phone(b.phone),challengeId(b.challengeId),resetCode(b.code),password(b.newPassword)))return fail(400,'INVALID_OTP','Mã không hợp lệ, đã hết hạn hoặc đã dùng.');return {changed:true};}
+}

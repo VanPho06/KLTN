@@ -5,14 +5,14 @@ import type { PortalPage, PublicKind } from "../ports/patient-portal.port.js";
 export function portalQuery(kind: PublicKind, input: unknown): PortalPage {
   const allowed =
     kind === "facilities"
-      ? ["q", "page", "limit"]
+      ? ["q", "page", "limit", "facilityId"]
       : [
           "facilityId",
           ...(kind === "slots" ? [] : ["q"]),
           "page",
           "limit",
           ...(kind === "specialties" ? [] : ["specialtyId"]),
-          ...(kind === "doctors" || kind === "slots" ? ["serviceId"] : []),
+          ...(kind === "doctors" || kind === "slots" || kind === "services" ? ["serviceId"] : []),
           ...(kind === "slots" ? ["practitionerId", "fromDate", "toDate"] : []),
         ];
   const b = strictObject(input, allowed);
@@ -26,7 +26,7 @@ export function portalQuery(kind: PublicKind, input: unknown): PortalPage {
     page: positive(b.page, 1, 1000),
     limit: positive(b.limit, 20, 50),
   };
-  if (kind !== "facilities") q.facilityId = mutationId(b.facilityId);
+  if (kind !== "facilities" || b.facilityId !== undefined) q.facilityId = mutationId(b.facilityId);
   for (const k of ["specialtyId", "serviceId", "practitionerId"] as const)
     if (b[k] !== undefined) q[k] = mutationId(b[k]);
   if (kind === "slots" && !q.serviceId)

@@ -169,6 +169,7 @@ export class MongoPatientPortalReadRepository
       const filter: mongo.Document = {
         // [DYNAMIC_DIRECTORY] Không lấy facilityId từ .env, chỉ lấy cơ sở ACTIVE.
         status: "ACTIVE",
+        ...(q.facilityId?{_id:oid(q.facilityId)}:{}),
       };
       if (q.q)
         filter.$or = [

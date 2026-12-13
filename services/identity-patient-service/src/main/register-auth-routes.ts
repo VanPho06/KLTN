@@ -1,4 +1,5 @@
 import type { Express } from 'express';
+import {createPatientSelfServiceModule} from './create-patient-self-service-module.js';
 import {createDisplayReferencesRouter} from '../presentation/http/routes/display-references.routes.js';
 
 import {
@@ -151,7 +152,7 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
     resolveStaffFacilityScopeUseCase: container.resolveStaffFacilityScopeUseCase,
     requireStaffPermissionUseCase: container.requireStaffPermissionUseCase,
   });
-  app.use('/auth', createAuthRouter(container, { secureCookies, allowedOrigins, phoneVerificationLimiter, staffActivation, staffAccountRead }),
+  app.use('/auth', createAuthRouter(container, { secureCookies, allowedOrigins, phoneVerificationLimiter, staffActivation, staffAccountRead, patientSelfService:createPatientSelfServiceModule() }),
   );
 
 }

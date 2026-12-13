@@ -116,6 +116,7 @@ export function createIdentityContainer(
       brandname: process.env.ESMS_BRANDNAME ?? '',
       messageTemplate: process.env.ESMS_MESSAGE_TEMPLATE ?? '',
       isUnicode: process.env.ESMS_IS_UNICODE ?? '0',
+      sandbox: process.env.ESMS_SANDBOX==='0'?'0':'1',
     });
 
   const requestPhoneVerificationUseCase =

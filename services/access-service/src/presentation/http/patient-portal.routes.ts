@@ -72,6 +72,7 @@ export function createPatientPortalRouter(useCases: PatientPortalUseCases) {
       async (req, res) =>
         res.json({ data: await useCases.publicList(kind, req.query) }),
     );
+  r.get("/prices", async(req,res)=>{res.json({data:await useCases.price(req.query)});});
   r.get("/appointments", async (req, res) =>
     res.json({ data: await useCases.list(bearer(req), req.query) }),
   );

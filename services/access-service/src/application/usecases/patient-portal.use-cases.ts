@@ -1,3 +1,4 @@
+import type {PatientPriceDirectory} from "../ports/patient-price-directory.port.js";
 import type {
   PatientDirectory,
   PatientPortalReadRepository,
@@ -26,9 +27,17 @@ export class PatientPortalUseCases {
     private readonly reads: PatientPortalReadRepository,
     private readonly appointments: AppointmentRepository &
       AppointmentRescheduleRepository,
+    private readonly prices?:PatientPriceDirectory,
   ) {}
   publicList(kind: PublicKind, q: unknown) {
     return this.reads.publicList(kind, portalQuery(kind, q));
+  }
+  async price(raw:unknown){
+    const b=strictObject(raw,["facilityId","serviceId"]),facilityId=mutationId(b.facilityId),serviceId=mutationId(b.serviceId);
+    const catalog=await this.reads.publicList("services",{facilityId,serviceId,page:1,limit:1}) as {items?:{id:string;serviceType:string}[]};
+    if(!Array.isArray(catalog.items)||catalog.items.length!==1||catalog.items[0]?.id!==serviceId||catalog.items[0]?.serviceType!=="EXAM")throw new CatalogError("SERVICE_NOT_BOOKABLE","Dịch vụ khám chưa công bố");
+    if(!this.prices)throw new CatalogError("CATALOG_STORAGE_NOT_READY","Dịch vụ giá chưa sẵn sàng");
+    return this.prices.quote(facilityId,serviceId);
   }
   private view(a: AppointmentView) {
     const { rescheduledBy, patientSnapshot, serviceSnapshot, ...rest } = a;

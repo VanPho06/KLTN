@@ -1,0 +1,17 @@
+import {privateApi,publicApi} from '../../lib/gateway';
+export type ProfileInput={fullName:string;dateOfBirth:string;sex:'MALE'|'FEMALE'|'OTHER'|'UNKNOWN';phone:string;email:string|null;address:string|null};
+export type SelfProfile={patientId:string;facilityId:string;patientCode:string;version:number;profile:ProfileInput};
+export type ProfileRequest={id:string;status:'PENDING'|'RESOLVED'|'REJECTED';expectedVersion:number;proposed:ProfileInput;reason:string;createdAt:string;decisionReason?:string;decidedAt?:string};
+export const emptyProfile=(phone=''):ProfileInput=>({fullName:'',dateOfBirth:'',sex:'UNKNOWN',phone,email:null,address:null});
+export const getMe=async()=>(await privateApi.get<{account:{phone:string|null;accountType:string}}>('/auth/me')).data.account;
+export const getProfile=async()=>(await privateApi.get<{data:SelfProfile|null}>('/auth/patient/profile')).data.data;
+export const createProfile=async(facilityId:string,patient:ProfileInput)=>(await privateApi.post<{data:SelfProfile}>('/auth/patient/profile',{facilityId,patient})).data.data;
+export const claimProfile=async(code:string)=>(await privateApi.post<{data:SelfProfile}>('/auth/patient/link',{code})).data.data;
+export const getRequest=async()=>(await privateApi.get<{data:ProfileRequest|null}>('/auth/patient/profile-request')).data.data;
+export const requestProfile=async(patient:ProfileInput,expectedVersion:number,reason:string)=>(await privateApi.post<{data:ProfileRequest}>('/auth/patient/profile-request',{patient,expectedVersion,reason})).data.data;
+export const changePassword=async(currentPassword:string,newPassword:string)=>privateApi.post('/auth/patient/change-password',{currentPassword,newPassword});
+export const register=async(phone:string,password:string)=>publicApi.post('/auth/register',{phone,password});
+export const requestOtp=async(phone:string)=>(await publicApi.post<{data:{challengeId:string;expiresAt:string}}>('/auth/phone-verification/request',{phone})).data.data;
+export const verifyOtp=async(challengeId:string,code:string)=>publicApi.post('/auth/phone-verification/verify',{challengeId,code});
+export const requestReset=async(phone:string)=>(await publicApi.post<{data:{challengeId:string;expiresAt:string}}>('/auth/patient/password-reset/request',{phone})).data.data;
+export const resetPassword=async(phone:string,challengeId:string,code:string,newPassword:string)=>publicApi.post('/auth/patient/password-reset/complete',{phone,challengeId,code,newPassword});

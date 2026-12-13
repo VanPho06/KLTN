@@ -33,7 +33,7 @@ export class RequestStaffActivationUseCase {
     const phone = input.phone.trim();
     await this.limits.consumeRequest({ ip: context.ip, phone });
     const { challengeId, code } = this.crypto.generate();
-    console.log(code)
+    // OTP is never written to logs.
     const receipt = { challengeId, expiresAt: new Date(Date.now() + 30 * 60_000) };
     const prepared = await this.repository.prepare({
       ...receipt, phone, codeHash: this.crypto.hash(code, challengeId),

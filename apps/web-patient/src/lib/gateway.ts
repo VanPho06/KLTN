@@ -1,0 +1,16 @@
+import axios,{type InternalAxiosRequestConfig} from 'axios';
+export const publicApi=axios.create({baseURL:'/',withCredentials:true,timeout:20000,headers:{Accept:'application/json'}});
+export const privateApi=axios.create({baseURL:'/',withCredentials:true,timeout:20000,headers:{Accept:'application/json'}});
+export type PatientSession={accountId:string;accountType:'PATIENT'};
+let token:string|null=null,session:PatientSession|null=null,epoch=0;
+export const currentSession=()=>session;
+function clear(){token=null;session=null;epoch++;}
+function parse(v:unknown):{session:PatientSession;token:string}{if(!v||typeof v!=='object')throw Error('Phản hồi xác thực không hợp lệ.');const r=v as {account?:{accountId?:unknown;accountType?:unknown};accessToken?:unknown;tokenType?:unknown;expiresIn?:unknown};if(r.account?.accountType!=='PATIENT'||typeof r.account.accountId!=='string'||! /^[a-f0-9]{24}$/i.test(r.account.accountId)||typeof r.accessToken!=='string'||r.accessToken.length>8192||! /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(r.accessToken)||r.tokenType!=='Bearer'||typeof r.expiresIn!=='number'||r.expiresIn<=0)throw Error('Cổng này chỉ dành cho tài khoản bệnh nhân.');return {session:{accountId:r.account.accountId,accountType:'PATIENT'},token:r.accessToken};}
+export async function login(phone:string,password:string){clear();const generation=epoch;const r=await publicApi.post('/auth/login',{identifier:{type:'PHONE',value:phone.trim()},password,deviceName:'SHMS Web Patient'});let s;try{s=parse(r.data);}catch(e){try{await publicApi.post('/auth/logout',{});}catch{}throw e;}if(generation!==epoch)throw Error('Phiên đã thay đổi.');token=s.token;session=s.session;return session;}
+let refreshPending:Promise<PatientSession>|null=null;
+export function refresh(){if(refreshPending)return refreshPending;const generation=epoch,old=session?.accountId;refreshPending=(async()=>{try{const r=await publicApi.post('/auth/refresh',{}),s=parse(r.data);if(generation!==epoch||old&&old!==s.session.accountId)throw Error('Phiên đã thay đổi.');token=s.token;session=s.session;return session;}catch(e){if(generation===epoch)clear();throw e;}})().finally(()=>{refreshPending=null;});return refreshPending;}
+export async function logout(){await publicApi.post('/auth/logout',{});clear();}
+export function expire(){clear();window.dispatchEvent(new Event('shms-patient:expired'));}
+privateApi.interceptors.request.use(c=>{if(token)c.headers.set('Authorization',`Bearer ${token}`);return c;});
+privateApi.interceptors.response.use(r=>r,async(e:unknown)=>{if(!axios.isAxiosError(e))throw e;const q=e.config as (InternalAxiosRequestConfig&{_retried?:boolean})|undefined;if(e.response?.status!==401||!q||q._retried||!session)throw e;q._retried=true;try{await refresh();if(!token)throw Error();q.headers.set('Authorization',`Bearer ${token}`);return privateApi(q);}catch(err){expire();throw err;}});
+export function readable(e:unknown):string{if(axios.isAxiosError(e)){const m=e.response?.data?.error?.message;return typeof m==='string'?m:!e.response?'Không kết nối được hệ thống. Kiểm tra lại và thử lại cùng yêu cầu.':`Không thể xử lý yêu cầu (HTTP ${e.response.status}).`;}return e instanceof Error?e.message:'Không thể hoàn thành yêu cầu.';}
